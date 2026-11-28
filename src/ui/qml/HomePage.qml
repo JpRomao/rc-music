@@ -179,12 +179,17 @@ ColumnLayout {
     // place (the one before it for the last), or open-audio when the shelf is gone. A focus that sits somewhere else
     // on purpose stays.
     function settleFocusAfterRemove() {
+        // Only a confirmed removal that the catalog accepted settles by the removal row; a cancel, Esc or a refusal
+        // leaves the focus on the card whose menu opened the confirmation.
+        const confirmed = removeFocusArmed;
         if (removeFocusArmed && libraryTotal !== removeFocusTotal)
             removeFocusArmed = false;
         const window = root.Window.window;
         if (!root.visible || !window || !libraryActions.focusIsRecoverable(window.activeFocusItem))
             return;
-        const row = Math.max(0, root.removeFocusRow);
+        const row = Math.max(0, confirmed ? root.removeFocusRow : root.libraryMenuRow);
+        if (!removeFocusArmed)
+            root.removeFocusRow = -1;
         if (root.libraryShown && libraryShelf.count > 0)
             libraryShelf.focusCard(Math.min(row, libraryShelf.count - 1), 1);
         else

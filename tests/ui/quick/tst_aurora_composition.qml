@@ -610,7 +610,7 @@ TestCase {
         for (const name of ["shelf-card-artwork", "shelf-card-title", "shelf-card-subtitle"])
             compare(findChild(unavailableCard, name).opacity, 0.6, name);
         compare(findChild(unavailableCard, "shelf-card-unavailable").opacity, 1);
-        // The card of a missing file stays enabled: its menu reaches Localizar arquivo.
+        // The card of a missing file stays enabled: its menu reaches the locate item.
         compare(unavailableCard.enabled, true);
         compare(unavailableCard.Accessible.description, "Arquivo não encontrado. Localize o arquivo para tocar a faixa.");
         verify(!findChild(card, "shelf-card-playing").visible);
@@ -693,7 +693,7 @@ TestCase {
         tryCompare(idle, "activeFocus", true);
         for (const name of ["shelf-card-play", "shelf-card-enqueue", "shelf-card-more"])
             verify(findChild(idle, name).visible, name + " shows on focus");
-        // An unavailable card keeps the more button, which leads to Localizar arquivo; it has no play or plus.
+        // An unavailable card keeps the more button, which leads to the locate item; it has no play or plus.
         const missing = shelfCard(list, 3);
         mouseMove(missing, 40, 90);
         tryCompare(missing, "hovered", true);
@@ -756,6 +756,9 @@ TestCase {
             names.push(menu.itemAt(index).objectName);
         compare(names.filter(name => name.length > 0), ["home-library-menu-play", "home-library-menu-enqueue", "home-library-menu-playlists", "home-library-menu-locate", "home-library-menu-remove"]);
         compare(findChild(shell, "home-library-menu-play").text, "Tocar agora");
+        // An open menu, and below it each dialog, silences the window shortcuts and gives them back on close.
+        const page = findChild(shell, "home-page");
+        verify(page.blockingUiOpen);
         compare(findChild(shell, "home-library-menu-remove").text, "Remover da biblioteca…");
         verify(!findChild(shell, "home-library-menu-locate").visible, "an available track has nothing to locate");
         // A playlist of the submenu gets the track.
@@ -769,7 +772,7 @@ TestCase {
         tryVerify(() => feedback.visible);
         compare(findChild(feedback, "feedback-text").text, "“Faixa 1” foi para a playlist “Uma”.");
         tryVerify(() => !menu.visible);
-        // Nova playlist… opens the name dialog; Esc gives the focus back to the card.
+        // The new-playlist item opens the name dialog; Esc gives the focus back to the card.
         const again = openHomeLibraryMenuByKey(card);
         openHomePlaylistSubmenu(again);
         const create = findChild(shell, "home-library-playlist-new");
@@ -779,8 +782,12 @@ TestCase {
         const dialog = findChild(shell, "home-library-new-playlist");
         tryCompare(dialog, "opened", true);
         tryCompare(findChild(shell, "home-library-new-playlist-name"), "activeFocus", true);
+        verify(page.blockingUiOpen, "the name dialog blocks the window shortcuts");
+        compare(shell.windowContextFree, false);
         keyClick(Qt.Key_Escape);
         tryCompare(dialog, "visible", false);
+        tryCompare(page, "blockingUiOpen", false);
+        compare(shell.windowContextFree, true);
         tryVerify(() => card.activeFocus, 5000, "focus: " + shell.activeFocusItem);
         compare(shell.currentPage, "home");
         compare(fakeLibrary.newPlaylists, []);
@@ -848,6 +855,40 @@ TestCase {
         tryCompare(list, "count", 3);
         tryVerify(() => shelfCard(list, 2).activeFocus, 5000, "focus: " + shell.activeFocusItem);
     }
+    // Cancel, and Esc, leave the focus on the card the confirmation was asked for, whatever the row.
+    function test_cancellingALibraryRemovalKeepsTheFocusOnItsCard_data() {
+        return [
+            {
+                tag: "cancel",
+                close: "button"
+            },
+            {
+                tag: "escape",
+                close: "escape"
+            }
+        ];
+    }
+    function test_cancellingALibraryRemovalKeepsTheFocusOnItsCard(data) {
+        fillRecent(5);
+        mountShellBackends();
+        const list = findChild(shell, "home-library-list");
+        tryCompare(list, "count", 5);
+        const page = findChild(shell, "home-page");
+        const card = shelfCard(list, 3);
+        const confirmation = confirmHomeLibraryRemoval(card);
+        verify(page.blockingUiOpen, "the confirmation blocks the window shortcuts");
+        compare(shell.windowContextFree, false);
+        if (data.close === "button")
+            mouseClick(findChild(confirmation, "home-library-remove-confirmation-cancel"));
+        else
+            keyClick(Qt.Key_Escape);
+        tryCompare(confirmation, "visible", false);
+        tryCompare(page, "blockingUiOpen", false);
+        compare(shell.windowContextFree, true);
+        compare(fakeLibrary.removed, []);
+        tryVerify(() => shelfCard(list, 3).activeFocus, 5000, "focus: " + shell.activeFocusItem);
+        compare(list.count, 5);
+    }
     function test_removingTheOnlyLibraryCardMovesTheFocusToOpenAudio() {
         fillRecent(1);
         fakeLibrary.count = 1;
@@ -875,7 +916,7 @@ TestCase {
         tryVerify(() => card.activeFocus, 5000, "focus: " + shell.activeFocusItem);
         compare(list.count, 3);
     }
-    // The card of a missing file is enabled and in the Tab order, so its menu can reach Localizar arquivo.
+    // The card of a missing file is enabled and in the Tab order, so its menu can reach the locate item.
     function test_unavailableLibraryCardIsReachable() {
         fillRecent(5);
         fakeLibrary.canLocate = true;

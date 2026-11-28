@@ -66,6 +66,7 @@ Item {
         menu.openFrom(anchor, focusTarget, x, y, keyboard);
     }
     // The menu's own rule for a focus that nothing took on purpose; it holds after the card the menu hung from is gone.
+    // Ask it only after this menu has opened once: it caches the window of its anchor then.
     function focusIsRecoverable(current) {
         return menu.focusIsRecoverable(current);
     }
