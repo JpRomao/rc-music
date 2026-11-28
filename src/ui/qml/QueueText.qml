@@ -75,6 +75,15 @@ QtObject {
         return unavailableReason(errorCode);
     }
 
+    // The subtitle of a home queue card: the artist while it plays, a note once its file was located, else the loss.
+    function cardSubtitle(available, relocated, artist, fallback) {
+        if (relocated)
+            return relocatedShort;
+        if (!available)
+            return sourceUnavailable;
+        return artist.length > 0 ? artist : fallback;
+    }
+
     function unavailableReason(errorCode) {
         switch (errorCode) {
         case "source_unavailable":

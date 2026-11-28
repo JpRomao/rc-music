@@ -421,24 +421,117 @@ TestCase {
         verify(title.truncated);
         compare(card.Accessible.name, "Tocar " + longTitle);
     }
-    function test_unavailableQueueCardSaysSoAndIsSkipped() {
+    function homeQueueMenu() {
+        return findChild(shell, "home-queue-row-menu");
+    }
+    // The menu opened from the focused card with the Menu key, the way a keyboard user does.
+    function openHomeQueueMenuByKey(card) {
+        card.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(card, "activeFocus", true);
+        keyClick(Qt.Key_Menu);
+        const menu = homeQueueMenu();
+        verify(menu);
+        tryCompare(menu, "opened", true);
+        return menu;
+    }
+    function closeHomeQueueMenu(menu) {
+        menu.close();
+        tryVerify(() => !menu.visible);
+    }
+    function test_unavailableQueueCardSaysWhyAndOffersItsMenu_data() {
+        return [
+            {
+                tag: "retry",
+                action: "home-queue-menu-retry"
+            },
+            {
+                tag: "locate",
+                action: "home-queue-menu-locate"
+            }
+        ];
+    }
+    function test_unavailableQueueCardSaysWhyAndOffersItsMenu(data) {
         driver.setLocalQueueArtworkBase("image://queueart/");
         loadEightTracks(true);
         verify(waitForPolish(shell));
         const list = findChild(shell, "home-queue-list");
         tryCompare(list, "count", 8);
         const first = shelfCard(list, 0);
-        tryCompare(first, "enabled", false);
+        const firstId = first.occurrenceId;
+        verify(first.enabled, "an unavailable card is reachable");
         const subtitle = findChild(first, "shelf-card-subtitle");
         compare(subtitle.text, "Arquivo não disponível.");
         verify(Qt.colorEqual(subtitle.color, contract.warningColor), "the unavailable file is a warning");
         compare(findChild(first, "shelf-card-artwork").source.toString(), "", "no cover is read for a missing file");
+        compare(first.Accessible.description, "Arquivo não disponível.");
         const see = findChild(shell, "home-see-queue");
         see.forceActiveFocus(Qt.TabFocusReason);
         tryCompare(see, "activeFocus", true);
         keyClick(Qt.Key_Tab);
-        tryVerify(() => shelfCard(list, 1).activeFocus, 5000, "Tab skips the unavailable card");
-        verify(!first.activeFocus);
+        tryVerify(() => shelfCard(list, 0).activeFocus, 5000, "Tab reaches the unavailable card; focus: " + shell.activeFocusItem);
+        // Enter and a click load nothing: only the menu offers a way out.
+        const loads = driver.localLoadCount();
+        const current = presenter.currentOccurrenceId;
+        keyClick(Qt.Key_Return);
+        mouseClick(first, 20, 20);
+        compare(driver.localLoadCount(), loads);
+        compare(presenter.currentOccurrenceId, current);
+        first.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(first, "activeFocus", true);
+        const menu = openHomeQueueMenuByKey(first);
+        const play = findChild(shell, "home-queue-menu-play-now");
+        verify(play.visible && !play.enabled, "the unavailable track cannot be played from the menu");
+        const retry = findChild(shell, "home-queue-menu-retry");
+        const locate = findChild(shell, "home-queue-menu-locate");
+        verify(retry.visible && retry.enabled);
+        verify(locate.visible && locate.enabled);
+        compare(retry.text, "Tentar tocar novamente");
+        compare(locate.text, "Localizar arquivo…");
+        findChild(shell, data.action).Accessible.pressAction();
+        tryVerify(() => !menu.visible);
+        if (data.action === "home-queue-menu-retry") {
+            tryCompare(presenter, "retryingOccurrenceId", firstId);
+            driver.publishLocalSourceUnavailable();
+            tryCompare(presenter, "retryingOccurrenceId", "");
+        } else {
+            tryCompare(presenter, "locatingOccurrenceId", firstId);
+            driver.cancelLocalLocation();
+            tryCompare(presenter, "locatingOccurrenceId", "");
+        }
+    }
+    function prepareRelocatedCard() {
+        driver.enqueueLocalSelection(["C:/Música/Duplicada.mp3", "C:/Música/Duplicada.mp3"]);
+        findChild(shell, "open-audio").Accessible.pressAction();
+        tryCompare(presenter, "playbackState", PlayerPresenter.Loading);
+        driver.publishLocalSourceUnavailable();
+        tryCompare(presenter, "currentQueueIndex", 1);
+        driver.publishLocalReady();
+        driver.publishLocalPlaying();
+        tryCompare(presenter, "playbackState", PlayerPresenter.Playing);
+        const list = findChild(shell, "home-queue-list");
+        tryCompare(list, "count", 2);
+        const missingId = shelfCard(list, 0).occurrenceId;
+        verify(presenter.locateQueueOccurrence(missingId));
+        tryCompare(presenter, "locatingOccurrenceId", missingId);
+        driver.completeLocalLocation("C:/Música/Relocalizada 日本語.mp3");
+        tryCompare(presenter, "locatingOccurrenceId", "");
+        return missingId;
+    }
+    function test_relocatedQueueCardPlaysFromHome() {
+        const missingId = prepareRelocatedCard();
+        const list = findChild(shell, "home-queue-list");
+        const card = shelfCard(list, 0);
+        tryCompare(card, "occurrenceId", missingId);
+        tryCompare(findChild(card, "shelf-card-subtitle"), "text", "Arquivo localizado");
+        compare(card.Accessible.description, "Arquivo localizado. Tente tocar a faixa para conferir.");
+        verify(!card.available, "the occurrence stays unavailable until it plays");
+        verify(findChild(card, "shelf-card-play").enabled, "a located file can be played");
+        const loadsBefore = driver.localLoadCount();
+        mouseClick(card, 20, 20);
+        tryCompare(presenter, "retryingOccurrenceId", missingId);
+        compare(presenter.currentOccurrenceId, missingId);
+        compare(driver.localLoadCount(), loadsBefore + 1);
+        compare(driver.localLoadedPath(loadsBefore), "C:/Música/Relocalizada 日本語.mp3");
     }
     function fillRecent(total) {
         for (let index = 0; index < total; ++index)
@@ -497,7 +590,7 @@ TestCase {
         see.Accessible.pressAction();
         tryCompare(shell, "currentPage", "library");
     }
-    // A home card has one gesture, the click that plays: hovering it shows no play, enqueue or more button, the
+    // A library card has one gesture, the click that plays: hovering it shows no play, enqueue or more button, the
     // playing chip stays, and a click where the play button would be still plays the card.
     function verifyHoverShowsNoActions(card, playing) {
         const spot = card.coverSize - 28;
@@ -516,16 +609,6 @@ TestCase {
         mountShellBackends();
         loadQueue();
         fakeLibrary.playingRecordId = "200";
-        const queueList = findChild(shell, "home-queue-list");
-        tryCompare(queueList, "count", 3);
-        verifyHoverShowsNoActions(shelfCard(queueList, 0), true);
-        const next = shelfCard(queueList, 1);
-        const nextId = next.occurrenceId;
-        const queueSpot = verifyHoverShowsNoActions(next, false);
-        mouseClick(next, queueSpot, queueSpot);
-        tryCompare(presenter, "currentOccurrenceId", nextId);
-        driver.publishLocalPlaying();
-        tryCompare(presenter, "playbackState", PlayerPresenter.Playing);
         const libraryList = findChild(shell, "home-library-list");
         tryCompare(libraryList, "count", 3);
         verifyHoverShowsNoActions(shelfCard(libraryList, 0), true);
@@ -672,6 +755,228 @@ TestCase {
         const subtitle = findChild(findChild(shell, "home-queue-shelf"), "shelf-subtitle");
         tryCompare(subtitle, "text", "2 faixas, a próxima é “Cem %1 por cento”");
     }
+    function assertActionsShown(card) {
+        verify(findChild(card, "shelf-card-play").visible, "the play button shows");
+        verify(findChild(card, "shelf-card-more").visible, "the more button shows");
+        verify(!findChild(card, "shelf-card-enqueue").visible, "a card of the queue has no enqueue button");
+    }
+    function test_queueCardsShowPlayAndMore() {
+        loadQueue();
+        const list = findChild(shell, "home-queue-list");
+        tryCompare(list, "count", 3);
+        const idle = shelfCard(list, 2);
+        for (const name of ["shelf-card-play", "shelf-card-enqueue", "shelf-card-more"])
+            verify(!findChild(idle, name).visible, name + " hides at rest");
+        // The pointer shows the actions.
+        const target = shelfCard(list, 1);
+        const targetId = target.occurrenceId;
+        mouseMove(target, 40, 90);
+        tryCompare(target, "hovered", true);
+        assertActionsShown(target);
+        // So does the focus.
+        idle.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(idle, "activeFocus", true);
+        assertActionsShown(idle);
+        // The play button plays the occurrence.
+        mouseClick(findChild(target, "shelf-card-play"));
+        tryCompare(presenter, "currentOccurrenceId", targetId);
+        // The more button and the right button open the queue menu for the card.
+        const menu = homeQueueMenu();
+        mouseMove(target, 40, 90);
+        tryCompare(target, "hovered", true);
+        mouseClick(findChild(target, "shelf-card-more"));
+        tryCompare(menu, "opened", true);
+        compare(menu.occurrenceId, targetId);
+        const expected = [["home-queue-menu-play-now", "Tocar agora", "Enter"], ["home-queue-menu-move-up", "Mover para cima", "Alt+↑"], ["home-queue-menu-move-down", "Mover para baixo", "Alt+↓"], ["home-queue-menu-remove", "Remover da fila", "Delete"]];
+        for (const row of expected) {
+            const item = findChild(shell, row[0]);
+            verify(item && item.visible, row[0]);
+            compare(item.text, row[1]);
+            compare(item.shortcutText, row[2]);
+        }
+        for (const name of ["home-queue-menu-add-lyrics-variant", "home-queue-menu-retry", "home-queue-menu-locate"])
+            verify(!findChild(shell, name).visible, name + " is for a track that offers it");
+        closeHomeQueueMenu(menu);
+        const other = shelfCard(list, 2);
+        mouseClick(other, 75, 75, Qt.RightButton);
+        tryCompare(menu, "opened", true);
+        compare(menu.occurrenceId, other.occurrenceId);
+        closeHomeQueueMenu(menu);
+    }
+    function test_queueCardMenuFromTheKeyboard() {
+        loadQueue();
+        const list = findChild(shell, "home-queue-list");
+        tryCompare(list, "count", 3);
+        const card = shelfCard(list, 1);
+        for (const key of [
+            {
+                code: Qt.Key_Menu,
+                modifiers: Qt.NoModifier
+            },
+            {
+                code: Qt.Key_F10,
+                modifiers: Qt.ShiftModifier
+            }
+        ]) {
+            card.forceActiveFocus(Qt.TabFocusReason);
+            tryCompare(card, "activeFocus", true);
+            keyClick(key.code, key.modifiers);
+            const menu = homeQueueMenu();
+            tryCompare(menu, "opened", true);
+            tryCompare(findChild(shell, "home-queue-menu-play-now"), "activeFocus", true);
+            compare(menu.occurrenceId, card.occurrenceId);
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !menu.visible);
+            tryCompare(card, "activeFocus", true);
+            compare(shell.currentPage, "home", "Esc closes the menu and stays on the home");
+        }
+    }
+    function homeKeyState() {
+        return [presenter.currentOccurrenceId, presenter.playbackState, presenter.muted, presenter.shuffleQueueEnabled, presenter.repeatQueueEnabled, presenter.positionMs, shell.currentPage, shell.queueOpen].join();
+    }
+    function test_homeMenusOwnTheirKeys() {
+        loadQueue();
+        const list = findChild(shell, "home-queue-list");
+        tryCompare(list, "count", 3);
+        const card = shelfCard(list, 1);
+        mouseMove(card, 40, 90);
+        tryCompare(card, "hovered", true);
+        mouseClick(findChild(card, "shelf-card-more"));
+        const menu = homeQueueMenu();
+        tryCompare(menu, "opened", true);
+        const audio = commands();
+        const state = homeKeyState();
+        keyClick(Qt.Key_Space);
+        keyClick(Qt.Key_M);
+        keyClick(Qt.Key_F1);
+        keyClick(Qt.Key_F2);
+        keyClick(Qt.Key_Right, Qt.ShiftModifier);
+        keyClick(Qt.Key_L, Qt.ControlModifier);
+        verify(menu.visible, "the menu is still open");
+        compare(commands(), audio);
+        compare(homeKeyState(), state);
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !menu.visible);
+        compare(shell.currentPage, "home");
+        // With the menu closed the same keys act again.
+        keyClick(Qt.Key_M);
+        tryCompare(presenter, "muted", true);
+    }
+    function test_queueCardMenuActions_data() {
+        return [
+            {
+                tag: "play-now",
+                index: 3,
+                action: "home-queue-menu-play-now"
+            },
+            {
+                tag: "move-up",
+                index: 2,
+                action: "home-queue-menu-move-up"
+            },
+            {
+                tag: "move-down",
+                index: 1,
+                action: "home-queue-menu-move-down"
+            },
+            {
+                tag: "remove",
+                index: 2,
+                action: "home-queue-menu-remove"
+            },
+            {
+                tag: "remove-last",
+                index: 7,
+                action: "home-queue-menu-remove"
+            }
+        ];
+    }
+    function queueOrder(list) {
+        const order = [];
+        for (let index = 0; index < list.count; ++index)
+            order.push(shelfCard(list, index).occurrenceId);
+        return order;
+    }
+    function test_queueCardMenuActions(data) {
+        loadEightTracks(false);
+        verify(waitForPolish(shell));
+        const list = findChild(shell, "home-queue-list");
+        tryCompare(list, "count", 8);
+        const subtitle = findChild(findChild(shell, "home-queue-shelf"), "shelf-subtitle");
+        tryCompare(subtitle, "text", "8 faixas, a próxima é “Luz de Inverno”");
+        // Reading the order scrolls the shelf, which rebuilds its cards: take the card after it.
+        const order = queueOrder(list);
+        const card = shelfCard(list, data.index);
+        const id = card.occurrenceId;
+        const title = card.displayTitle;
+        const menu = openHomeQueueMenuByKey(card);
+        findChild(shell, data.action).Accessible.pressAction();
+        tryVerify(() => !menu.visible);
+        if (data.tag === "play-now") {
+            tryCompare(presenter, "currentOccurrenceId", id);
+        } else if (data.tag === "move-up" || data.tag === "move-down") {
+            const destination = data.tag === "move-up" ? data.index - 1 : data.index + 1;
+            order.splice(data.index, 1);
+            order.splice(destination, 0, id);
+            tryCompare(subtitle, "text", "8 faixas, a próxima é “Cais”");
+            tryCompare(card, "activeFocus", true);
+            tryVerify(() => queueOrder(list).join() === order.join());
+            compare(driver.lastAccessibleAnnouncement(), title + " movida para a posição " + (destination + 1) + " de 8.");
+        } else {
+            tryCompare(list, "count", 7);
+            verify(queueOrder(list).indexOf(id) < 0, "the card left the shelf");
+            const heirIndex = Math.min(data.index, 6);
+            tryVerify(() => shelfCard(list, heirIndex).activeFocus, 5000, "the heir has the focus; now: " + shell.activeFocusItem);
+        }
+    }
+    function test_homeQueueMenuClosesWhenItsTrackLeaves() {
+        loadEightTracks(false);
+        const list = findChild(shell, "home-queue-list");
+        tryCompare(list, "count", 8);
+        const card = shelfCard(list, 2);
+        const id = card.occurrenceId;
+        const menu = openHomeQueueMenuByKey(card);
+        verify(presenter.removeQueueOccurrence(id));
+        tryVerify(() => !menu.visible);
+        tryCompare(list, "count", 7);
+        findChild(shell, "home-queue-menu-remove").triggered();
+        findChild(shell, "home-queue-menu-play-now").triggered();
+        wait(0);
+        compare(list.count, 7, "a late trigger removes nothing");
+    }
+    function test_removingTheLastQueueCardMovesTheFocusToOpenAudio() {
+        driver.enqueueLocalSelection(["C:/Música/Sozinha.mp3"]);
+        findChild(shell, "open-audio").Accessible.pressAction();
+        tryCompare(presenter, "playbackState", PlayerPresenter.Loading);
+        const shelf = findChild(shell, "home-queue-shelf");
+        const list = findChild(shell, "home-queue-list");
+        tryCompare(list, "count", 1);
+        const menu = openHomeQueueMenuByKey(shelfCard(list, 0));
+        findChild(shell, "home-queue-menu-remove").Accessible.pressAction();
+        tryVerify(() => !shelf.visible);
+        tryVerify(() => !menu.visible);
+        tryVerify(() => findChild(shell, "open-audio").activeFocus, 5000, "focus: " + shell.activeFocusItem);
+    }
+    function test_homeQueueMenuStaysInsideTheMinimumWindow() {
+        shell.width = 720;
+        shell.height = 520;
+        loadEightTracks(false);
+        verify(waitForPolish(shell));
+        const list = findChild(shell, "home-queue-list");
+        tryCompare(list, "count", 8);
+        let last = null;
+        for (let index = 0; index < 8; ++index) {
+            const item = list.itemAtIndex(index);
+            if (item && item.mapToItem(shell.contentItem, 0, 0).x + item.width <= shell.width)
+                last = item;
+        }
+        verify(last, "a card is visible");
+        const menu = openHomeQueueMenuByKey(last);
+        const origin = menu.background.mapToItem(shell.contentItem, 0, 0);
+        verify(origin.x >= 0 && origin.y >= 0);
+        verify(origin.x + menu.background.width <= shell.width + 0.5);
+        verify(origin.y + menu.background.height <= shell.height + 0.5);
+    }
     // A queue whose every file is gone has no card to focus: Tab and Backtab cross the shelf both ways.
     function test_allUnavailableQueueShelfDoesNotTrapFocus() {
         fakeRecent.append({
@@ -691,16 +996,23 @@ TestCase {
         driver.publishLocalSourceUnavailable();
         const list = findChild(shell, "home-queue-list");
         tryCompare(list, "count", 2);
-        tryVerify(() => !shelfCard(list, 0).enabled && !shelfCard(list, 1).enabled, 5000, "every queue card is unavailable");
+        tryVerify(() => !shelfCard(list, 0).available && !shelfCard(list, 1).available, 5000, "every queue card is unavailable");
         const seeQueue = findChild(shell, "home-see-queue");
         const seeLibrary = findChild(shell, "home-see-library");
         tryVerify(() => findChild(shell, "home-queue-shelf").visible && seeQueue.enabled && seeLibrary.visible);
-        seeLibrary.forceActiveFocus(Qt.TabFocusReason);
-        tryCompare(seeLibrary, "activeFocus", true);
-        keyClick(Qt.Key_Backtab);
+        // The unavailable cards are reachable: one Tab each, then the library link, and back the same way.
+        seeQueue.forceActiveFocus(Qt.TabFocusReason);
         tryCompare(seeQueue, "activeFocus", true);
         keyClick(Qt.Key_Tab);
+        tryVerify(() => shelfCard(list, 0).activeFocus, 5000, "first card; focus: " + shell.activeFocusItem);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => shelfCard(list, 1).activeFocus, 5000, "second card; focus: " + shell.activeFocusItem);
+        keyClick(Qt.Key_Tab);
         tryCompare(seeLibrary, "activeFocus", true);
+        keyClick(Qt.Key_Backtab);
+        tryVerify(() => shelfCard(list, 1).activeFocus, 5000, "back to the second card; focus: " + shell.activeFocusItem);
+        keyClick(Qt.Key_Backtab);
+        tryVerify(() => shelfCard(list, 0).activeFocus, 5000, "back to the first card; focus: " + shell.activeFocusItem);
         keyClick(Qt.Key_Backtab);
         tryCompare(seeQueue, "activeFocus", true);
     }

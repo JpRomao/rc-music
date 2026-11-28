@@ -100,7 +100,7 @@ ApplicationWindow {
     // Everything that silences the window shortcuts, except the lyrics reader holding the focus: the Aurora
     // drawer still lets Ctrl+L swap it for the queue.
     readonly property bool windowShortcutsEnabled: windowContextFree && !lyricsPanel.readerFocused
-    readonly property bool windowContextFree: !profileSetupDialog.visible && (!playlistsPanel.visible || (inlinePages && !isInside(activeFocusItem, playlistsPanel.contentItem))) && (!libraryPanel.visible || !isInside(activeFocusItem, libraryPanel.contentItem)) && (!searchPanel.visible || !isInside(activeFocusItem, searchPanel.contentItem)) && (!roomPanel.visible || !isInside(activeFocusItem, roomPanel.contentItem)) && !libraryPanel.blockingUiOpen && !roomPanel.blockingUiOpen && !lyricsPanel.dialogOpen && (!downloadsPanel.visible || (inlinePages && !isInside(activeFocusItem, downloadsPanel.contentItem))) && !playlistsPanel.blockingUiOpen && !downloadsPanel.blockingUiOpen && !preferencesPanel.blockingUiOpen && !browserError.visible && !windowNotice.visible && !queuePanel.clearConfirmationOpen && !queuePanel.contextMenuOpen && !trackDetailsPanel.visible && !preferencePersistenceNotice.replacementConfirmationOpen && openingEnabled
+    readonly property bool windowContextFree: !profileSetupDialog.visible && (!playlistsPanel.visible || (inlinePages && !isInside(activeFocusItem, playlistsPanel.contentItem))) && (!libraryPanel.visible || !isInside(activeFocusItem, libraryPanel.contentItem)) && (!searchPanel.visible || !isInside(activeFocusItem, searchPanel.contentItem)) && (!roomPanel.visible || !isInside(activeFocusItem, roomPanel.contentItem)) && !libraryPanel.blockingUiOpen && !roomPanel.blockingUiOpen && !lyricsPanel.dialogOpen && (!downloadsPanel.visible || (inlinePages && !isInside(activeFocusItem, downloadsPanel.contentItem))) && !playlistsPanel.blockingUiOpen && !downloadsPanel.blockingUiOpen && !preferencesPanel.blockingUiOpen && !browserError.visible && !windowNotice.visible && !queuePanel.clearConfirmationOpen && !queuePanel.contextMenuOpen && !homeBlockingUiOpen && !trackDetailsPanel.visible && !preferencePersistenceNotice.replacementConfirmationOpen && openingEnabled
     readonly property bool navigationShortcutsEnabled: windowShortcutsEnabled && (!preferencesPanel.visible || (inlinePages && !isInside(activeFocusItem, preferencesPanel.contentItem))) && transport.enabled
     readonly property bool transportShortcutsEnabled: navigationShortcutsEnabled && transport.playbackEnabled
     readonly property bool primaryKeysEnabled: windowShortcutsEnabled && (!preferencesPanel.visible || (inlinePages && !isInside(activeFocusItem, preferencesPanel.contentItem))) && !focusOwnsTextInput()
@@ -111,6 +111,8 @@ ApplicationWindow {
     readonly property bool roomKeysEnabled: room !== null && room.available && room.role === 2 && navigationShortcutsEnabled
     readonly property bool inlinePageClosingAllowed: inlinePages && currentPage !== "home" && currentPage !== "queue" && !playlistsPanel.blockingUiOpen && !libraryPanel.blockingUiOpen && !downloadsPanel.blockingUiOpen && !preferencesPanel.blockingUiOpen && !lyricsPanel.queryOpen && !browserError.visible && !windowNotice.visible && !trackDetailsPanel.visible && !preferencePersistenceNotice.replacementConfirmationOpen && !presenter.exiting && !presenter.selectingAudioFiles && presenter.locatingOccurrenceId.length === 0
     readonly property int homeQueueCount: homeLoader.item ? homeLoader.item.queueCount : 0
+    // A menu of the home shelves is open: the window shortcuts stand down for it.
+    readonly property bool homeBlockingUiOpen: homeLoader.item ? homeLoader.item.blockingUiOpen : false
     property int previousPlaybackState: -1
     property int playbackFocusRepairGeneration: 0
     property Item lastActiveFocusItem: null
@@ -795,6 +797,9 @@ ApplicationWindow {
                         compact: window.width <= window.uiContract.compactWidth
                         lyricsAvailable: lyricsPanel.readerAvailable
                         openingEnabled: window.openingEnabled
+                        menusEnabled: !window.roomGuest
+                        lyricVariantActionSupported: lyricsPanel.queueVariantActionSupported
+                        lyricVariantActionAvailable: lyricsPanel.queueVariantActionAvailable
                         locationFocusRestoreAllowed: window.active && window.windowShortcutsEnabled && !preferencesPanel.visible
                         onOpenAudioRequested: opener => window.openAudio(opener)
                         onDetailsRequested: opener => window.openTrackDetails(opener)
@@ -803,6 +808,7 @@ ApplicationWindow {
                         onQueueRequested: window.setQueueOpen(true)
                         onLibraryRequested: window.openLibrary()
                         onPlayRequested: occurrenceId => window.presenter.playQueueOccurrence(occurrenceId)
+                        onQueueLyricsRequested: (occurrenceId, title) => lyricsPanel.openQueuedVariant(occurrenceId, title)
                     }
                 }
                 Text {

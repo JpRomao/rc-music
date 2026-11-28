@@ -373,6 +373,38 @@ TestCase {
         compare(localPresenter.repeatQueueEnabled, repeated);
     }
 
+    // The cards of the home shelf have a menu outside a room; a guest's player belongs to the room, so they have none.
+    function test_aGuestsHomeQueueCardsHaveNoMenu() {
+        createShell();
+        driver.enqueueLocalSelection(["C:/Música/Primeira.mp3", "C:/Música/Segunda.mp3"]);
+        findChild(shell, "open-audio").Accessible.pressAction();
+        tryCompare(localPresenter, "playbackState", PlayerPresenter.Loading);
+        const list = findChild(shell, "home-queue-list");
+        tryCompare(list, "count", 2);
+        tryVerify(() => list.itemAtIndex(1) !== null);
+        const card = list.itemAtIndex(1);
+        const menu = findChild(shell, "home-queue-row-menu");
+        verify(menu);
+        card.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(card, "activeFocus", true);
+        verify(findChild(card, "shelf-card-more").visible, "outside a room the card offers its menu");
+        keyClick(Qt.Key_Menu);
+        tryCompare(menu, "opened", true);
+        menu.close();
+        tryVerify(() => !menu.visible);
+
+        joinAsGuest();
+        tryCompare(shell, "roomGuest", true);
+        card.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(card, "activeFocus", true);
+        verify(!findChild(card, "shelf-card-more").visible, "a guest's card has no more button");
+        keyClick(Qt.Key_Menu);
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        verify(!menu.visible, "the Menu key opens nothing for a guest");
+        mouseClick(card, 75, 75, Qt.RightButton);
+        verify(!menu.visible, "a right click opens nothing for a guest");
+    }
+
     // S9.1: a guest's player belongs to the room; its own queue waits until it leaves.
     function test_aGuestCannotOpenOrAddLocalFiles() {
         joinAsGuest();

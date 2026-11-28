@@ -18,6 +18,8 @@ ItemDelegate {
     property bool actionsShown: cardHover.hovered || highlighted || activeFocus
     // False when the track is already in the queue: only play and more stay.
     property bool enqueueShown: true
+    // False where the host offers no track menu (a room guest): the more button stays away.
+    property bool moreShown: true
     property bool unavailableBadge: false
     // False while the player cannot open anything: the play button and the activation do nothing.
     property bool playEnabled: true
@@ -188,7 +190,7 @@ ItemDelegate {
             objectName: "shelf-card-more"
             x: artwork.width - 8 - drawnSize - (width - drawnSize) / 2
             y: 8 - (height - drawnSize) / 2
-            visible: root.actionsShown
+            visible: root.actionsShown && root.moreShown
             contract: root.contract
             controlId: "shelf-card-more"
             iconName: "more"

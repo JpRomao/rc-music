@@ -211,10 +211,17 @@ TestCase {
         presenter.setThemePreference(PlayerPresenter.SystemTheme);
     }
 
-    function loadSyntheticQueue() {
+    // With missingFirst the first file fails to load: its card stays on the shelf, unavailable, and the second plays.
+    function loadSyntheticQueue(missingFirst) {
         driver.enqueueLocalSelection(["C:/Música/Primeira.mp3", "C:/Música/Segunda.mp3"]);
         findChild(shell, "open-audio").Accessible.pressAction();
         tryCompare(presenter, "playbackState", PlayerPresenter.Loading);
+        if (missingFirst) {
+            const first = presenter.currentOccurrenceId;
+            driver.publishLocalSourceUnavailable();
+            tryVerify(() => presenter.currentOccurrenceId !== first);
+            tryCompare(presenter, "playbackState", PlayerPresenter.Loading);
+        }
         driver.publishLocalPlaying();
         driver.publishLocalPosition(41000, 180000);
         presenter.setVolume(0.52);
@@ -640,16 +647,17 @@ TestCase {
     }
 
     function test_homeTabOrder() {
-        loadSyntheticQueue();
+        loadSyntheticQueue(true);
         mountNavigationBackends();
         shell.lyrics = fakeLyrics;
         tryVerify(() => findChild(shell, "home-lyrics").enabled);
         themeButton().forceActiveFocus(Qt.TabFocusReason);
         const trail = tabTrail(Qt.Key_Tab, Qt.NoModifier, 4);
         compare(trail.join(","), "open-audio,track-details-playing,home-lyrics,home-see-queue");
-        // The queue cards, in model order; the library cards are read-only and stay out of the order.
+        // The queue cards, in model order, the unavailable one included; the library cards are read-only and stay out of the order.
         const list = findChild(shell, "home-queue-list");
         compare(list.count, 2);
+        verify(!list.itemAtIndex(0).available);
         for (let index = 0; index < list.count; ++index) {
             keyClick(Qt.Key_Tab);
             tryVerify(() => list.itemAtIndex(index) !== null && list.itemAtIndex(index).activeFocus, 5000, "queue card " + index + "; focus: " + focusName());

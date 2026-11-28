@@ -772,6 +772,33 @@ TestCase {
         verify(findChild(shell, "lyrics-variant-name-input").activeFocus);
         compare(lastCall("prepareQueued").args[0], menu.target);
     }
+    // The home shelf has the same row: its card opens the versions of its own occurrence and the dialog keeps the focus.
+    function test_homeQueueCardMenuOpensTheLyricVersions() {
+        driver.enqueueLocalSelection(["C:/Music/Segunda.flac", "C:/Music/日本語.flac"]);
+        verify(presenter.addAudio());
+        const list = findChild(shell, "home-queue-list");
+        tryCompare(list, "count", 3);
+        tryCompare(presenter, "selectingAudioFiles", false);
+        list.positionViewAtIndex(2, ListView.Contain);
+        list.forceLayout();
+        tryVerify(() => list.itemAtIndex(2) !== null);
+        const card = list.itemAtIndex(2);
+        card.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(card, "activeFocus", true);
+        keyClick(Qt.Key_Menu);
+        const menu = findChild(shell, "home-queue-row-menu");
+        tryCompare(menu, "opened", true);
+        const action = findChild(shell, "home-queue-menu-add-lyrics-variant");
+        verify(action && action.visible && action.enabled, "the home menu offers the lyric versions");
+        compare(action.text, "Versões da letra…");
+        action.Accessible.pressAction();
+        const form = findChild(shell, "lyrics-variant-form");
+        tryCompare(form, "visible", true);
+        tryCompare(findChild(shell, "lyrics-variant-name-input"), "activeFocus", true);
+        tryVerify(() => !menu.visible);
+        verify(findChild(shell, "lyrics-variant-name-input").activeFocus);
+        compare(lastCall("prepareQueued").args[0], card.occurrenceId);
+    }
     function test_queueVariantKeepsItsTargetWhilePlaybackAdvances() {
         const menu = openQueueVariantMenu();
         const form = activateQueuedVariantAction(menu);
