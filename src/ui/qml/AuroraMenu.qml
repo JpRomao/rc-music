@@ -51,7 +51,7 @@ Menu {
         return false;
     }
     // True when nothing took the focus on purpose while the menu was open. The root item of the window, the only one
-    // without a parent, is the window's own "nothing focused".
+    // without a parent, is the window's own nothing-focused state.
     function focusIsRecoverable(current) {
         if (!current)
             return true;
