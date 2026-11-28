@@ -28,7 +28,7 @@ Item {
 
     readonly property var playlistChoices: playlists !== null && playlists.ready ? playlists.playlists : []
     // The menu, its playlists submenu or a dialog is on screen.
-    readonly property bool open: menu.visible || menu.submenuOpen || removing
+    readonly property bool open: menu.visible || menu.submenuOpen || removing || newPlaylist.visible
     // The removal confirmation is on screen.
     readonly property bool removing: removeConfirmation.visible
     // The menu hangs from the right edge of the button or the actions column, so it needs its own width.
@@ -37,6 +37,11 @@ Item {
     property bool removePending: false
     property string removeId: ""
     property string removeTitle: ""
+    // The same for the new playlist's dialog: the track it is for, kept from the menu.
+    property bool newPlaylistPending: false
+    property string newPlaylistRecordId: ""
+    property string newPlaylistTrackTitle: ""
+    readonly property bool playlistsEditable: library !== null && playlists !== null && playlists.ready && playlists.interactionAllowed && !playlists.busy
 
     width: 0
     height: 0
@@ -46,6 +51,9 @@ Item {
     }
     NavigationText {
         id: navigationLabels
+    }
+    PlaylistsText {
+        id: playlistsText
     }
 
     // Opens the menu of a track at (x, y) of the anchor. The focus returns to the target when the menu closes.
@@ -70,14 +78,21 @@ Item {
         const added = library.addToPlaylist(recordId, playlistId);
         noticeRequested(added ? navigationLabels.fillTwo(libraryText.addedToPlaylist, title, playlistName) : libraryText.addToPlaylistFailed, !added, false);
     }
+    // The binding creates the playlist and adds the track in one save; the name shown is the one it keeps.
+    function addToNewPlaylist(recordId, title, name) {
+        const added = library.addToNewPlaylist(recordId, name);
+        noticeRequested(added ? navigationLabels.fillTwo(libraryText.addedToPlaylist, title, name.trim()) : libraryText.addToPlaylistFailed, !added, false);
+    }
     function locate(recordId) {
         locateStarted(library.locate(recordId));
     }
     // Closes everything this piece opened, when the owner leaves the screen.
     function dismiss() {
         removeConfirmation.close();
+        newPlaylist.close();
         menu.close();
         removePending = false;
+        newPlaylistPending = false;
     }
     function requestRemove() {
         removeId = menu.recordId;
@@ -91,6 +106,7 @@ Item {
         contract: root.contract
         controlId: root.controlId
         playlists: root.playlistChoices
+        playlistsEditable: root.playlistsEditable
         playEnabled: root.openingEnabled
         canLocate: root.library !== null && root.library.canLocate
         onPlayRequested: root.playNow(recordId, available)
@@ -98,10 +114,20 @@ Item {
         onPlaylistChosen: (id, name) => root.addToPlaylist(recordId, recordTitle, id, name)
         onLocateRequested: root.locate(recordId)
         onRemoveRequested: root.requestRemove()
+        onNewPlaylistRequested: {
+            root.newPlaylistRecordId = recordId;
+            root.newPlaylistTrackTitle = recordTitle;
+            root.newPlaylistPending = true;
+        }
         onClosed: {
             if (root.removePending) {
                 root.removePending = false;
                 removeConfirmation.open();
+            }
+            if (root.newPlaylistPending) {
+                root.newPlaylistPending = false;
+                newPlaylist.name = "";
+                newPlaylist.open();
             }
         }
     }
@@ -115,5 +141,15 @@ Item {
         confirmText: libraryText.removeConfirm
         onConfirmed: root.removeSettled(root.library.remove(root.removeId))
         onClosed: root.removalClosed()
+    }
+    PlaylistNameDialog {
+        id: newPlaylist
+        contract: root.contract
+        controlId: root.controlId + "-new-playlist"
+        heading: playlistsText.create
+        label: playlistsText.name
+        advice: libraryText.newPlaylistAdvice.arg(root.newPlaylistTrackTitle)
+        confirmText: libraryText.createPlaylistAction
+        onNameAccepted: name => root.addToNewPlaylist(root.newPlaylistRecordId, root.newPlaylistTrackTitle, name)
     }
 }

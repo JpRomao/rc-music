@@ -147,6 +147,36 @@ TestCase {
             }
         }
     }
+    Component {
+        id: nameHostComponent
+        Window {
+            id: nameHost
+            property alias dialog: named
+            property alias opener: nameButton
+            width: 960
+            height: 640
+            visible: true
+            color: testCase.contract.canvasColor
+            AuroraButton {
+                id: nameButton
+                contract: testCase.contract
+                controlId: "open-name"
+                text: "Abrir"
+                x: 20
+                y: 20
+                onClicked: named.open()
+            }
+            PlaylistNameDialog {
+                id: named
+                contract: testCase.contract
+                controlId: "named"
+                heading: "Nova playlist"
+                label: "Nome da playlist"
+                advice: "Entra na playlist nova."
+                confirmText: "Criar playlist"
+            }
+        }
+    }
     function openForm(options) {
         const h = createTemporaryObject(formHostComponent, testCase, options || {});
         verify(h);
@@ -405,5 +435,69 @@ TestCase {
         keyClick(data.key);
         tryVerify(() => !h.dialog.visible);
         compare(spy.count, 0);
+    }
+    // Types one character at a time, as a person does; QtTest has no key code for letters outside ASCII, which go in
+    // through the field's own input method path.
+    function typeText(field, text) {
+        for (const letter of text) {
+            if (letter.charCodeAt(0) < 128) {
+                keyClick(letter);
+            } else {
+                field.insert(field.cursorPosition, letter);
+            }
+        }
+    }
+    function test_playlistNameDialog() {
+        const h = createTemporaryObject(nameHostComponent, testCase);
+        verify(h);
+        verify(waitForRendering(h.contentItem));
+        h.opener.forceActiveFocus();
+        verify(h.opener.activeFocus);
+        h.dialog.open();
+        tryVerify(() => h.dialog.opened);
+        compare(h.dialog.header, null);
+        compare(child(h.dialog, "dialog-title").text, "Nova playlist");
+        const field = child(h.dialog, "named-name");
+        const confirm = child(h.dialog, "named-confirm");
+        tryVerify(() => field.activeFocus);
+        compare(field.Accessible.name, "Nome da playlist");
+        compare(confirm.text, "Criar playlist");
+        compare(confirm.kind, AuroraButton.Primary);
+        compare(child(h.dialog, "named-cancel").text, "Cancelar");
+        // A blank name, or one of spaces only, cannot be created.
+        verify(!confirm.enabled);
+        typeText(child(h.dialog, "named-name"), "   ");
+        verify(!confirm.enabled);
+        keyClick(Qt.Key_Return);
+        compare(h.dialog.opened, true);
+        typeText(child(h.dialog, "named-name"), "Manhãs");
+        verify(confirm.enabled);
+        const spy = createTemporaryObject(spyComponent, testCase, {
+            target: h.dialog,
+            signalName: "nameAccepted"
+        });
+        keyClick(Qt.Key_Return);
+        compare(spy.count, 1);
+        compare(spy.signalArguments[0][0].trim(), "Manhãs");
+        tryVerify(() => !h.dialog.visible);
+        verify(h.opener.activeFocus);
+    }
+    function test_playlistNameDialogEscapeClosesWithoutAnswering() {
+        const h = createTemporaryObject(nameHostComponent, testCase);
+        verify(h);
+        verify(waitForRendering(h.contentItem));
+        h.opener.forceActiveFocus();
+        h.dialog.open();
+        tryVerify(() => h.dialog.opened);
+        tryVerify(() => child(h.dialog, "named-name").activeFocus);
+        typeText(child(h.dialog, "named-name"), "Rock");
+        const spy = createTemporaryObject(spyComponent, testCase, {
+            target: h.dialog,
+            signalName: "nameAccepted"
+        });
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !h.dialog.visible);
+        compare(spy.count, 0);
+        verify(h.opener.activeFocus);
     }
 }

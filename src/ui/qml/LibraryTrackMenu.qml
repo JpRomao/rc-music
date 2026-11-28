@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import MusicPlayer.M0
 
-// The menu of a library track: play now, enqueue, add to a playlist, locate (only for a missing file) and remove.
+// The menu of a library track: play now, enqueue, add to a playlist (or to a new one), locate (only for a missing file) and remove.
 AuroraMenu {
     id: root
 
@@ -17,10 +17,13 @@ AuroraMenu {
     property bool playEnabled: true
     // Saved playlists, each with `id` and `name`.
     property var playlists: []
+    // False while the playlists cannot change (not loaded, busy or a file chooser is open): none can be created.
+    property bool playlistsEditable: false
 
     signal playRequested
     signal enqueueRequested
     signal playlistChosen(string id, string name)
+    signal newPlaylistRequested
     signal locateRequested
     signal removeRequested
 
@@ -81,6 +84,22 @@ AuroraMenu {
             visible: root.playlists.length === 0
             enabled: false
             height: visible ? implicitHeight : 0
+        }
+        AuroraMenuSeparator {
+            contract: root.contract
+            visible: root.playlists.length > 0
+            height: visible ? implicitHeight : 0
+        }
+        AuroraMenuItem {
+            contract: root.contract
+            controlId: root.controlId + "-playlist-new"
+            iconName: "plus"
+            text: labels.newPlaylistAction
+            enabled: root.playlistsEditable
+            onTriggered: {
+                if (enabled)
+                    root.newPlaylistRequested();
+            }
         }
     }
     AuroraMenuItem {

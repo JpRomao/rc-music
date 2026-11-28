@@ -97,6 +97,10 @@ PageSurface {
     function showMenuFromButton(view, index, recordId, title, available, opener) {
         showTrackMenu(view, index, recordId, title, available, opener, opener.width - actions.menuWidth, opener.height, false);
     }
+    // A card of the grid: the keyboard flag is the one the card read from what asked for the menu.
+    function showCardMenu(cell, card, opener, x, y) {
+        showTrackMenu(grid, cell.index, cell.model.recordId, cell.model.title, cell.model.available, opener, x, y, card.contextMenuByKeyboard);
+    }
     // The current row of the list or the grid: the keyboard acts on it.
     function currentEntry() {
         const item = showCovers ? grid.currentItem : list.currentItem;
@@ -541,7 +545,8 @@ PageSurface {
                     onActivated: root.playNow(cell.model.recordId, cell.model.available)
                     onPlayRequested: root.playNow(cell.model.recordId, cell.model.available)
                     onEnqueueRequested: root.enqueue(cell.model.recordId, cell.model.title)
-                    onMoreRequested: opener => root.showMenuFromButton(grid, cell.index, cell.model.recordId, cell.model.title, cell.model.available, opener)
+                    onMoreRequested: opener => root.showCardMenu(cell, card, opener, opener.width - actions.menuWidth, opener.height)
+                    onContextMenuRequested: opener => root.showCardMenu(cell, card, opener, opener.width / 2, opener.height / 2)
                 }
             }
         }

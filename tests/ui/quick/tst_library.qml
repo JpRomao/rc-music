@@ -69,6 +69,8 @@ TestCase {
         property var removed: []
         property var located: []
         property var playlistAdds: []
+        property var newPlaylists: []
+        property bool newPlaylistResult: true
         property int loadRetries: 0
         property int saveRetries: 0
         property bool playResult: true
@@ -116,6 +118,10 @@ TestCase {
         function addToPlaylist(id, playlist) {
             playlistAdds = playlistAdds.concat([id + ":" + playlist]);
             return true;
+        }
+        function addToNewPlaylist(id, name) {
+            newPlaylists = newPlaylists.concat([id + ":" + name]);
+            return newPlaylistResult;
         }
         function retryLoad() {
             loadRetries++;
@@ -183,6 +189,11 @@ TestCase {
         catalog.removed = [];
         catalog.located = [];
         catalog.playlistAdds = [];
+        catalog.newPlaylists = [];
+        catalog.newPlaylistResult = true;
+        lists.ready = true;
+        lists.busy = false;
+        lists.interactionAllowed = true;
         catalog.loadRetries = 0;
         catalog.saveRetries = 0;
         catalog.playResult = true;
@@ -982,6 +993,168 @@ TestCase {
         keyClick(Qt.Key_Escape);
         tryCompare(menu, "visible", false);
         tryCompare(list, "activeFocus", true);
+    }
+    // Types one character at a time, as a person does; QtTest has no key code for letters outside ASCII, which go in
+    // through the field's own input method path.
+    function typeText(field, text) {
+        for (const letter of text) {
+            if (letter.charCodeAt(0) < 128) {
+                keyClick(letter);
+            } else {
+                field.insert(field.cursorPosition, letter);
+            }
+        }
+    }
+    function openPlaylistSubmenu(menu) {
+        const entry = menu.itemAt(2);
+        mouseClick(entry);
+        tryCompare(entry.subMenu, "opened", true);
+        return entry.subMenu;
+    }
+    function test_newPlaylistFromTheMenu() {
+        records.setProperty(0, "title", "Faixa 3");
+        const panel = openLibrary();
+        const menu = openRowMenu(panel, "3");
+        const submenu = openPlaylistSubmenu(menu);
+        const choice = findChild(shell, "library-playlist-choice-7");
+        const create = findChild(shell, "library-playlist-new");
+        verify(create);
+        compare(create.text, "Nova playlist…");
+        compare(create.iconName, "plus");
+        verify(create.enabled);
+        // After the playlists, past a separator.
+        verify(create.y > choice.y + choice.height + 1, "a separator sits before Nova playlist");
+        mouseClick(create);
+        const dialog = findChild(shell, "library-new-playlist");
+        tryCompare(dialog, "opened", true);
+        compare(findChild(dialog, "dialog-title").text, "Nova playlist");
+        const field = findChild(dialog, "library-new-playlist-name");
+        compare(field.Accessible.name, "Nome da playlist");
+        tryCompare(field, "activeFocus", true);
+        compare(findChild(dialog, "playlist-name-advice").text, "“Faixa 3” entra na playlist nova.");
+        compare(findChild(dialog, "library-new-playlist-confirm").text, "Criar playlist");
+        typeText(findChild(shell, "library-new-playlist-name"), "Favoritas 日本 %2");
+        keyClick(Qt.Key_Return);
+        compare(catalog.newPlaylists, ["3:Favoritas 日本 %2"]);
+        tryCompare(dialog, "visible", false);
+        const feedback = findChild(panel, "library-feedback");
+        tryVerify(() => feedback.visible);
+        // Both blanks are filled in one pass: the name has a placeholder of its own.
+        compare(feedbackText(panel), "“Faixa 3” foi para a playlist “Favoritas 日本 %2”.");
+        compare(findChild(feedback, "feedback-icon").iconName, "check-circle");
+        compare(catalog.playlistAdds, []);
+    }
+    function test_newPlaylistFailureSaysSo() {
+        catalog.newPlaylistResult = false;
+        const panel = openLibrary();
+        const menu = openRowMenu(panel, "3");
+        openPlaylistSubmenu(menu);
+        mouseClick(findChild(shell, "library-playlist-new"));
+        const dialog = findChild(shell, "library-new-playlist");
+        tryCompare(dialog, "opened", true);
+        tryCompare(findChild(dialog, "library-new-playlist-name"), "activeFocus", true);
+        typeText(findChild(shell, "library-new-playlist-name"), "Rock");
+        mouseClick(findChild(dialog, "library-new-playlist-confirm"));
+        compare(catalog.newPlaylists, ["3:Rock"]);
+        const feedback = findChild(panel, "library-feedback");
+        tryVerify(() => feedback.visible);
+        compare(feedbackText(panel), "Não foi possível adicionar à playlist agora. Confira a página Playlists e tente novamente.");
+        compare(findChild(feedback, "feedback-icon").iconName, "warning-circle");
+    }
+    function test_newPlaylistEscapeReturnsTheFocusToTheList() {
+        const panel = openLibrary();
+        const list = findChild(panel, "library-list");
+        const menu = openRowMenu(panel, "3");
+        openPlaylistSubmenu(menu);
+        mouseClick(findChild(shell, "library-playlist-new"));
+        const dialog = findChild(shell, "library-new-playlist");
+        tryCompare(dialog, "opened", true);
+        tryCompare(findChild(dialog, "library-new-playlist-name"), "activeFocus", true);
+        typeText(findChild(shell, "library-new-playlist-name"), "Rock");
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+        tryCompare(list, "activeFocus", true);
+        compare(list.currentIndex, 0);
+        compare(catalog.newPlaylists, []);
+        verify(!findChild(panel, "library-feedback").visible);
+    }
+    function test_withoutPlaylistsNewPlaylistSitsBelowTheNote() {
+        lists.playlists = [];
+        const panel = openLibrary();
+        const menu = openRowMenu(panel, "3");
+        openPlaylistSubmenu(menu);
+        const none = findChild(shell, "library-playlist-none");
+        const create = findChild(shell, "library-playlist-new");
+        verify(none.visible);
+        verify(create.enabled);
+        compare(create.y, none.y + none.height);
+    }
+    function test_newPlaylistIsOffWhilePlaylistsCannotChange_data() {
+        return [
+            {
+                tag: "none",
+                change: () => {
+                    shell.playlists = null;
+                }
+            },
+            {
+                tag: "notReady",
+                change: () => {
+                    lists.ready = false;
+                }
+            },
+            {
+                tag: "busy",
+                change: () => {
+                    lists.busy = true;
+                }
+            },
+            {
+                tag: "notAllowed",
+                change: () => {
+                    lists.interactionAllowed = false;
+                }
+            }
+        ];
+    }
+    function test_newPlaylistIsOffWhilePlaylistsCannotChange(data) {
+        const panel = openLibrary();
+        data.change();
+        const menu = openRowMenu(panel, "3");
+        openPlaylistSubmenu(menu);
+        const create = findChild(shell, "library-playlist-new");
+        verify(create);
+        verify(!create.enabled);
+    }
+    function test_rightClickOnACardOpensItsMenu() {
+        const panel = openLibrary();
+        mouseClick(findChild(panel, "library-view-1"));
+        const grid = findChild(panel, "library-grid");
+        tryVerify(() => grid.visible);
+        const target = card(panel, "5");
+        mouseClick(target, target.width / 2, target.height / 2, Qt.RightButton);
+        const menu = findChild(panel, "library-track-menu");
+        tryCompare(menu, "opened", true);
+        compare(menu.recordId, "5");
+        compare(grid.currentIndex, 2);
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+        tryCompare(grid, "activeFocus", true);
+    }
+    // Guard, green since the cards got their own actions: the unavailable card offers its menu.
+    function test_unavailableCardOffersMoreActions() {
+        const panel = openLibrary();
+        mouseClick(findChild(panel, "library-view-1"));
+        tryVerify(() => findChild(panel, "library-grid").visible);
+        const gone = card(panel, "4");
+        hover(gone);
+        const more = findChild(gone, "shelf-card-more");
+        tryVerify(() => more.visible);
+        mouseClick(more);
+        const menu = findChild(panel, "library-track-menu");
+        tryCompare(menu, "opened", true);
+        compare(menu.recordId, "4");
+        verify(findChild(menu, "library-menu-locate").visible);
     }
     function test_unavailableRowEnterDoesNothingButSaysWhy() {
         const panel = openLibrary();
