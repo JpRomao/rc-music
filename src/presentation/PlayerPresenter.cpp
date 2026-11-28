@@ -505,8 +505,15 @@ void PlayerPresenter::initializeLocalMode(const PlayerPresenterPreferences* pref
                 if (roles.isEmpty() || roles.contains(LocalQueueListModel::ArtworkSourceRole))
                     deliverQueueArtwork();
             });
-    connect(this, &PlayerPresenter::stateChanged, this, &PlayerPresenter::nextQueueTitleChanged);
-    connect(this, &PlayerPresenter::preferencesChanged, this, &PlayerPresenter::nextQueueTitleChanged);
+    // The next title is announced only when its value changes, whichever of these sources moved it.
+    const auto refresh = [this] { refreshNextQueueTitle(); };
+    connect(this, &PlayerPresenter::stateChanged, this, refresh);
+    connect(this, &PlayerPresenter::preferencesChanged, this, refresh);
+    connect(&local_queue_model_, &QAbstractItemModel::dataChanged, this, refresh);
+    connect(&local_queue_model_, &QAbstractItemModel::rowsInserted, this, refresh);
+    connect(&local_queue_model_, &QAbstractItemModel::rowsRemoved, this, refresh);
+    connect(&local_queue_model_, &QAbstractItemModel::rowsMoved, this, refresh);
+    connect(&local_queue_model_, &QAbstractItemModel::modelReset, this, refresh);
     queue_shuffle_random_.seed(QRandomGenerator::global()->generate());
     if (!audio_file_picker_)
         throw std::invalid_argument{"audio file picker is required"};
@@ -545,6 +552,7 @@ void PlayerPresenter::initializeLocalMode(const PlayerPresenterPreferences* pref
         }
     });
     reconcileTimer();
+    next_queue_title_ = nextQueueTitle();
 }
 
 PlayerPresenter::~PlayerPresenter() {
@@ -903,13 +911,21 @@ QString PlayerPresenter::nextQueueTitle() const {
     if (!current.has_value())
         return {};
     // The first occurrence after the current one that can play, without wrapping: Next skips the unavailable ones.
-    const auto items = local_queue_.items();
-    const int rows = std::min(local_queue_model_.rowCount(), static_cast<int>(items.size()));
+    // Availability and title both come from the model, so a change made only there is seen.
+    const int rows = local_queue_model_.rowCount();
     for (int next = static_cast<int>(*current) + 1; next < rows; ++next) {
-        if (items[static_cast<std::size_t>(next)].available)
-            return local_queue_model_.index(next, 0).data(LocalQueueListModel::TitleRole).toString();
+        const QModelIndex row = local_queue_model_.index(next, 0);
+        if (row.data(LocalQueueListModel::AvailableRole).toBool())
+            return row.data(LocalQueueListModel::TitleRole).toString();
     }
     return {};
+}
+void PlayerPresenter::refreshNextQueueTitle() {
+    QString title = nextQueueTitle();
+    if (title == next_queue_title_)
+        return;
+    next_queue_title_ = std::move(title);
+    emit nextQueueTitleChanged();
 }
 bool PlayerPresenter::hasCurrentOccurrence() const noexcept {
 #ifdef RC_MUSIC_ENABLE_FIXTURE_SCENARIOS

@@ -583,6 +583,8 @@ class PlayerPresenterTests final : public QObject {
     void queueTotalDurationIsUnknownForAnEmptyQueue();
     void nextQueueTitleNamesTheFollowingOccurrence();
     void nextQueueTitleSkipsUnavailableOccurrences();
+    void nextQueueTitleNotifiesWhenTheFollowingRowChanges();
+    void nextQueueTitleStaysQuietWhenNothingItShowsChanged();
     void nextQueueTitleIsEmptyWithShuffleOrAtTheEnd();
     void shuffleQueueWithNoCurrentShufflesAllRemainingOccurrences();
     void repeatQueueTogglePublishesAndPersistsWithoutTransport();
@@ -1854,6 +1856,72 @@ void PlayerPresenterTests::nextQueueTitleSkipsUnavailableOccurrences() {
     QVERIFY(!model->data(model->index(2, 0), LocalQueueListModel::AvailableRole).toBool());
     QVERIFY(presenter.playQueueOccurrence(ids[0]));
     QCOMPARE(presenter.currentQueueIndex(), 0);
+    QVERIFY(presenter.nextQueueTitle().isEmpty());
+}
+
+void PlayerPresenterTests::nextQueueTitleNotifiesWhenTheFollowingRowChanges() {
+    AvailableTrayPlatform platform;
+    PresenterPlaybackBackend backend;
+    PresenterMetadataReader metadata;
+    const std::vector sources{localTestPath(u8"A.wav"), localTestPath(u8"B.wav"), localTestPath(u8"C.wav"),
+                              localTestPath(u8"D.wav")};
+    PlayerPresenter presenter(platform, backend, metadata, [sources] { return sources; });
+    QVERIFY(presenter.openAudio());
+    auto* const model = qobject_cast<LocalQueueListModel*>(presenter.queueModelObject());
+    QVERIFY(model);
+    const auto ids = queueOccurrenceIds(*model);
+    QCOMPARE(presenter.nextQueueTitle(), QStringLiteral("B"));
+    QSignalSpy notified(&presenter, &PlayerPresenter::nextQueueTitleChanged);
+
+    // A rename that reaches only the model, without stateChanged.
+    QVERIFY(model->updateMetadata({2}, QStringLiteral("Título da segunda"), {}, {}, {}));
+    QCOMPARE(notified.count(), 1);
+    QCOMPARE(presenter.nextQueueTitle(), QStringLiteral("Título da segunda"));
+
+    // A row that is not the next one does not notify.
+    QVERIFY(model->updateMetadata({3}, QStringLiteral("Outra"), {}, {}, {}));
+    QCOMPARE(notified.count(), 1);
+
+    // Availability marked only in the model: the title skips the row.
+    QVERIFY(model->markUnavailable({2}, QStringLiteral("source_unavailable")));
+    QCOMPARE(notified.count(), 2);
+    QCOMPARE(presenter.nextQueueTitle(), QStringLiteral("Outra"));
+
+    // Moving the row that is already the next one changes nothing the shelf shows.
+    QVERIFY(presenter.moveQueueOccurrence(ids[2], 1));
+    QCOMPARE(presenter.nextQueueTitle(), QStringLiteral("Outra"));
+    QCOMPARE(notified.count(), 2);
+
+    // Moving another playable row ahead of it does.
+    QVERIFY(presenter.moveQueueOccurrence(ids[3], 1));
+    QCOMPARE(presenter.nextQueueTitle(), QStringLiteral("D"));
+    QCOMPARE(notified.count(), 3);
+}
+
+void PlayerPresenterTests::nextQueueTitleStaysQuietWhenNothingItShowsChanged() {
+    AvailableTrayPlatform platform;
+    PresenterPlaybackBackend backend;
+    PresenterMetadataReader metadata;
+    PresenterPreferencesWriter writer;
+    PreferencesAutosave autosave{writer, {}};
+    const std::vector sources{localTestPath(u8"A.wav"), localTestPath(u8"B.wav"), localTestPath(u8"C.wav")};
+    PlayerPresenter presenter(
+        platform, backend, metadata, [sources] { return sources; }, PlayerPresenterPreferences{.autosave = &autosave});
+    QVERIFY(presenter.openAudio());
+    QCOMPARE(presenter.nextQueueTitle(), QStringLiteral("B"));
+    QSignalSpy notified(&presenter, &PlayerPresenter::nextQueueTitleChanged);
+
+    QVERIFY(presenter.setVolume(0.4));
+    QVERIFY(presenter.toggleRepeatQueue());
+    QVERIFY(presenter.toggleRepeatQueue());
+    backend.publish(
+        {.status = PlaybackStatus::Playing, .position_ms = 500, .generation = backend.snapshot().generation});
+    QCoreApplication::processEvents();
+    QCOMPARE(notified.count(), 0);
+
+    // Shuffle hides the title, so the value really changes once.
+    QVERIFY(presenter.toggleShuffleQueue());
+    QCOMPARE(notified.count(), 1);
     QVERIFY(presenter.nextQueueTitle().isEmpty());
 }
 

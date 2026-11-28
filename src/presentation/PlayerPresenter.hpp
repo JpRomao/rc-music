@@ -632,6 +632,7 @@ class PlayerPresenter final : public QObject {
     void pollSourceImport();
     void initializeLocalMode(const PlayerPresenterPreferences* preferences = nullptr);
     void deliverQueueArtwork();
+    void refreshNextQueueTitle();
     [[nodiscard]] bool beginSourceImport(std::vector<std::filesystem::path> roots,
                                          std::optional<std::size_t> insertion_index, std::uint64_t boundary_issue_count,
                                          bool allow_during_source_exit_drain = false);
@@ -755,6 +756,7 @@ class PlayerPresenter final : public QObject {
     bool source_import_needs_autoplay_{false};
     std::optional<LocalTrackStartIntent> local_recovery_intent_{};
     bool uses_frozen_fixture_{false};
+    QString next_queue_title_{};
     bool download_append_in_progress_{false};
     bool deferred_download_suspend_{false};
     std::optional<SystemPowerEvent> deferred_download_power_event_{};
