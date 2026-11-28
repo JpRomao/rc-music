@@ -28,9 +28,6 @@ PageSurface {
     property bool openingEnabled: true
     signal queueRequested
     signal openAudioRequested(Item opener)
-    readonly property var playlistChoices: playlists !== null && playlists.ready ? playlists.playlists : []
-    property string removeId: ""
-    property string removeTitle: ""
     // The last confirmation or failure of an action, and whether it was a failure.
     property string notice: ""
     property bool noticeProblem: false
@@ -40,8 +37,6 @@ PageSurface {
     property bool showStatus: false
     // ADR-0019: the library opens in List; Covers is the alternative.
     property bool showCovers: false
-    // The menu closes before the removal dialog opens, so the focus goes back to the page first.
-    property bool removePending: false
     // After a confirmed removal the focus goes where the row's place went; it waits for the catalog's own change.
     property bool removeFocusArmed: false
     property int removeFocusTotal: 0
@@ -61,10 +56,10 @@ PageSurface {
     padding: 0
     focus: true
     onTotalChanged: {
-        if (removeFocusArmed && !removeConfirmation.visible)
+        if (removeFocusArmed && !actions.removing)
             Qt.callLater(root.settleFocusAfterRemove);
     }
-    blockingUiOpen: removeConfirmation.visible || trackMenu.visible || trackMenu.submenuOpen
+    blockingUiOpen: actions.open
     onSurfaceOpened: {
         if (ready && total > 0)
             filterField.input.forceActiveFocus(Qt.TabFocusReason);
@@ -72,9 +67,7 @@ PageSurface {
             retryNotice.primaryButton.forceActiveFocus(Qt.TabFocusReason);
     }
     onClosed: {
-        removeConfirmation.close();
-        trackMenu.close();
-        removePending = false;
+        actions.dismiss();
         removeFocusArmed = false;
         notice = "";
         seeQueueShown = false;
@@ -88,43 +81,21 @@ PageSurface {
     }
     // A missing file or a busy file chooser cannot play: nothing happens and no failure is shown for it.
     function playNow(recordId, available) {
-        if (!openingEnabled || !available)
-            return;
-        showStatus = false;
-        seeQueueShown = false;
-        const played = library.playNow(recordId);
-        notice = libraryText.playNowNotice(played);
-        noticeProblem = !played;
+        actions.playNow(recordId, available);
     }
     function enqueue(recordId, title) {
-        showStatus = false;
-        const added = library.enqueue(recordId);
-        notice = added ? libraryText.enqueued.arg(title) : libraryText.enqueueFailed;
-        noticeProblem = !added;
-        seeQueueShown = added;
-    }
-    function addToPlaylist(recordId, title, playlistId, playlistName) {
-        showStatus = false;
-        seeQueueShown = false;
-        const added = library.addToPlaylist(recordId, playlistId);
-        notice = added ? navigationLabels.fillTwo(libraryText.addedToPlaylist, title, playlistName) : libraryText.addToPlaylistFailed;
-        noticeProblem = !added;
+        actions.enqueue(recordId, title);
     }
     function locate(recordId) {
-        notice = "";
-        seeQueueShown = false;
-        showStatus = library.locate(recordId);
+        actions.locate(recordId);
     }
     function showTrackMenu(view, index, recordId, title, available, opener, x, y, keyboard) {
         view.currentIndex = index;
-        trackMenu.recordId = recordId;
-        trackMenu.recordTitle = title;
-        trackMenu.available = available;
-        trackMenu.openFrom(opener, view, x, y, keyboard);
+        actions.openMenu(opener, view, x, y, keyboard, recordId, title, available);
     }
     // A menu opened from a button hangs from the button's right edge, so it stays inside the window.
     function showMenuFromButton(view, index, recordId, title, available, opener) {
-        showTrackMenu(view, index, recordId, title, available, opener, opener.width - trackMenu.implicitWidth, opener.height, false);
+        showTrackMenu(view, index, recordId, title, available, opener, opener.width - actions.menuWidth, opener.height, false);
     }
     // The current row of the list or the grid: the keyboard acts on it.
     function currentEntry() {
@@ -147,7 +118,7 @@ PageSurface {
             return;
         const entry = item.model;
         if (activeView === list)
-            showTrackMenu(list, list.currentIndex, entry.recordId, entry.title, entry.available, item, item.actionsColumnX + item.actionsWidth - trackMenu.implicitWidth, item.height, true);
+            showTrackMenu(list, list.currentIndex, entry.recordId, entry.title, entry.available, item, item.actionsColumnX + item.actionsWidth - actions.menuWidth, item.height, true);
         else
             showTrackMenu(grid, grid.currentIndex, entry.recordId, entry.title, entry.available, item, item.width / 2, item.height / 2, true);
     }
@@ -195,11 +166,6 @@ PageSurface {
             filterField.input.forceActiveFocus(Qt.OtherFocusReason);
         else
             activeView.forceActiveFocus(Qt.OtherFocusReason);
-    }
-    function requestRemove() {
-        removeId = trackMenu.recordId;
-        removeTitle = trackMenu.recordTitle;
-        removePending = true;
     }
     function retryFromNotice() {
         if (library.canRetrySave)
@@ -503,7 +469,7 @@ PageSurface {
                 onEnqueueRequested: root.enqueue(model.recordId, model.title)
                 onLocateRequested: root.locate(model.recordId)
                 onMoreRequested: opener => root.showMenuFromButton(list, index, model.recordId, model.title, model.available, opener)
-                onContextMenuRequested: opener => root.showTrackMenu(list, index, model.recordId, model.title, model.available, opener, row.actionsColumnX + row.actionsWidth - trackMenu.implicitWidth, row.height, false)
+                onContextMenuRequested: opener => root.showTrackMenu(list, index, model.recordId, model.title, model.available, opener, row.actionsColumnX + row.actionsWidth - actions.menuWidth, row.height, false)
             }
         }
         GridView {
@@ -589,38 +555,29 @@ PageSurface {
         font.letterSpacing: 1.2
         Accessible.ignored: true
     }
-    LibraryTrackMenu {
-        id: trackMenu
-        objectName: "library-track-menu"
+    LibraryTrackActions {
+        id: actions
         contract: root.contract
-        playlists: root.playlistChoices
-        playEnabled: root.openingEnabled
-        canLocate: root.library !== null && root.library.canLocate
-        onPlayRequested: root.playNow(recordId, available)
-        onEnqueueRequested: root.enqueue(recordId, recordTitle)
-        onPlaylistChosen: (id, name) => root.addToPlaylist(recordId, recordTitle, id, name)
-        onLocateRequested: root.locate(recordId)
-        onRemoveRequested: root.requestRemove()
-        onClosed: {
-            if (root.removePending) {
-                root.removePending = false;
-                removeConfirmation.open();
-            }
+        controlId: "library"
+        library: root.library
+        playlists: root.playlists
+        openingEnabled: root.openingEnabled
+        onNoticeRequested: (text, problem, offerQueue) => {
+            root.showStatus = false;
+            root.notice = text;
+            root.noticeProblem = problem;
+            root.seeQueueShown = offerQueue;
         }
-    }
-    AuroraConfirmDialog {
-        id: removeConfirmation
-        contract: root.contract
-        controlId: "library-remove-confirmation"
-        destructive: true
-        question: libraryText.removeTitle.arg(root.removeTitle)
-        consequence: libraryText.removeAdvice
-        confirmText: libraryText.removeConfirm
-        onConfirmed: {
+        onLocateStarted: started => {
+            root.notice = "";
+            root.seeQueueShown = false;
+            root.showStatus = started;
+        }
+        onRemoveSettled: landed => {
             root.removeFocusTotal = root.total;
-            root.removeFocusArmed = root.library.remove(root.removeId);
+            root.removeFocusArmed = landed;
         }
-        onClosed: {
+        onRemovalClosed: {
             root.settleFocusAfterRemove();
             root.disarmWhenNothingLanded();
         }

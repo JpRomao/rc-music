@@ -7,6 +7,8 @@ import MusicPlayer.M0
 AuroraMenu {
     id: root
 
+    // The prefix of every item id.
+    property string controlId
     property string recordId
     property string recordTitle
     property bool available: true
@@ -33,7 +35,7 @@ AuroraMenu {
 
     AuroraMenuItem {
         contract: root.contract
-        controlId: "library-menu-play"
+        controlId: root.controlId + "-menu-play"
         iconName: "play"
         text: labels.playNow
         shortcutText: labels.playNowShortcut
@@ -43,7 +45,7 @@ AuroraMenu {
     }
     AuroraMenuItem {
         contract: root.contract
-        controlId: "library-menu-enqueue"
+        controlId: root.controlId + "-menu-enqueue"
         iconName: "plus"
         text: labels.enqueueAction
         enabled: root.available
@@ -52,7 +54,7 @@ AuroraMenu {
     }
     AuroraMenu {
         id: playlistMenu
-        objectName: "library-menu-playlists"
+        objectName: root.controlId + "-menu-playlists"
         contract: root.contract
         iconName: "playlist"
         title: labels.addToPlaylistAction
@@ -65,7 +67,7 @@ AuroraMenu {
                 id: choice
                 required property var modelData
                 contract: root.contract
-                controlId: "library-playlist-choice-" + choice.modelData.id
+                controlId: root.controlId + "-playlist-choice-" + choice.modelData.id
                 text: choice.modelData.name
                 onTriggered: root.playlistChosen(choice.modelData.id, choice.modelData.name)
             }
@@ -74,7 +76,7 @@ AuroraMenu {
         }
         AuroraMenuItem {
             contract: root.contract
-            controlId: "library-playlist-none"
+            controlId: root.controlId + "-playlist-none"
             text: labels.noPlaylists
             visible: root.playlists.length === 0
             enabled: false
@@ -84,7 +86,7 @@ AuroraMenu {
     AuroraMenuItem {
         id: locateItem
         contract: root.contract
-        controlId: "library-menu-locate"
+        controlId: root.controlId + "-menu-locate"
         iconName: "folder-open"
         text: labels.locateAction
         visible: !root.available && root.canLocate
@@ -97,7 +99,7 @@ AuroraMenu {
     }
     AuroraMenuItem {
         contract: root.contract
-        controlId: "library-menu-remove"
+        controlId: root.controlId + "-menu-remove"
         iconName: "trash"
         text: labels.removeAction
         danger: true
