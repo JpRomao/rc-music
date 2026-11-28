@@ -24,10 +24,20 @@ AuroraMenu {
     property bool editEnabled: false
 
     // The file was located after it failed to play: it counts as playable until someone plays it.
-    readonly property bool relocated: !available && errorCode === "source_relocated"
-    readonly property bool retryEnabled: !presenter.usesFrozenFixture && !presenter.exiting && !presenter.selectingAudioFiles && occurrenceId.length > 0 && !available && presenter.retryingOccurrenceId.length === 0 && presenter.locatingOccurrenceId.length === 0 && presenter.playbackState !== PlayerPresenter.Loading
+    // The single rule for a track that does not play: relocated, and whether it may be retried now.
+    function isRelocated(trackAvailable, trackErrorCode) {
+        return !trackAvailable && trackErrorCode === "source_relocated";
+    }
+    function canRetry(trackOccurrenceId, trackAvailable) {
+        return !presenter.usesFrozenFixture && !presenter.exiting && !presenter.selectingAudioFiles && trackOccurrenceId.length > 0 && !trackAvailable && presenter.retryingOccurrenceId.length === 0 && presenter.locatingOccurrenceId.length === 0 && presenter.playbackState !== PlayerPresenter.Loading;
+    }
+    function canPlayRelocated(trackOccurrenceId, trackAvailable, trackErrorCode) {
+        return isRelocated(trackAvailable, trackErrorCode) && canRetry(trackOccurrenceId, trackAvailable);
+    }
+    readonly property bool relocated: isRelocated(available, errorCode)
+    readonly property bool retryEnabled: canRetry(occurrenceId, available)
     readonly property bool locateEnabled: !presenter.usesFrozenFixture && presenter.fileLocationAvailable && !presenter.exiting && !presenter.selectingAudioFiles && occurrenceId.length > 0 && !available && presenter.retryingOccurrenceId.length === 0 && presenter.locatingOccurrenceId.length === 0
-    readonly property bool playEnabled: targetValid && (available || (relocated && retryEnabled))
+    readonly property bool playEnabled: targetValid && (available || canPlayRelocated(occurrenceId, available, errorCode))
 
     signal playRequested
     signal lyricsRequested

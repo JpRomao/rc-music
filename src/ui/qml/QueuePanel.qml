@@ -199,9 +199,9 @@ FocusScope {
         const selectedRow = queueList.currentItem as QueueOccurrenceDelegate;
         return selectedRow ? selectedRow.occurrenceId : "";
     }
-    // A relocated occurrence is still unavailable until it plays once; playing it reopens the new file.
+    // A relocated occurrence is still unavailable until it plays once; the menu owns the rule.
     function rowRelocated(row) {
-        return root.overlayMode && !row.available && row.errorCode === "source_relocated" && !root.presenter.usesFrozenFixture && !root.presenter.exiting && !root.presenter.selectingAudioFiles && root.presenter.retryingOccurrenceId.length === 0 && root.presenter.locatingOccurrenceId.length === 0 && root.presenter.playbackState !== PlayerPresenter.Loading;
+        return root.auroraMenu !== null && root.auroraMenu.canPlayRelocated(row.occurrenceId, row.available, row.errorCode);
     }
     function playRow(row, focusReason) {
         if (!row)
