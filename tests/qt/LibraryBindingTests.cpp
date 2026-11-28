@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <vector>
 
 using namespace music_player::m0;
@@ -783,6 +784,38 @@ class LibraryBindingTests final : public QObject {
         QVERIFY(!h.binding.addToPlaylist(QStringLiteral("999"), QStringLiteral("4")));
         QVERIFY(!h.binding.addToPlaylist(id, QString{}));
         QCOMPARE(h.binding.count(), 1);
+    }
+    void addingToANewPlaylistSendsTheNameAndTheRecordsFile() {
+        Harness h;
+        std::vector<std::pair<QString, LibraryBinding::Paths>> sent;
+        bool throws = false;
+        h.binding.setPlaylistCreator([&](const QString& name, LibraryBinding::Paths paths) {
+            if (throws)
+                throw std::runtime_error("falha");
+            sent.emplace_back(name, std::move(paths));
+            return true;
+        });
+        h.startAndWait();
+        h.binding.admit({track(1)});
+        QTRY_COMPARE(h.binding.count(), 1);
+        const auto id = QString::number(h.binding.confirmedSnapshot().records.front().id);
+        QVERIFY(h.binding.addToNewPlaylist(id, QStringLiteral("Nova 日本")));
+        QCOMPARE(sent.size(), std::size_t{1});
+        QCOMPARE(sent.front().first, QStringLiteral("Nova 日本"));
+        QCOMPARE(sent.front().second, LibraryBinding::Paths{track(1)});
+        QVERIFY(!h.binding.addToNewPlaylist(QStringLiteral("999"), QStringLiteral("Nova")));
+        QVERIFY(!h.binding.addToNewPlaylist(id, QString{}));
+        QVERIFY(!h.binding.addToNewPlaylist(id, QStringLiteral("   ")));
+        QCOMPARE(sent.size(), std::size_t{1});
+        throws = true;
+        QVERIFY(!h.binding.addToNewPlaylist(id, QStringLiteral("Nova")));
+        QCOMPARE(h.binding.count(), 1);
+        Harness without_creator;
+        without_creator.startAndWait();
+        without_creator.binding.admit({track(1)});
+        QTRY_COMPARE(without_creator.binding.count(), 1);
+        const auto other = QString::number(without_creator.binding.confirmedSnapshot().records.front().id);
+        QVERIFY(!without_creator.binding.addToNewPlaylist(other, QStringLiteral("Nova")));
     }
     void exitWaitsOnlyForAnActiveSave() {
         Harness h;

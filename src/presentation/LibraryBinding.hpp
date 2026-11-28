@@ -52,6 +52,8 @@ class LibraryBinding final : public QObject {
     using QueueAppender = std::function<bool(Paths)>;
     // Appends to a saved playlist by its ID (the playlists binding).
     using PlaylistAppender = std::function<bool(const QString&, Paths)>;
+    // Creates a saved playlist with a name and files in one write (the playlists binding).
+    using PlaylistCreator = std::function<bool(const QString&, Paths)>;
     // Plays the files right after the current track (PlayerPresenter::playSourcesNow).
     using QueuePlayer = std::function<bool(Paths)>;
     // Passive construction; start() begins loading.
@@ -66,6 +68,7 @@ class LibraryBinding final : public QObject {
     // Optional, borrowed for the binding's lifetime: the dialog used to locate a moved file.
     void setFileLocator(AudioFileLocator* locator);
     void setPlaylistAppender(PlaylistAppender appender);
+    void setPlaylistCreator(PlaylistCreator creator);
     void setQueuePlayer(QueuePlayer player);
     // The file now playing (the presenter's local source), or none.
     void setNowPlaying(std::optional<std::filesystem::path> path);
@@ -105,6 +108,8 @@ class LibraryBinding final : public QObject {
     Q_INVOKABLE bool remove(const QString& record_id);
     // Adds the record's file to the end of a saved playlist; the library is unchanged.
     Q_INVOKABLE bool addToPlaylist(const QString& record_id, const QString& playlist_id);
+    // Creates a playlist with that name holding the record's file; the library is unchanged.
+    Q_INVOKABLE bool addToNewPlaylist(const QString& record_id, const QString& name);
     [[nodiscard]] bool canLocate() const;
     [[nodiscard]] QStringList downloadJobs() const;
     [[nodiscard]] QString artworkBase() const;

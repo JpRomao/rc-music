@@ -910,6 +910,9 @@ int main(int argc, char* argv[]) {
         library_binding->setPlaylistAppender([&](const QString& playlist_id, auto paths) {
             return playlists_binding && playlists_binding->appendToPlaylist(playlist_id, std::move(paths));
         });
+        library_binding->setPlaylistCreator([&](const QString& name, auto paths) {
+            return playlists_binding && playlists_binding->createPlaylistWith(name, std::move(paths));
+        });
         // Play now: the file enters right after the current track and starts.
         library_binding->setQueuePlayer([&](auto paths) { return presenter.playSourcesNow(paths); });
         // The library marks the record of the file that is playing.

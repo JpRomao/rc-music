@@ -128,6 +128,7 @@ struct LibraryBinding::Impl final {
     bool reading{};
     AudioFileLocator* locator{};
     PlaylistAppender playlist_appender;
+    PlaylistCreator playlist_creator;
     std::shared_ptr<LibraryArtworkIndex> artwork_index;
     QString artwork_base;
     std::uint64_t locate_generation{};
@@ -399,6 +400,18 @@ bool LibraryBinding::addToPlaylist(const QString& record_id, const QString& play
         return false;
     try {
         return impl_->playlist_appender(playlist_id, {record->source_path});
+    } catch (...) {
+        return false;
+    }
+}
+void LibraryBinding::setPlaylistCreator(PlaylistCreator creator) { impl_->playlist_creator = std::move(creator); }
+bool LibraryBinding::addToNewPlaylist(const QString& record_id, const QString& name) {
+    const auto id = recordId(record_id);
+    const auto* record = id ? impl_->confirmed.find(*id) : nullptr;
+    if (!record || name.trimmed().isEmpty() || !impl_->playlist_creator || impl_->stopping)
+        return false;
+    try {
+        return impl_->playlist_creator(name, {record->source_path});
     } catch (...) {
         return false;
     }

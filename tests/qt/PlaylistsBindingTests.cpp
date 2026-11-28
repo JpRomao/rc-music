@@ -140,6 +140,46 @@ class PlaylistsBindingTests final : public QObject {
         QVERIFY(!binding.appendToPlaylist(QStringLiteral("99"), {b}));
         QVERIFY(!binding.appendToPlaylist(QStringLiteral("4"), {}));
     }
+    void aNewPlaylistWithFilesIsPublishedOnlyAfterSaved() {
+        auto store = std::make_shared<Store>();
+        const std::filesystem::path a{L"C:/Música/a.mp3"}, b{L"D:/b.flac"}, c{L"D:/c.flac"};
+        store->disk = {{{{3, "Primeira", {{1, a}, {2, b}, {6, c}}}}}, PlaylistLoadStatus::Loaded};
+        PlaylistsBinding binding(store, [] { return PlaylistsBinding::Paths{}; }, [](auto) { return true; });
+        load(binding);
+        QVERIFY(binding.selectPlaylist(QStringLiteral("3")));
+        store->release = false;
+        const auto saves_before = store->saves.load();
+        QVERIFY(binding.createPlaylistWith(QStringLiteral("Favoritas 日本 %2"), {a}));
+        QVERIFY(binding.busy());
+        QCOMPARE(binding.playlists().size(), 1);
+        store->release = true;
+        QTRY_VERIFY_WITH_TIMEOUT(!binding.busy(), 2000);
+        QCOMPARE(binding.playlists().size(), 2);
+        const auto created = binding.playlists().back().toMap();
+        QCOMPARE(created.value("name").toString(), QStringLiteral("Favoritas 日本 %2"));
+        QCOMPARE(created.value("count").toInt(), 1);
+        QCOMPARE(binding.entryPaths(), (PlaylistsBinding::Paths{a, b, c, a}));
+        QCOMPARE(binding.selectedPlaylistId(), QStringLiteral("3"));
+        QCOMPARE(store->saves.load() - saves_before, 1);
+    }
+    void createPlaylistWithRefusesBlankNamesEmptyPathsAndBusyBindings() {
+        auto store = std::make_shared<Store>();
+        const std::filesystem::path a{L"C:/Música/a.mp3"};
+        PlaylistsBinding binding(store, [] { return PlaylistsBinding::Paths{}; }, [](auto) { return true; });
+        load(binding);
+        const auto saves_before = store->saves.load();
+        QVERIFY(!binding.createPlaylistWith(QStringLiteral("   "), {a}));
+        QVERIFY(!binding.createPlaylistWith(QStringLiteral("Nome"), {}));
+        QCOMPARE(store->saves.load(), saves_before);
+        store->release = false;
+        QVERIFY(binding.createPlaylistWith(QStringLiteral("Primeira"), {a}));
+        QVERIFY(binding.busy());
+        QVERIFY(!binding.createPlaylistWith(QStringLiteral("Segunda"), {a}));
+        store->release = true;
+        QTRY_VERIFY_WITH_TIMEOUT(!binding.busy(), 2000);
+        QCOMPARE(binding.playlists().size(), 1);
+        QCOMPARE(store->saves.load() - saves_before, 1);
+    }
     void aPlaylistIsPublishedOnlyAfterSavedAndEditingDoesNotTouchTheQueue() {
         auto store = std::make_shared<Store>();
         int appends{};

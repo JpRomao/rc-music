@@ -369,6 +369,17 @@ bool PlaylistsBinding::appendToPlaylist(const QString& value, Paths paths) {
         return false;
     return impl_->mutate([&](auto& candidate) { return candidate.append(*id, std::move(paths)); }, impl_->selected);
 }
+bool PlaylistsBinding::createPlaylistWith(const QString& name, Paths paths) {
+    if (paths.empty() || !impl_->editable())
+        return false;
+    auto candidate = impl_->library;
+    const auto created = candidate.create(nameText(name), std::move(paths));
+    if (!created)
+        return impl_->invalid();
+    impl_->pending = std::move(candidate);
+    impl_->select_after_save = impl_->selected;
+    return impl_->save();
+}
 bool PlaylistsBinding::requestAddFiles(const QString& value) {
     const auto id = identifier(value);
     if (!id || *id != impl_->selected || !canAddFiles())
