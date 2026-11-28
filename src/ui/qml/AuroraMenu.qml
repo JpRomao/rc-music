@@ -22,6 +22,63 @@ Menu {
         return widest;
     }
 
+    // Where the focus goes when the menu closes without anything else taking it.
+    property Item focusTarget: null
+    // Opened from the keyboard: the focus starts on the first usable item.
+    property bool keyboardOpened: false
+    // The item that held the window focus when the menu opened, and the item the menu hangs from.
+    property Item opener: null
+    property Item anchorItem: null
+
+    // Opens the menu at (x, y) of the anchor. With the keyboard the focus starts on the first usable item; on close it
+    // returns to the focus target, unless an item action moved the focus somewhere on purpose.
+    function openFrom(anchor, target, x, y, keyboard) {
+        focusTarget = target;
+        keyboardOpened = keyboard;
+        anchorItem = anchor;
+        const window = anchor ? anchor.Window.window : null;
+        opener = window ? window.activeFocusItem : null;
+        popup(anchor, x, y);
+    }
+    function isWithin(ancestor, item) {
+        for (let node = item; node; node = node.parent) {
+            if (node === ancestor)
+                return true;
+        }
+        return false;
+    }
+    // True when nothing took the focus on purpose while the menu was open.
+    function focusIsRecoverable(current) {
+        if (!current)
+            return true;
+        const window = anchorItem ? anchorItem.Window.window : null;
+        return isWithin(contentItem, current) || (window && current === window.contentItem) || isWithin(anchorItem, current) || (opener && current === opener);
+    }
+    function focusFirstUsableItem() {
+        for (let i = 0; i < count; ++i) {
+            const entry = itemAt(i);
+            if (entry && entry.enabled && entry.visible && entry.height > 0 && entry.focusPolicy !== Qt.NoFocus) {
+                currentIndex = i;
+                entry.forceActiveFocus(Qt.TabFocusReason);
+                break;
+            }
+        }
+    }
+    function returnFocus() {
+        const target = focusTarget;
+        const window = anchorItem ? anchorItem.Window.window : null;
+        const recoverable = focusIsRecoverable(window ? window.activeFocusItem : null);
+        keyboardOpened = false;
+        opener = null;
+        if (recoverable && target && target.visible && target.enabled)
+            target.forceActiveFocus(Qt.OtherFocusReason);
+    }
+    onOpened: {
+        if (keyboardOpened)
+            focusFirstUsableItem();
+    }
+    onClosed: returnFocus()
+
     // The accessible description of an item the delegate builds: its submenu's, when it opens one.
     function submenuDescription(subMenu) {
         if (subMenu)

@@ -15,7 +15,9 @@ ItemDelegate {
     property bool playing: false
     property string accessibleName
     // Shows the play, enqueue and more actions over the cover: on hover or highlight, or when the host says so.
-    property bool actionsShown: cardHover.hovered || highlighted
+    property bool actionsShown: cardHover.hovered || highlighted || activeFocus
+    // False when the track is already in the queue: only play and more stay.
+    property bool enqueueShown: true
     property bool unavailableBadge: false
     // False while the player cannot open anything: the play button and the activation do nothing.
     property bool playEnabled: true
@@ -28,6 +30,7 @@ ItemDelegate {
     signal playRequested
     signal enqueueRequested
     signal moreRequested(Item opener)
+    signal contextMenuRequested(Item opener)
 
     readonly property int coverSize: 150
     readonly property int titleGap: 10
@@ -76,6 +79,20 @@ ItemDelegate {
     Keys.onEnterPressed: event => {
         root.activate();
         event.accepted = true;
+    }
+    Keys.onMenuPressed: event => {
+        root.contextMenuRequested(root);
+        event.accepted = true;
+    }
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)) {
+            root.contextMenuRequested(root);
+            event.accepted = true;
+        }
+    }
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: root.contextMenuRequested(root)
     }
     onActiveFocusChanged: {
         const view = root.ListView.view;
@@ -155,7 +172,7 @@ ItemDelegate {
             objectName: "shelf-card-enqueue"
             x: artwork.width - 54 - drawnSize - (width - drawnSize) / 2
             y: playButton.y
-            visible: root.actionsShown && !root.unavailableBadge
+            visible: root.actionsShown && root.enqueueShown && !root.unavailableBadge
             contract: root.contract
             controlId: "shelf-card-enqueue"
             iconName: "plus"
@@ -171,7 +188,7 @@ ItemDelegate {
             objectName: "shelf-card-more"
             x: artwork.width - 8 - drawnSize - (width - drawnSize) / 2
             y: 8 - (height - drawnSize) / 2
-            visible: root.actionsShown && !root.unavailableBadge
+            visible: root.actionsShown
             contract: root.contract
             controlId: "shelf-card-more"
             iconName: "more"

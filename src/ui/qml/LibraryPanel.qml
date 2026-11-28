@@ -115,16 +115,16 @@ PageSurface {
         seeQueueShown = false;
         showStatus = library.locate(recordId);
     }
-    function showTrackMenu(view, index, recordId, title, available, opener, x, y) {
+    function showTrackMenu(view, index, recordId, title, available, opener, x, y, keyboard) {
         view.currentIndex = index;
         trackMenu.recordId = recordId;
         trackMenu.recordTitle = title;
         trackMenu.available = available;
-        trackMenu.popup(opener, x, y);
+        trackMenu.openFrom(opener, view, x, y, keyboard);
     }
     // A menu opened from a button hangs from the button's right edge, so it stays inside the window.
     function showMenuFromButton(view, index, recordId, title, available, opener) {
-        showTrackMenu(view, index, recordId, title, available, opener, opener.width - trackMenu.implicitWidth, opener.height);
+        showTrackMenu(view, index, recordId, title, available, opener, opener.width - trackMenu.implicitWidth, opener.height, false);
     }
     // The current row of the list or the grid: the keyboard acts on it.
     function currentEntry() {
@@ -145,12 +145,11 @@ PageSurface {
         const item = currentEntry();
         if (item === null)
             return;
-        trackMenu.keyboardOpened = true;
         const entry = item.model;
         if (activeView === list)
-            showTrackMenu(list, list.currentIndex, entry.recordId, entry.title, entry.available, item, item.actionsColumnX + item.actionsWidth - trackMenu.implicitWidth, item.height);
+            showTrackMenu(list, list.currentIndex, entry.recordId, entry.title, entry.available, item, item.actionsColumnX + item.actionsWidth - trackMenu.implicitWidth, item.height, true);
         else
-            showTrackMenu(grid, grid.currentIndex, entry.recordId, entry.title, entry.available, item, item.width / 2, item.height / 2);
+            showTrackMenu(grid, grid.currentIndex, entry.recordId, entry.title, entry.available, item, item.width / 2, item.height / 2, true);
     }
     function moveCurrent(view, index) {
         view.currentIndex = Math.max(0, Math.min(view.count - 1, index));
@@ -504,7 +503,7 @@ PageSurface {
                 onEnqueueRequested: root.enqueue(model.recordId, model.title)
                 onLocateRequested: root.locate(model.recordId)
                 onMoreRequested: opener => root.showMenuFromButton(list, index, model.recordId, model.title, model.available, opener)
-                onContextMenuRequested: opener => root.showTrackMenu(list, index, model.recordId, model.title, model.available, opener, row.actionsColumnX + row.actionsWidth - trackMenu.implicitWidth, row.height)
+                onContextMenuRequested: opener => root.showTrackMenu(list, index, model.recordId, model.title, model.available, opener, row.actionsColumnX + row.actionsWidth - trackMenu.implicitWidth, row.height, false)
             }
         }
         GridView {
@@ -603,8 +602,6 @@ PageSurface {
         onLocateRequested: root.locate(recordId)
         onRemoveRequested: root.requestRemove()
         onClosed: {
-            if (root.visible)
-                root.activeView.forceActiveFocus(Qt.OtherFocusReason);
             if (root.removePending) {
                 root.removePending = false;
                 removeConfirmation.open();

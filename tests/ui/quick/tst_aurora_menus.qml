@@ -134,6 +134,82 @@ TestCase {
         return h;
     }
 
+    Component {
+        id: openFromHost
+        Window {
+            id: ofWindow
+            property alias menu: ofMenu
+            property alias opener: ofButton
+            property alias list: ofList
+            property alias dialog: ofDialog
+            property alias field: ofField
+            property alias firstItem: ofFirst
+            property alias lastItem: ofLast
+            width: 480
+            height: 320
+            visible: true
+            color: testCase.contract.canvasColor
+            AuroraButton {
+                id: ofButton
+                contract: testCase.contract
+                controlId: "open-from"
+                text: "Abrir"
+                x: 20
+                y: 20
+            }
+            ListView {
+                id: ofList
+                objectName: "of-list"
+                x: 200
+                y: 20
+                width: 100
+                height: 100
+                activeFocusOnTab: true
+            }
+            AuroraDialog {
+                id: ofDialog
+                contract: testCase.contract
+                controlId: "of-dialog"
+                initialFocusItem: ofField
+                TextField {
+                    id: ofField
+                    objectName: "of-field"
+                }
+            }
+            AuroraMenu {
+                id: ofMenu
+                contract: testCase.contract
+                AuroraMenuItem {
+                    id: ofFirst
+                    contract: testCase.contract
+                    controlId: "of-first"
+                    text: "Primeiro"
+                    enabled: false
+                }
+                AuroraMenuItem {
+                    contract: testCase.contract
+                    controlId: "of-hidden"
+                    text: "Oculto"
+                    visible: false
+                    height: 0
+                }
+                AuroraMenuItem {
+                    id: ofLast
+                    contract: testCase.contract
+                    controlId: "of-third"
+                    text: "Terceiro"
+                    onTriggered: ofDialog.open()
+                }
+            }
+        }
+    }
+    function openFromHostWindow() {
+        const h = createTemporaryObject(openFromHost, testCase);
+        verify(h);
+        verify(waitForRendering(h.contentItem));
+        return h;
+    }
+
     function openMenu() {
         const h = createTemporaryObject(hostComponent, testCase);
         verify(h);
@@ -309,5 +385,67 @@ TestCase {
         const siblingLabel = child(sibling, "menu-item-label");
         const label = child(entry, "menu-item-label");
         compare(label.mapToItem(null, 0, 0).x, siblingLabel.mapToItem(null, 0, 0).x);
+    }
+    function test_keyboardOpenFocusesTheFirstUsableItem() {
+        const h = openFromHostWindow();
+        h.opener.forceActiveFocus(Qt.TabFocusReason);
+        h.menu.openFrom(h.opener, h.opener, 0, h.opener.height, true);
+        tryVerify(() => h.menu.opened);
+        tryVerify(() => h.lastItem.activeFocus);
+        h.menu.close();
+        tryVerify(() => !h.menu.visible);
+        h.menu.openFrom(h.opener, h.opener, 0, h.opener.height, false);
+        tryVerify(() => h.menu.opened);
+        for (let i = 0; i < h.menu.count; ++i)
+            verify(!h.menu.itemAt(i).activeFocus, "item " + i + " com foco");
+    }
+    function test_closingReturnsFocusToTheTarget() {
+        const h = openFromHostWindow();
+        h.opener.forceActiveFocus(Qt.TabFocusReason);
+        h.menu.openFrom(h.opener, h.list, 0, h.opener.height, true);
+        tryVerify(() => h.menu.opened);
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !h.menu.visible);
+        tryVerify(() => h.list.activeFocus);
+    }
+    function test_closingDoesNotStealFocusFromWhatTheItemOpened() {
+        const h = openFromHostWindow();
+        h.opener.forceActiveFocus(Qt.TabFocusReason);
+        h.menu.openFrom(h.opener, h.list, 0, h.opener.height, true);
+        tryVerify(() => h.menu.opened);
+        keyClick(Qt.Key_Return);
+        tryVerify(() => h.dialog.opened);
+        tryVerify(() => !h.menu.visible);
+        tryVerify(() => h.field.activeFocus);
+        verify(!h.list.activeFocus);
+    }
+    function test_hiddenTargetGetsNoFocusBack() {
+        const h = openFromHostWindow();
+        h.opener.forceActiveFocus(Qt.TabFocusReason);
+        h.menu.openFrom(h.opener, h.list, 0, h.opener.height, true);
+        tryVerify(() => h.menu.opened);
+        h.list.visible = false;
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !h.menu.visible);
+        verify(!h.list.activeFocus);
+    }
+    function test_screenReaderPressTriggersTheItem() {
+        const h = openFromHostWindow();
+        h.menu.openFrom(h.opener, h.opener, 0, h.opener.height, false);
+        tryVerify(() => h.menu.opened);
+        const triggered = createTemporaryObject(spyComponent, testCase, {
+            target: h.lastItem,
+            signalName: "triggered"
+        });
+        const refused = createTemporaryObject(spyComponent, testCase, {
+            target: h.firstItem,
+            signalName: "triggered"
+        });
+        h.firstItem.Accessible.pressAction();
+        compare(refused.count, 0);
+        verify(h.menu.visible);
+        h.lastItem.Accessible.pressAction();
+        compare(triggered.count, 1);
+        tryVerify(() => !h.menu.visible);
     }
 }

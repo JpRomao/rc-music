@@ -30,6 +30,10 @@ MenuItem {
     objectName: controlId
     Accessible.id: controlId
     Accessible.name: text
+    Accessible.onPressAction: {
+        if (enabled)
+            click();
+    }
 
     // O destaque do mouse usa hoverColor; o item atual do teclado ganha o anel interno.
     background: Rectangle {

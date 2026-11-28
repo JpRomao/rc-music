@@ -409,7 +409,7 @@ TestCase {
         card.highlighted = true;
         verify(play.visible);
     }
-    function test_unavailableCardHidesEnqueueAndMore() {
+    function test_unavailableCardKeepsMore() {
         const card = makeCard({
             actionsShown: true
         });
@@ -420,6 +420,49 @@ TestCase {
         verify(child(card, "shelf-card-play").visible);
         verify(!child(card, "shelf-card-play").enabled);
         verify(!child(card, "shelf-card-enqueue").visible);
-        verify(!child(card, "shelf-card-more").visible);
+        const more = child(card, "shelf-card-more");
+        verify(more.visible);
+        verify(more.enabled);
+        const requested = spy(card, "moreRequested");
+        const root = card.Window.window.contentItem;
+        const p = center(more);
+        mouseClick(root, p.x, p.y);
+        compare(requested.count, 1);
+    }
+    function test_cardMenuKeysAndRightClick() {
+        const card = makeCard();
+        const requested = spy(card, "contextMenuRequested");
+        card.forceActiveFocus(Qt.TabFocusReason);
+        verify(card.activeFocus);
+        keyClick(Qt.Key_Menu);
+        compare(requested.count, 1);
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        compare(requested.count, 2);
+        const root = card.Window.window.contentItem;
+        const p = center(card);
+        mouseClick(root, p.x, p.y, Qt.RightButton);
+        compare(requested.count, 3);
+        compare(requested.signalArguments[0][0], card);
+        compare(requested.signalArguments[2][0], card);
+    }
+    function test_focusedCardShowsItsActions() {
+        const card = makeCard({
+            playing: true
+        });
+        verify(child(card, "shelf-card-playing").visible);
+        verify(!child(card, "shelf-card-play").visible);
+        card.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => child(card, "shelf-card-play").visible);
+        verify(child(card, "shelf-card-more").visible);
+        verify(!child(card, "shelf-card-playing").visible);
+    }
+    function test_cardWithoutEnqueue() {
+        const card = makeCard({
+            actionsShown: true,
+            enqueueShown: false
+        });
+        verify(!child(card, "shelf-card-enqueue").visible);
+        verify(child(card, "shelf-card-play").visible);
+        verify(child(card, "shelf-card-more").visible);
     }
 }
