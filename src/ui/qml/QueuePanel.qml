@@ -199,12 +199,22 @@ FocusScope {
         const selectedRow = queueList.currentItem as QueueOccurrenceDelegate;
         return selectedRow ? selectedRow.occurrenceId : "";
     }
+    // A relocated occurrence is still unavailable until it plays once; playing it reopens the new file.
+    function rowRelocated(row) {
+        return root.overlayMode && !row.available && row.errorCode === "source_relocated" && !root.presenter.usesFrozenFixture && !root.presenter.exiting && !root.presenter.selectingAudioFiles && root.presenter.retryingOccurrenceId.length === 0 && root.presenter.locatingOccurrenceId.length === 0 && root.presenter.playbackState !== PlayerPresenter.Loading;
+    }
     function playRow(row, focusReason) {
-        if (!row || !row.available)
+        if (!row)
+            return;
+        const relocated = rowRelocated(row);
+        if (!row.available && !relocated)
             return;
         queueList.currentIndex = row.index;
         queueList.forceActiveFocus(focusReason);
-        root.playRequested(row.occurrenceId);
+        if (relocated)
+            root.presenter.retryQueueOccurrence(row.occurrenceId);
+        else
+            root.playRequested(row.occurrenceId);
     }
     function addFiles() {
         if (!root.addAvailable)

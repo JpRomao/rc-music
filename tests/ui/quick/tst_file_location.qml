@@ -224,6 +224,105 @@ TestCase {
         verify(queue.itemAtIndex(1).available);
     }
 
+    // Two missing entries, the second one playing; the first one is selected and, with `relocate`, relocated.
+    function prepareNonCurrentRow(relocate) {
+        openMissing(["C:/Música/Duplicada.mp3", "C:/Música/Duplicada.mp3"]);
+        tryCompare(presenter, "currentQueueIndex", 1);
+        driver.publishLocalReady();
+        driver.publishLocalPlaying();
+        tryCompare(presenter, "playbackState", PlayerPresenter.Playing);
+        shell.setQueueOpen(true);
+        const queue = findChild(shell, "queue-list");
+        tryVerify(function () {
+            return queue.visible && queue.activeFocus && queue.count === 2;
+        });
+        queue.currentIndex = 0;
+        queue.forceLayout();
+        const missingId = queue.currentItem.occurrenceId;
+        if (relocate) {
+            presenter.locateQueueOccurrence(missingId);
+            tryCompare(presenter, "locatingOccurrenceId", missingId);
+            driver.completeLocalLocation("C:/Música/Relocalizada 日本語.mp3");
+            tryCompare(presenter, "locatingOccurrenceId", "");
+            tryVerify(function () {
+                return queue.activeFocus && queue.currentItem.occurrenceId === missingId && !queue.currentItem.available;
+            });
+        }
+        return missingId;
+    }
+
+    function test_relocatedOccurrencePlaysFromTheQueue_data() {
+        return [
+            {
+                tag: "enter"
+            },
+            {
+                tag: "double-click"
+            },
+            {
+                tag: "menu"
+            }
+        ];
+    }
+
+    function test_relocatedOccurrencePlaysFromTheQueue(data) {
+        const missingId = prepareNonCurrentRow(true);
+        const queue = findChild(shell, "queue-list");
+        const loadsBefore = driver.localLoadCount();
+        keyClick(Qt.Key_Menu);
+        const menu = findChild(shell, "queue-row-menu");
+        tryVerify(function () {
+            return menu.opened;
+        });
+        const playNow = findChild(shell, "queue-menu-play-now");
+        verify(playNow && playNow.visible && playNow.enabled);
+        compare(playNow.Accessible.description, "Arquivo localizado. Tente tocar a faixa para conferir.");
+        if (data.tag === "menu")
+            playNow.Accessible.pressAction();
+        else {
+            menu.close();
+            tryVerify(function () {
+                return !menu.visible;
+            });
+            queue.forceActiveFocus(Qt.TabFocusReason);
+            if (data.tag === "enter")
+                keyClick(Qt.Key_Return);
+            else
+                mouseDoubleClickSequence(queue.currentItem, 100, queue.currentItem.height / 2);
+        }
+        tryCompare(presenter, "retryingOccurrenceId", missingId);
+        compare(presenter.currentOccurrenceId, missingId);
+        compare(driver.localLoadCount(), loadsBefore + 1);
+        compare(driver.localLoadedPath(loadsBefore), "C:/Música/Relocalizada 日本語.mp3");
+        driver.publishLocalReady();
+        tryVerify(function () {
+            return queue.itemAtIndex(0).available;
+        });
+    }
+
+    function test_missingOccurrenceStillDoesNotPlay() {
+        const missingId = prepareNonCurrentRow(false);
+        const queue = findChild(shell, "queue-list");
+        const loadsBefore = driver.localLoadCount();
+        const currentId = presenter.currentOccurrenceId;
+        verify(missingId !== currentId);
+        keyClick(Qt.Key_Return);
+        mouseDoubleClickSequence(queue.currentItem, 100, queue.currentItem.height / 2);
+        wait(50);
+        compare(driver.localLoadCount(), loadsBefore);
+        compare(presenter.retryingOccurrenceId, "");
+        compare(presenter.currentOccurrenceId, currentId);
+        keyClick(Qt.Key_Menu);
+        const menu = findChild(shell, "queue-row-menu");
+        tryVerify(function () {
+            return menu.opened;
+        });
+        const playNow = findChild(shell, "queue-menu-play-now");
+        verify(playNow && playNow.visible && !playNow.enabled);
+        verify(playNow.Accessible.description.length > 0);
+        verify(playNow.Accessible.description !== "Arquivo localizado. Tente tocar a faixa para conferir.");
+    }
+
     function test_currentLocationActionsFitMinimumWindow() {
         shell.width = 720;
         shell.height = 520;
