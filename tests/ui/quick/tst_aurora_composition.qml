@@ -831,6 +831,79 @@ TestCase {
             compare(shell.currentPage, "home", "Esc closes the menu and stays on the home");
         }
     }
+    // The pointer resting over the focused card does not turn the Menu key into a mouse gesture: the focus enters the menu.
+    function test_menuKeysFocusTheFirstItemWithThePointerOverTheCard() {
+        loadQueue();
+        const list = findChild(shell, "home-queue-list");
+        tryCompare(list, "count", 3);
+        const card = shelfCard(list, 1);
+        mouseMove(card, 40, 90);
+        tryCompare(card, "hovered", true);
+        for (const key of [
+            {
+                code: Qt.Key_Menu,
+                modifiers: Qt.NoModifier
+            },
+            {
+                code: Qt.Key_F10,
+                modifiers: Qt.ShiftModifier
+            }
+        ]) {
+            card.forceActiveFocus(Qt.TabFocusReason);
+            tryCompare(card, "activeFocus", true);
+            keyClick(key.code, key.modifiers);
+            const menu = homeQueueMenu();
+            tryCompare(menu, "opened", true);
+            tryCompare(findChild(shell, "home-queue-menu-play-now"), "activeFocus", true);
+            closeHomeQueueMenu(menu);
+        }
+    }
+    // The more button reached by a screen reader (a press action, no pointer) is a keyboard gesture too.
+    function test_moreButtonPressActionFocusesTheFirstItem() {
+        loadQueue();
+        const list = findChild(shell, "home-queue-list");
+        tryCompare(list, "count", 3);
+        const card = shelfCard(list, 1);
+        card.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(card, "activeFocus", true);
+        const more = findChild(card, "shelf-card-more");
+        tryCompare(more, "visible", true);
+        more.Accessible.pressAction();
+        const menu = homeQueueMenu();
+        tryCompare(menu, "opened", true);
+        compare(menu.occurrenceId, card.occurrenceId);
+        tryCompare(findChild(shell, "home-queue-menu-play-now"), "activeFocus", true);
+    }
+    function test_locatingFromTheCardMenuReturnsTheFocusToTheCard_data() {
+        return [
+            {
+                tag: "cancelled",
+                finish: "cancel"
+            },
+            {
+                tag: "completed",
+                finish: "complete"
+            }
+        ];
+    }
+    function test_locatingFromTheCardMenuReturnsTheFocusToTheCard(data) {
+        loadEightTracks(true);
+        verify(waitForPolish(shell));
+        const list = findChild(shell, "home-queue-list");
+        tryCompare(list, "count", 8);
+        const first = shelfCard(list, 0);
+        const id = first.occurrenceId;
+        const menu = openHomeQueueMenuByKey(first);
+        findChild(shell, "home-queue-menu-locate").Accessible.pressAction();
+        tryCompare(presenter, "locatingOccurrenceId", id);
+        tryVerify(() => !menu.visible);
+        if (data.finish === "cancel")
+            driver.cancelLocalLocation();
+        else
+            driver.completeLocalLocation("C:/Música/Achada.mp3");
+        tryCompare(presenter, "locatingOccurrenceId", "");
+        tryVerify(() => shelfCard(list, 0).activeFocus, 5000, "the card has the focus again; now: " + shell.activeFocusItem);
+    }
     function homeKeyState() {
         return [presenter.currentOccurrenceId, presenter.playbackState, presenter.muted, presenter.shuffleQueueEnabled, presenter.repeatQueueEnabled, presenter.positionMs, shell.currentPage, shell.queueOpen].join();
     }
@@ -844,6 +917,9 @@ TestCase {
         mouseClick(findChild(card, "shelf-card-more"));
         const menu = homeQueueMenu();
         tryCompare(menu, "opened", true);
+        // The popup swallows keys of its own accord; the window must also stand down for as long as the menu shows,
+        // fade-out included, whatever holds the focus.
+        compare(shell.windowContextFree, false, "an open home menu silences the window shortcuts");
         const audio = commands();
         const state = homeKeyState();
         keyClick(Qt.Key_Space);
@@ -858,6 +934,7 @@ TestCase {
         keyClick(Qt.Key_Escape);
         tryVerify(() => !menu.visible);
         compare(shell.currentPage, "home");
+        compare(shell.windowContextFree, true, "the shortcuts are back once the menu is gone");
         // With the menu closed the same keys act again.
         keyClick(Qt.Key_M);
         tryCompare(presenter, "muted", true);
@@ -941,7 +1018,7 @@ TestCase {
         tryCompare(list, "count", 7);
         findChild(shell, "home-queue-menu-remove").triggered();
         findChild(shell, "home-queue-menu-play-now").triggered();
-        wait(0);
+        verify(waitForPolish(shell));
         compare(list.count, 7, "a late trigger removes nothing");
     }
     function test_removingTheLastQueueCardMovesTheFocusToOpenAudio() {

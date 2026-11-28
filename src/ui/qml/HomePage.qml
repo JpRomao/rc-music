@@ -76,8 +76,8 @@ ColumnLayout {
         else if (relocated && queueMenu.canRetry(occurrenceId, available))
             root.presenter.retryQueueOccurrence(occurrenceId);
     }
-    // The menu hangs from the button that opened it, or from the middle of the cover. Right click and the Menu key
-    // both ask through the card; the pointer over the card tells the click from the key.
+    // The menu hangs from the button that opened it, or from the middle of the cover. The card says whether a key (or a
+    // screen reader) or the pointer asked for it; only the first moves the focus into the menu.
     function openQueueMenu(card, opener, keyboard) {
         if (!root.menusEnabled || !card)
             return;
@@ -87,6 +87,11 @@ ColumnLayout {
             queueMenu.openFrom(opener, card, opener.width - queueMenu.implicitWidth, opener.height, keyboard);
         else
             queueMenu.openFrom(card, card, card.coverSize / 2, card.coverSize / 2, keyboard);
+    }
+    function menuErrorCode() {
+        if (!root.menuCard)
+            return "";
+        return root.menuCard.errorCode;
     }
     function moveQueueCard(offset) {
         const card = root.menuCard;
@@ -132,11 +137,7 @@ ColumnLayout {
     }
     function focusAfterRemoval(row) {
         const window = root.Window.window;
-        // The card that had the focus is gone, so the menu cannot say whether it is still free. Nothing, the window's
-        // root item (the only item without a parent), the shelf or the menu hold it while it is free; anything else
-        // took it on purpose.
-        const current = window ? window.activeFocusItem : null;
-        if (!window || (current && current.parent !== null && !queueShelf.insideShelf(current) && !queueMenu.isWithin(queueMenu.contentItem, current)))
+        if (!window || !queueMenu.focusIsRecoverable(window.activeFocusItem))
             return;
         if (queueShelf.count > 0)
             queueShelf.focusCard(Math.min(row, queueShelf.count - 1), 1);
@@ -220,8 +221,8 @@ ColumnLayout {
             Accessible.description: queueText.playNowDescription(available, relocated, errorCode)
             onActivated: root.playQueueCard(occurrenceId, available, relocated)
             onPlayRequested: root.playQueueCard(occurrenceId, available, relocated)
-            onMoreRequested: opener => root.openQueueMenu(queueCard, opener, false)
-            onContextMenuRequested: opener => root.openQueueMenu(queueCard, opener, queueCard.activeFocus && !queueCard.hovered)
+            onMoreRequested: opener => root.openQueueMenu(queueCard, opener, queueCard.contextMenuByKeyboard)
+            onContextMenuRequested: opener => root.openQueueMenu(queueCard, opener, queueCard.contextMenuByKeyboard)
         }
     }
     HomeShelf {
@@ -276,7 +277,7 @@ ColumnLayout {
         row: root.menuCard ? root.menuCard.index : -1
         queueCount: queueShelf.count
         available: root.menuCard ? root.menuCard.available : true
-        errorCode: root.menuCard ? root.menuCard.errorCode : ""
+        errorCode: root.menuErrorCode()
         targetValid: root.menuCard !== null && root.menuCard.occurrenceId === root.menuOccurrenceId
         lyricsShown: root.lyricVariantActionSupported
         lyricsEnabled: root.lyricVariantActionAvailable && root.openingEnabled && !root.presenter.usesFrozenFixture

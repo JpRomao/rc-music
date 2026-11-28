@@ -33,6 +33,11 @@ ItemDelegate {
     signal enqueueRequested
     signal moreRequested(Item opener)
     signal contextMenuRequested(Item opener)
+    // What asked for the menu last: a key or a screen reader (true) or the pointer (false). The host reads it in the
+    // handler of contextMenuRequested and moreRequested, to put the focus in a menu a keyboard user opened.
+    property bool contextMenuByKeyboard: false
+    // True from the pointer press on the more button until its click.
+    property bool morePressedByPointer: false
 
     readonly property int coverSize: 150
     readonly property int titleGap: 10
@@ -83,18 +88,23 @@ ItemDelegate {
         event.accepted = true;
     }
     Keys.onMenuPressed: event => {
+        root.contextMenuByKeyboard = true;
         root.contextMenuRequested(root);
         event.accepted = true;
     }
     Keys.onPressed: event => {
         if (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)) {
+            root.contextMenuByKeyboard = true;
             root.contextMenuRequested(root);
             event.accepted = true;
         }
     }
     TapHandler {
         acceptedButtons: Qt.RightButton
-        onTapped: root.contextMenuRequested(root)
+        onTapped: {
+            root.contextMenuByKeyboard = false;
+            root.contextMenuRequested(root);
+        }
     }
     onActiveFocusChanged: {
         const view = root.ListView.view;
@@ -200,7 +210,13 @@ ItemDelegate {
             activeFocusOnTab: false
             focusPolicy: Qt.NoFocus
             text: controlsLabels.moreActionsFor.arg(root.title)
-            onClicked: root.moreRequested(moreButton)
+            onPressed: root.morePressedByPointer = true
+            onClicked: {
+                // A click that no pointer press began comes from a screen reader.
+                root.contextMenuByKeyboard = !root.morePressedByPointer;
+                root.morePressedByPointer = false;
+                root.moreRequested(moreButton);
+            }
         }
         // The focused card, or the current card of a view that keeps the focus itself (the grid), as the list row.
         AuroraFocusRing {
