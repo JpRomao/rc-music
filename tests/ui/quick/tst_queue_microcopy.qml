@@ -97,8 +97,8 @@ TestCase {
         });
         const retry = findChild(shell, "queue-menu-retry");
         verify(retry && retry.visible && retry.enabled);
-        compare(retry.text, "Tentar reproduzir novamente");
-        compare(retry.Accessible.name, "Tentar reproduzir novamente");
+        compare(retry.text, "Tentar tocar novamente");
+        compare(retry.Accessible.name, "Tentar tocar novamente");
         compare(retry.Accessible.role, Accessible.MenuItem);
         verify(retry.Accessible.description.length > 0);
         verify(!findChild(shell, "queue-menu-play-now").enabled);
@@ -120,7 +120,7 @@ TestCase {
         });
         const status = findChild(queue.currentItem, "queue-row-status");
         verify(status.visible);
-        compare(status.text, "Tentando reproduzir novamente…");
+        compare(status.text, "Tentando tocar novamente…");
         verify(queue.currentItem.Accessible.name.includes(status.text));
         verify(!queue.currentItem.Accessible.name.includes(occurrenceId));
 
@@ -132,6 +132,10 @@ TestCase {
         retry.Accessible.pressAction();
         compare(testScenarioDriver.localLoadCount(), 2); // qmllint disable unqualified
         keyClick(Qt.Key_Escape);
+        // The Aurora menu fades out: it cannot open again until it has closed.
+        tryVerify(function () {
+            return !menu.visible;
+        });
 
         testScenarioDriver.publishLocalReady(); // qmllint disable unqualified
         tryVerify(function () {
@@ -186,11 +190,11 @@ TestCase {
         verify(first && duplicate);
         compare(first.occurrenceId, firstId);
         compare(duplicate.occurrenceId, duplicateId);
-        compare(findChild(first, "queue-row-status").text, "Tentando reproduzir novamente…");
+        compare(findChild(first, "queue-row-status").text, "Tentando tocar novamente…");
         verify(findChild(first, "queue-row-status").visible);
         verify(!findChild(duplicate, "queue-row-status").visible);
         verify(duplicate.available);
-        verify(!duplicate.Accessible.name.includes("Tentando reproduzir novamente"));
+        verify(!duplicate.Accessible.name.includes("Tentando tocar novamente"));
         testScenarioDriver.publishLocalReady(); // qmllint disable unqualified
         tryVerify(function () {
             return first.available && duplicate.available;

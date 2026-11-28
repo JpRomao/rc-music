@@ -234,7 +234,10 @@ TestCase {
         verify(menuRemove);
         mouseClick(menuRemove);
         tryCompare(queueList, "count", 3);
-        verify(queueList.activeFocus);
+        // The Aurora menu hands the focus back when it has finished closing.
+        tryVerify(function () {
+            return queueList.activeFocus;
+        });
 
         const countBeforeClear = queueList.count;
         const currentBeforeClear = testLocalPlayerPresenter.currentOccurrenceId; // qmllint disable unqualified

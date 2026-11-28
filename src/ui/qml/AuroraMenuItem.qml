@@ -28,6 +28,7 @@ MenuItem {
     font.family: contract.bodyFontFamily
     font.pixelSize: contract.typeBody
     objectName: controlId
+    Accessible.role: Accessible.MenuItem
     Accessible.id: controlId
     Accessible.name: text
     Accessible.onPressAction: {

@@ -16,7 +16,7 @@ Use **Versões** para guardar várias formas da letra da música atual. O RC Mus
 
 Na lista de versões, use **↑/↓** para mover o cursor e **Home/End** para ir ao início ou ao fim. **Enter** ou **Espaço** aplicam a versão em foco à letra exibida, preservando a reprodução.
 
-Para buscar, adicionar ou editar a letra de outra música, abra o menu da faixa na **Fila** e selecione **Gerenciar letras**. Use **Buscar no LRCLIB**, escolha a gravação e o formato, confira a prévia e clique em **Salvar versão**. A letra é guardada para a faixa escolhida enquanto a música atual segue. A mesma ação está em **Versões** para a música atual.
+Para buscar, adicionar ou editar a letra de outra música, abra o menu da faixa na **Fila** e selecione **Versões da letra…**. Use **Buscar no LRCLIB**, escolha a gravação e o formato, confira a prévia e clique em **Salvar versão**. A letra é guardada para a faixa escolhida enquanto a música atual segue. A mesma ação está em **Versões** para a música atual.
 
 Escolha uma versão para exibi-la acima do progresso. LRC mantém seus tempos; texto comum fica sem sincronização. Excluir pede confirmação e remove somente aquela versão, preservando o áudio e as outras letras. As versões sobrevivem ao reinício e são associadas ao caminho exato do arquivo; mover/renomear a música não transfere a associação automaticamente. Em falha, tente salvar novamente ou recarregue do disco mediante confirmação; se a fila já não tiver faixa atual, a ação **Abandonar alteração** descarta apenas o candidato em memória, sem desfazer uma gravação anterior. Veja [limites e recuperação](lyrics-variants.md).
 
@@ -24,7 +24,7 @@ A versão selecionada aparece **acima da barra de progresso**. O player carrega 
 
 Para buscar no player, clique em **Buscar letra**, confira as tags de título, artista e álbum ou preencha os campos em branco e confirme **Buscar**. A busca por gravações envia os campos preenchidos ao LRCLIB. A duração serve para comparar os resultados no app. Escolha a gravação e, se houver mais de um formato, **Sincronizada** ou **Texto simples**. Confira a prévia antes de usar ou guardar. Se a reprodução mudar, a busca da música atual é fechada. A busca aberta pela fila lê as tags da faixa escolhida e permanece vinculada a ela.
 
-Ao detectar japonês, **Gerar romaji** aparece junto à letra. Na fila, abra **Gerenciar letras** e selecione uma versão japonesa salva. Revise o rascunho editável e salve como uma nova versão. Os tempos da letra são preservados. Com chaves de parceiro, o **LyricFind** pode complementar a busca do LRCLIB. [Preparar o romaji](lyrics-variants.md#gerar-romaji) · [Configurar o LyricFind](lyrics-variants.md#fonte-opcional-lyricfind)
+Ao detectar japonês, **Gerar romaji** aparece junto à letra. Na fila, abra **Versões da letra…** e selecione uma versão japonesa salva. Revise o rascunho editável e salve como uma nova versão. Os tempos da letra são preservados. Com chaves de parceiro, o **LyricFind** pode complementar a busca do LRCLIB. [Preparar o romaji](lyrics-variants.md#gerar-romaji) · [Configurar o LyricFind](lyrics-variants.md#fonte-opcional-lyricfind)
 
 Na barra de volume, a porcentagem atual de **0 a 100%** aparece ao passar o mouse ou durante o arraste, inclusive ao levar o ponteiro para fora do slider enquanto o botão estiver pressionado. Mexer no volume desativa o mudo; levá-lo a 0% ativa o mudo. O ícone mostra o estado do som: o alto-falante com "x" aparece quando o som está mudo ou em 0%, e **Ativar som** volta ao último volume audível.
 
@@ -48,7 +48,7 @@ Abra ou oculte **Fila** com `Ctrl+L`. Um clique ou `Ctrl+↑`/`Ctrl+↓` selecio
 
 Use **Mover para cima/baixo** ou `Alt+↑`/`Alt+↓`. **Remover** (`Delete` com foco na fila) retira somente a ocorrência escolhida, mesmo quando a reprodução avança enquanto você navega pela lista. **Limpar fila** pede confirmação. Nenhuma dessas ações apaga arquivos do disco. Remover a faixa atual pode selecionar a próxima disponível. Sem sucessora, a reprodução é descarregada e as linhas anteriores são preservadas.
 
-O menu de uma linha abre com botão direito, tecla Menu ou `Shift+F10`. Ele oferece também recuperação de ocorrências indisponíveis. Se a mesma música aparece duas vezes, remover ou localizar uma delas não altera automaticamente a outra.
+O menu de uma linha abre pelo botão **⋯** que aparece ao passar o mouse ou na linha atual, com o botão direito, a tecla Menu ou `Shift+F10`. Ele oferece **Tocar agora**, **Versões da letra…**, **Mover para cima**, **Mover para baixo** e **Remover da fila**, e, numa ocorrência indisponível, **Tentar tocar novamente** e **Localizar arquivo…**. Se a mesma música aparece duas vezes, remover ou localizar uma delas não altera automaticamente a outra.
 
 **Aleatório** (`F1`) liga/desliga o sorteio das próximas faixas, com estado visível e salvo localmente. Não troca a música atual; sem repetição, as faixas já percorridas não voltam ao sorteio. Com repetição, o app percorre as ocorrências disponíveis de uma rodada antes de começar outra. Ao desligar, segue a ordem exibida na fila, sem restaurar uma ordem antiga. Itens novos entre as próximas faixas participam dos próximos sorteios; com repetição, a rodada considera toda a fila disponível.
 
@@ -168,9 +168,9 @@ Em um item interrompido, use **Verificar arquivos**. Se aparecer **Encerrar recu
 
 ## Resolver problemas
 
-**Arquivo não encontrado, movido ou acesso negado.** Verifique se o arquivo ou drive está disponível. **Tentar reproduzir novamente** reabre o mesmo caminho. Se a faixa fazia parte de uma restauração interrompida, ela volta pausada na posição salva, quando o áudio permite seek. As demais retentativas podem iniciar a reprodução. Se o arquivo mudou de lugar, use **Localizar arquivo…** na ocorrência afetada. A localização preserva a ordem da fila. Para a faixa atual em erro, tenta recuperar a posição com a reprodução pausada. Para outra linha, a faixa atual continua tocando e uma nova tentativa verifica o arquivo localizado. **Abrir outro áudio** também está disponível.
+**Arquivo não encontrado, movido ou acesso negado.** Verifique se o arquivo ou drive está disponível. **Tentar tocar novamente** reabre o mesmo caminho. Se a faixa fazia parte de uma restauração interrompida, ela volta pausada na posição salva, quando o áudio permite seek. As demais retentativas podem iniciar a reprodução. Se o arquivo mudou de lugar, use **Localizar arquivo…** na ocorrência afetada. A localização preserva a ordem da fila. Para a faixa atual em erro, tenta recuperar a posição com a reprodução pausada. Para outra linha, a faixa atual continua tocando e uma nova tentativa verifica o arquivo localizado. **Abrir outro áudio** também está disponível.
 
-**A unidade da faixa foi desconectada:** reconecte a unidade e use **Tentar reproduzir novamente**. O app mantém a faixa na fila e a recupera pausada, na posição anterior quando o arquivo permite. Se o Windows atribuir outra letra à unidade, use **Localizar arquivo…** para indicar o novo caminho.
+**A unidade da faixa foi desconectada:** reconecte a unidade e use **Tentar tocar novamente**. O app mantém a faixa na fila e a recupera pausada, na posição anterior quando o arquivo permite. Se o Windows atribuir outra letra à unidade, use **Localizar arquivo…** para indicar o novo caminho.
 
 **Arquivo inválido ou não suportado:** consulte Detalhes da faixa e tente outro arquivo conhecido. O erro pode vir do conteúdo, não apenas da extensão; renomear a extensão não converte o áudio. Não altere o original para tentar contornar o erro.
 

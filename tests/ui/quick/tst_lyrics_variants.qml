@@ -278,8 +278,12 @@ TestCase {
         driver.resetLocalScenario();
     }
     function openManagerSearch() {
+        // The queue menu hands the request over when it has closed, so the manager appears a moment later.
+        tryVerify(function () {
+            const found = findChild(shell, "lyrics-variant-search-lrclib");
+            return found && found.visible && found.enabled;
+        }, 5000, "Versões da letra oferece busca no LRCLIB");
         const action = findChild(shell, "lyrics-variant-search-lrclib");
-        verify(action && action.visible && action.enabled, "Gerenciar letras oferece busca no LRCLIB");
         mouseClick(action);
         const dialog = findChild(shell, "lyrics-query-dialog");
         tryCompare(dialog, "opened", true);
@@ -739,6 +743,34 @@ TestCase {
         compare(kindField.currentText, "Tradução");
         mouseClick(findChild(shell, "lyrics-variant-submit"));
         compare(lastCall("add").args[4], "translation");
+    }
+    // The lyrics row of the queue menu, between "Tocar agora" and the first separator; the dialog it opens keeps the focus
+    // when the menu closes. The text pin is the only part that fails against the Basic menu alone; the icon and the
+    // order assertions fail with it.
+    function test_lyricsVersionsFromTheMenuKeepTheDialogFocus() {
+        const menu = openQueueVariantMenu();
+        compare(menu.action.text, "Versões da letra…");
+        compare(menu.action.iconName, "lyrics");
+        compare(menu.action.Accessible.name, "Versões da letra…");
+        const queueMenu = findChild(shell, "queue-row-menu");
+        const order = [];
+        for (let index = 0; index < queueMenu.count; ++index) {
+            const entry = queueMenu.itemAt(index);
+            if (entry.visible && entry.height > 0)
+                order.push(entry.objectName.length > 0 ? entry.objectName : "separator");
+        }
+        compare(order.slice(0, 3).join(","), "queue-menu-play-now,queue-menu-add-lyrics-variant,separator");
+        let closedCount = 0;
+        queueMenu.closed.connect(function () {
+            ++closedCount;
+        });
+        const form = activateQueuedVariantAction(menu);
+        tryVerify(function () {
+            return closedCount > 0 && !queueMenu.visible;
+        });
+        verify(form.visible);
+        verify(findChild(shell, "lyrics-variant-name-input").activeFocus);
+        compare(lastCall("prepareQueued").args[0], menu.target);
     }
     function test_queueVariantKeepsItsTargetWhilePlaybackAdvances() {
         const menu = openQueueVariantMenu();

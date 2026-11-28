@@ -22,15 +22,23 @@ FocusScope {
     property string selectedOccurrenceId: ""
     property string selectedTitle: ""
     property bool selectedAvailable: false
+    property var selectedErrorCode: ""
     property string menuOccurrenceId: ""
+    property string lyricRequestId: ""
+    property string lyricRequestTitle: ""
     property bool lyricVariantActionSupported: false
     property bool lyricVariantActionAvailable: false
     readonly property bool menuTargetSelected: {
         const row = queueList.currentItem as QueueOccurrenceDelegate;
         return root.visible && root.enabled && !root.presenter.exiting && menuOccurrenceId.length > 0 && selectedOccurrenceId === menuOccurrenceId && row !== null && row.occurrenceId === menuOccurrenceId;
     }
-    readonly property bool selectedRetryAvailable: !presenter.usesFrozenFixture && !presenter.exiting && !presenter.selectingAudioFiles && selectedOccurrenceId.length > 0 && !selectedAvailable && presenter.retryingOccurrenceId.length === 0 && presenter.locatingOccurrenceId.length === 0 && presenter.playbackState !== PlayerPresenter.Loading
-    readonly property bool selectedLocationAvailable: !presenter.usesFrozenFixture && presenter.fileLocationAvailable && !presenter.exiting && !presenter.selectingAudioFiles && selectedOccurrenceId.length > 0 && !selectedAvailable && presenter.retryingOccurrenceId.length === 0 && presenter.locatingOccurrenceId.length === 0
+    // The row menu of the current mode; each lives in its own Loader because the ids repeat.
+    readonly property Menu rowMenu: (overlayMode ? auroraRowMenu.item : fixtureRowMenu.item) as Menu
+    readonly property bool rowMenuOpen: rowMenu !== null && rowMenu.visible
+    // The recovery conditions belong to the Aurora menu; the frozen fixture never offers them.
+    readonly property QueueTrackMenu auroraMenu: auroraRowMenu.item as QueueTrackMenu
+    readonly property bool selectedRetryAvailable: auroraMenu !== null && auroraMenu.retryEnabled
+    readonly property bool selectedLocationAvailable: auroraMenu !== null && auroraMenu.locateEnabled
     property bool locationFocusRestoreAllowed: true
     property string requestedLocationId: ""
     property bool addingFilesPending: false
@@ -44,7 +52,7 @@ FocusScope {
     readonly property bool clearConfirmationOpen: activeClearConfirmation !== null && activeClearConfirmation.opened
     // The count the Aurora confirmation names; kept while it fades out after the queue emptied.
     property int clearCount: 0
-    readonly property bool contextMenuOpen: rowMenu.visible
+    readonly property bool contextMenuOpen: rowMenuOpen
     readonly property bool queueModesAvailable: !roomGuest && !presenter.usesFrozenFixture && !presenter.exiting && !presenter.selectingAudioFiles && presenter.locatingOccurrenceId.length === 0
     readonly property bool queueFocusRestoreAllowed: visible && enabled && locationFocusRestoreAllowed && !presenter.exiting && !presenter.selectingAudioFiles && !addingFilesPending && presenter.locatingOccurrenceId.length === 0 && !(activeClearConfirmation !== null && activeClearConfirmation.visible)
     // The toolbar actions, shared by the fixture buttons and the Aurora drawer buttons.
@@ -90,6 +98,9 @@ FocusScope {
     }
     QueueText {
         id: queueText
+    }
+    ControlsText {
+        id: controlsLabels
     }
     component QueueActionsRow: RowLayout {
         required property Item addControl
@@ -156,7 +167,7 @@ FocusScope {
     property bool centerPending: false
     function syncCurrent() {
         // The open menu owns its occurrence, not the changing playback cursor.
-        if (rowMenu.visible)
+        if (rowMenuOpen)
             return;
         if (queueList.count === 0) {
             root.selectedOccurrenceId = "";
@@ -170,7 +181,7 @@ FocusScope {
         queueList.forceLayout();
     }
     function focusCurrent() {
-        if (rowMenu.visible)
+        if (rowMenuOpen)
             return;
         syncCurrent();
         centerPending = true;
@@ -239,11 +250,33 @@ FocusScope {
         if (root.selectedOccurrenceId.length > 0)
             root.presenter.removeQueueOccurrence(root.selectedOccurrenceId);
     }
+    function closeRowMenu() {
+        if (rowMenu !== null)
+            rowMenu.close();
+    }
+    // The lyric versions of the occurrence whose menu was opened. The menu closes first and the request leaves on its
+    // `closed`: Qt hands the focus back to the menu's anchor when a popup finishes closing, which would take it from the
+    // form the request opens.
+    function requestLyricVariant() {
+        const occurrenceId = root.menuOccurrenceId;
+        const row = queueList.currentItem as QueueOccurrenceDelegate;
+        if (!row || row.occurrenceId !== occurrenceId)
+            return;
+        root.lyricRequestId = occurrenceId;
+        root.lyricRequestTitle = row.title.length > 0 ? row.title : row.fileName;
+        closeRowMenu();
+    }
+    function finishLyricRequest() {
+        const occurrenceId = root.lyricRequestId;
+        root.lyricRequestId = "";
+        if (occurrenceId.length > 0)
+            root.addLyricVariantRequested(occurrenceId, root.lyricRequestTitle);
+    }
     function retrySelected() {
         if (!root.selectedRetryAvailable)
             return;
         const occurrenceId = root.selectedOccurrenceId;
-        rowMenu.close();
+        closeRowMenu();
         queueList.forceActiveFocus(Qt.TabFocusReason);
         root.presenter.retryQueueOccurrence(occurrenceId);
     }
@@ -252,18 +285,29 @@ FocusScope {
             return;
         const occurrenceId = root.selectedOccurrenceId;
         root.requestedLocationId = occurrenceId;
-        rowMenu.close();
+        closeRowMenu();
         queueList.forceActiveFocus(Qt.TabFocusReason);
         if (!root.presenter.locateQueueOccurrence(occurrenceId))
             root.requestedLocationId = "";
     }
-    function openRowMenu(row) {
-        if (!row)
+    // The Aurora menu hangs from the button that opened it, or from the row's right edge; the frozen fixture keeps its
+    // Basic menu under the row.
+    function openRowMenu(row: Item, opener: Item, keyboard: bool) {
+        const entry = row as QueueOccurrenceDelegate;
+        if (!entry || rowMenu === null)
             return;
         ++root.queueFocusRevision;
-        queueList.currentIndex = row.index;
-        root.menuOccurrenceId = row.occurrenceId;
-        rowMenu.popup(row, 0, row.height);
+        queueList.currentIndex = entry.index;
+        root.menuOccurrenceId = entry.occurrenceId;
+        if (!root.overlayMode) {
+            rowMenu.popup(entry, 0, entry.height);
+            return;
+        }
+        const menu = auroraMenu;
+        if (opener && opener !== entry)
+            menu.openFrom(opener, queueList, opener.width - menu.implicitWidth, opener.height, keyboard);
+        else
+            menu.openFrom(entry, queueList, Math.max(0, entry.width - menu.implicitWidth), entry.height, keyboard);
     }
     function requestClear() {
         if (queueList.count === 0 || activeClearConfirmation === null)
@@ -343,7 +387,7 @@ FocusScope {
     }
     onPresenterChanged: ++queueFocusRevision
     onMenuTargetSelectedChanged: {
-        if (rowMenu.visible && !menuTargetSelected)
+        if (rowMenuOpen && !menuTargetSelected)
             rowMenu.close();
     }
 
@@ -681,7 +725,7 @@ FocusScope {
                     return;
                 }
                 if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
-                    root.openRowMenu(queueList.currentItem);
+                    root.openRowMenu(queueList.currentItem, queueList.currentItem, true);
                     event.accepted = true;
                 }
             }
@@ -722,11 +766,16 @@ FocusScope {
                         root.selectedOccurrenceId = row.occurrenceId;
                         root.selectedTitle = row.title.length > 0 ? row.title : row.fileName;
                         root.selectedAvailable = row.available;
+                        root.selectedErrorCode = row.errorCode;
                     }
                 }
                 onAvailableChanged: {
                     if (ListView.isCurrentItem)
                         root.selectedAvailable = row.available;
+                }
+                onErrorCodeChanged: {
+                    if (ListView.isCurrentItem)
+                        root.selectedErrorCode = row.errorCode;
                 }
                 onTitleChanged: {
                     if (ListView.isCurrentItem)
@@ -742,7 +791,10 @@ FocusScope {
 
                 TapHandler {
                     acceptedButtons: Qt.RightButton
-                    onTapped: root.openRowMenu(row)
+                    onTapped: root.openRowMenu(row, row, false)
+                }
+                HoverHandler {
+                    id: rowHover
                 }
 
                 background: Rectangle {
@@ -849,6 +901,27 @@ FocusScope {
                             pixelSize: root.contract.typeCaption
                         }) : Qt.application.font
                         Accessible.ignored: true
+                    }
+                    // Aurora: a fixed slot, so the title keeps its width when the button shows.
+                    Loader {
+                        id: moreSlot
+                        active: root.overlayMode
+                        visible: root.overlayMode
+                        Layout.preferredWidth: 40
+                        Layout.preferredHeight: 40
+                        sourceComponent: AuroraIconButton {
+                            id: moreButton
+                            anchors.centerIn: parent
+                            contract: root.contract
+                            controlId: "queue-row-more"
+                            iconName: "more"
+                            drawnSize: 32
+                            focusPolicy: Qt.NoFocus
+                            activeFocusOnTab: false
+                            visible: row.hovered || rowHover.hovered || (row.ListView.isCurrentItem && queueList.activeFocus) || (root.rowMenuOpen && root.menuOccurrenceId === row.occurrenceId)
+                            text: controlsLabels.moreActionsFor.arg(row.title.length > 0 ? row.title : row.fileName)
+                            onClicked: root.openRowMenu(row, moreButton, false)
+                        }
                     }
                 }
             }
@@ -994,100 +1067,137 @@ FocusScope {
         }
     }
 
-    Menu {
-        id: rowMenu
-        objectName: "queue-row-menu"
-        MenuItem {
-            objectName: "queue-menu-play-now"
-            text: queueText.playNow
-            enabled: root.menuTargetSelected && root.selectedAvailable
-            onTriggered: {
+    Loader {
+        id: fixtureRowMenu
+        active: !root.overlayMode
+        sourceComponent: Component {
+            Menu {
+                id: basicMenu
+                objectName: "queue-row-menu"
+                MenuItem {
+                    objectName: "queue-menu-play-now"
+                    text: queueText.playNow
+                    enabled: root.menuTargetSelected && root.selectedAvailable
+                    onTriggered: {
+                        if (root.menuTargetSelected)
+                            root.playRow(queueList.currentItem, Qt.TabFocusReason);
+                    }
+                }
+                MenuItem {
+                    id: queuedVariantMenuItem
+                    objectName: "queue-menu-add-lyrics-variant"
+                    text: queueText.manageLyrics
+                    visible: root.lyricVariantActionSupported && !root.presenter.usesFrozenFixture
+                    enabled: visible && root.lyricVariantActionAvailable && root.queueModesAvailable && root.menuTargetSelected && root.selectedAvailable
+                    onTriggered: {
+                        if (!queuedVariantMenuItem.enabled)
+                            return;
+                        const occurrenceId = root.menuOccurrenceId;
+                        const row = queueList.currentItem as QueueOccurrenceDelegate;
+                        if (!row || row.occurrenceId !== occurrenceId)
+                            return;
+                        const displayTitle = row.title.length > 0 ? row.title : row.fileName;
+                        basicMenu.close();
+                        root.addLyricVariantRequested(occurrenceId, displayTitle);
+                    }
+                }
+                MenuItem {
+                    id: retryMenuItem
+                    objectName: "queue-menu-retry"
+                    text: queueText.retry
+                    visible: !root.presenter.usesFrozenFixture && root.selectedOccurrenceId.length > 0 && (!root.selectedAvailable || root.selectedOccurrenceId === root.presenter.retryingOccurrenceId)
+                    enabled: root.menuTargetSelected && root.selectedRetryAvailable
+                    Accessible.id: "queue-menu-retry"
+                    Accessible.role: Accessible.MenuItem
+                    Accessible.name: text
+                    Accessible.description: root.presenter.retryingOccurrenceId.length > 0 ? queueText.retrying : queueText.retryDescription
+                    Accessible.onPressAction: {
+                        if (root.menuTargetSelected)
+                            root.retrySelected();
+                    }
+                    onTriggered: {
+                        if (root.menuTargetSelected)
+                            root.retrySelected();
+                    }
+                }
+                MenuItem {
+                    objectName: "queue-menu-locate"
+                    text: queueText.locate
+                    visible: !root.presenter.usesFrozenFixture && root.presenter.fileLocationAvailable && root.selectedOccurrenceId.length > 0 && !root.selectedAvailable
+                    enabled: root.menuTargetSelected && root.selectedLocationAvailable
+                    Accessible.id: "queue-menu-locate"
+                    Accessible.role: Accessible.MenuItem
+                    Accessible.name: text
+                    Accessible.description: root.presenter.locatingOccurrenceId.length > 0 ? queueText.locating : queueText.locateDescription
+                    Accessible.onPressAction: {
+                        if (root.menuTargetSelected)
+                            root.locateSelected();
+                    }
+                    onTriggered: {
+                        if (root.menuTargetSelected)
+                            root.locateSelected();
+                    }
+                }
+                MenuSeparator {}
+                MenuItem {
+                    objectName: "queue-menu-move-up"
+                    text: queueText.moveUp
+                    enabled: root.menuTargetSelected && !root.presenter.usesFrozenFixture && queueList.currentIndex > 0
+                    onTriggered: {
+                        if (root.menuTargetSelected)
+                            root.moveSelected(-1);
+                    }
+                }
+                MenuItem {
+                    objectName: "queue-menu-move-down"
+                    text: queueText.moveDown
+                    enabled: root.menuTargetSelected && !root.presenter.usesFrozenFixture && queueList.currentIndex >= 0 && queueList.currentIndex < queueList.count - 1
+                    onTriggered: {
+                        if (root.menuTargetSelected)
+                            root.moveSelected(1);
+                    }
+                }
+                MenuItem {
+                    objectName: "queue-menu-remove"
+                    text: queueText.remove
+                    enabled: root.menuTargetSelected && !root.presenter.usesFrozenFixture && queueList.currentIndex >= 0
+                    onTriggered: {
+                        if (root.menuTargetSelected)
+                            root.removeSelected();
+                    }
+                }
+            }
+        }
+    }
+
+    Loader {
+        id: auroraRowMenu
+        active: root.overlayMode
+        sourceComponent: QueueTrackMenu {
+            objectName: "queue-row-menu"
+            contract: root.contract
+            presenter: root.presenter
+            controlId: "queue"
+            occurrenceId: root.menuOccurrenceId
+            title: root.selectedTitle
+            row: queueList.currentIndex
+            queueCount: queueList.count
+            available: root.selectedAvailable
+            errorCode: root.selectedErrorCode
+            targetValid: root.menuTargetSelected
+            lyricsShown: root.lyricVariantActionSupported
+            lyricsEnabled: root.lyricVariantActionAvailable && root.queueModesAvailable
+            editEnabled: !root.presenter.exiting && !root.presenter.usesFrozenFixture
+            onPlayRequested: {
                 if (root.menuTargetSelected)
                     root.playRow(queueList.currentItem, Qt.TabFocusReason);
             }
-        }
-        MenuItem {
-            id: queuedVariantMenuItem
-            objectName: "queue-menu-add-lyrics-variant"
-            text: queueText.manageLyrics
-            visible: root.lyricVariantActionSupported && !root.presenter.usesFrozenFixture
-            enabled: visible && root.lyricVariantActionAvailable && root.queueModesAvailable && root.menuTargetSelected && root.selectedAvailable
-            onTriggered: {
-                if (!queuedVariantMenuItem.enabled)
-                    return;
-                const occurrenceId = root.menuOccurrenceId;
-                const row = queueList.currentItem as QueueOccurrenceDelegate;
-                if (!row || row.occurrenceId !== occurrenceId)
-                    return;
-                const displayTitle = row.title.length > 0 ? row.title : row.fileName;
-                rowMenu.close();
-                root.addLyricVariantRequested(occurrenceId, displayTitle);
-            }
-        }
-        MenuItem {
-            id: retryMenuItem
-            objectName: "queue-menu-retry"
-            text: queueText.retry
-            visible: !root.presenter.usesFrozenFixture && root.selectedOccurrenceId.length > 0 && (!root.selectedAvailable || root.selectedOccurrenceId === root.presenter.retryingOccurrenceId)
-            enabled: root.menuTargetSelected && root.selectedRetryAvailable
-            Accessible.id: "queue-menu-retry"
-            Accessible.role: Accessible.MenuItem
-            Accessible.name: text
-            Accessible.description: root.presenter.retryingOccurrenceId.length > 0 ? queueText.retrying : queueText.retryDescription
-            Accessible.onPressAction: {
-                if (root.menuTargetSelected)
-                    root.retrySelected();
-            }
-            onTriggered: {
-                if (root.menuTargetSelected)
-                    root.retrySelected();
-            }
-        }
-        MenuItem {
-            objectName: "queue-menu-locate"
-            text: queueText.locate
-            visible: !root.presenter.usesFrozenFixture && root.presenter.fileLocationAvailable && root.selectedOccurrenceId.length > 0 && !root.selectedAvailable
-            enabled: root.menuTargetSelected && root.selectedLocationAvailable
-            Accessible.id: "queue-menu-locate"
-            Accessible.role: Accessible.MenuItem
-            Accessible.name: text
-            Accessible.description: root.presenter.locatingOccurrenceId.length > 0 ? queueText.locating : queueText.locateDescription
-            Accessible.onPressAction: {
-                if (root.menuTargetSelected)
-                    root.locateSelected();
-            }
-            onTriggered: {
-                if (root.menuTargetSelected)
-                    root.locateSelected();
-            }
-        }
-        MenuSeparator {}
-        MenuItem {
-            objectName: "queue-menu-move-up"
-            text: queueText.moveUp
-            enabled: root.menuTargetSelected && !root.presenter.usesFrozenFixture && queueList.currentIndex > 0
-            onTriggered: {
-                if (root.menuTargetSelected)
-                    root.moveSelected(-1);
-            }
-        }
-        MenuItem {
-            objectName: "queue-menu-move-down"
-            text: queueText.moveDown
-            enabled: root.menuTargetSelected && !root.presenter.usesFrozenFixture && queueList.currentIndex >= 0 && queueList.currentIndex < queueList.count - 1
-            onTriggered: {
-                if (root.menuTargetSelected)
-                    root.moveSelected(1);
-            }
-        }
-        MenuItem {
-            objectName: "queue-menu-remove"
-            text: queueText.remove
-            enabled: root.menuTargetSelected && !root.presenter.usesFrozenFixture && queueList.currentIndex >= 0
-            onTriggered: {
-                if (root.menuTargetSelected)
-                    root.removeSelected();
-            }
+            onLyricsRequested: root.requestLyricVariant()
+            onClosed: root.finishLyricRequest()
+            onRetryRequested: root.retrySelected()
+            onLocateRequested: root.locateSelected()
+            onMoveRequested: offset => root.moveSelected(offset)
+            onRemoveRequested: root.removeSelected()
         }
     }
 
@@ -1177,7 +1287,7 @@ FocusScope {
         }
         function onQueueFocusRequested(index) {
             const revision = ++root.queueFocusRevision;
-            if (rowMenu.visible || root.presenter.selectingAudioFiles || root.addingFilesPending)
+            if (rowMenuOpen || root.presenter.selectingAudioFiles || root.addingFilesPending)
                 return;
             if (index < 0) {
                 // The Aurora drawer stays open on its empty state; the legacy page closes.
@@ -1198,7 +1308,7 @@ FocusScope {
             if (occurrenceId.length === 0)
                 return;
             Qt.callLater(function () {
-                if (revision !== root.queueFocusRevision || !root.queueFocusRestoreAllowed || rowMenu.visible)
+                if (revision !== root.queueFocusRevision || !root.queueFocusRestoreAllowed || rowMenuOpen)
                     return;
                 queueList.forceLayout();
                 const selectedRow = queueList.currentItem as QueueOccurrenceDelegate;

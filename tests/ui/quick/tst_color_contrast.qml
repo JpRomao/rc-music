@@ -501,6 +501,38 @@ TestCase {
         verifyContrast(Qt.darker(aurora.warningColor, 1), hoverBackground, 4.5, "warning status on a hovered row, " + data.tag);
     }
 
+    function test_queueRowMoreContrast_data() {
+        return themes();
+    }
+    function test_queueRowMoreContrast(data) {
+        const aurora = openAurora(data.dark);
+        const drawer = openQueueDrawer();
+        const list = findChild(drawer, "queue-list");
+        // The playing row is the current one (selection ground); another row hovered shows the hover ground.
+        const current = list.itemAtIndex(1);
+        verify(current.ListView.isCurrentItem);
+        const other = list.itemAtIndex(0);
+        mouseMove(other, other.width / 2, other.height / 2);
+        tryVerify(() => other.hovered);
+        for (const entry of [
+            {
+                row: current,
+                ground: aurora.selectionColor,
+                name: "selection"
+            },
+            {
+                row: other,
+                ground: aurora.hoverColor,
+                name: "hover"
+            }
+        ]) {
+            const more = findChild(entry.row, "queue-row-more");
+            tryVerify(() => more !== null && more.visible);
+            const icon = more.contentItem.children[0];
+            verifyContrast(Qt.color(icon.color), Qt.darker(entry.ground, 1), 3, "queue row more icon on " + entry.name + ", " + data.tag);
+        }
+    }
+
     function test_unavailableCurrentRowStatusContrast_data() {
         return themes();
     }

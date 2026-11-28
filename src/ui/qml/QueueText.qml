@@ -17,7 +17,7 @@ QtObject {
     readonly property string clearOneConsequence: qsTr("A faixa sai da fila. Os arquivos, a biblioteca e as playlists não mudam. Isso não pode ser desfeito.")
     readonly property string clearManyConsequence: qsTr("As {count} faixas saem da fila. Os arquivos, a biblioteca e as playlists não mudam. Isso não pode ser desfeito.")
     readonly property string clearName: qsTr("Limpar a fila")
-    readonly property string manageLyrics: qsTr("Gerenciar letras")
+    readonly property string manageLyrics: qsTr("Versões da letra…")
     readonly property string add: qsTr("Adicionar arquivos")
     readonly property string moveUp: qsTr("Mover para cima")
     readonly property string moveDown: qsTr("Mover para baixo")
@@ -33,14 +33,14 @@ QtObject {
     readonly property string shortcutRepeat: qsTr("F2")
     readonly property string selectionShortcut: qsTr("Ctrl+↑/↓: selecionar faixa; Enter: tocar.")
     readonly property string playNow: qsTr("Tocar agora")
-    readonly property string retry: qsTr("Tentar reproduzir novamente")
-    readonly property string retryDescription: qsTr("Tenta abrir o mesmo arquivo novamente, preservando sua posição na fila.")
-    readonly property string retrying: qsTr("Tentando reproduzir novamente…")
+    readonly property string retry: qsTr("Tentar tocar novamente")
+    readonly property string retryDescription: qsTr("Abre o mesmo arquivo novamente, sem mudar a fila.")
+    readonly property string retrying: qsTr("Tentando tocar novamente…")
     readonly property string locate: qsTr("Localizar arquivo…")
-    readonly property string locateDescription: qsTr("Atualiza o local desta ocorrência sem interromper a faixa em reprodução.")
+    readonly property string locateDescription: qsTr("Indica onde o arquivo está agora, sem parar o que está tocando.")
     readonly property string locating: qsTr("Localizando arquivo…")
     readonly property string locationFailed: qsTr("Não foi possível localizar o arquivo. Tente novamente.")
-    readonly property string sourceRelocated: qsTr("Novo arquivo selecionado. Tente reproduzir para verificar.")
+    readonly property string sourceRelocated: qsTr("Arquivo localizado. Tente tocar a faixa para conferir.")
     readonly property string clearTitle: qsTr("Limpar fila?")
     readonly property string clearOneMessage: qsTr("O item da fila será removido. Esta ação não pode ser desfeita.")
     readonly property string clearManyMessage: qsTr("Os {count} itens da fila serão removidos. Esta ação não pode ser desfeita.")
@@ -56,6 +56,8 @@ QtObject {
     readonly property string shortcutMoveUp: qsTr("Alt+↑")
     readonly property string shortcutMoveDown: qsTr("Alt+↓")
     readonly property string shortcutRemove: qsTr("Delete")
+    readonly property string shortcutPlay: qsTr("Enter")
+    readonly property string relocatedShort: qsTr("Arquivo localizado")
     readonly property string hostControls: qsTr("O host controla")
     readonly property string hostNotAllowed: qsTr("O host não liberou")
     readonly property string guestLocalQueueHeld: qsTr("Durante a sala você ouve a fila do anfitrião. A sua fila volta quando você sair.")
@@ -63,6 +65,15 @@ QtObject {
     readonly property string loading: qsTr("Carregando…")
     readonly property string addedBy: qsTr("Adicionada por %1")
     readonly property string loadingAddedBy: qsTr("Carregando… · adicionada por %1")
+
+    // Why the play-now item is off: nothing when the track plays, the relocation note when it was relocated.
+    function playNowDescription(available, relocated, errorCode) {
+        if (available)
+            return "";
+        if (relocated)
+            return sourceRelocated;
+        return unavailableReason(errorCode);
+    }
 
     function unavailableReason(errorCode) {
         switch (errorCode) {

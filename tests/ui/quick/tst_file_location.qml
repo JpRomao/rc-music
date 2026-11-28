@@ -178,7 +178,7 @@ TestCase {
         const locate = findChild(shell, "queue-menu-locate");
         verify(locate && locate.visible && locate.enabled);
         compare(locate.Accessible.name, "Localizar arquivo…");
-        verify(locate.Accessible.description.includes("sem interromper"));
+        verify(locate.Accessible.description.includes("sem parar"));
         if (data.accessible)
             locate.Accessible.pressAction();
         else {
@@ -188,7 +188,9 @@ TestCase {
             keyClick(Qt.Key_Return);
         }
         tryCompare(presenter, "locatingOccurrenceId", missingId);
-        verify(!menu.visible);
+        tryVerify(function () {
+            return !menu.visible;
+        });
         driver.failLocalLocation();
         tryCompare(presenter, "fileLocationErrorOccurrenceId", missingId);
         const failureStatus = findChild(queue.currentItem, "queue-row-status");
@@ -216,7 +218,7 @@ TestCase {
         });
         verify(!queue.currentItem.available);
         const status = findChild(queue.currentItem, "queue-row-status");
-        compare(status.text, "Novo arquivo selecionado. Tente reproduzir para verificar.");
+        compare(status.text, "Arquivo localizado. Tente tocar a faixa para conferir.");
         verify(queue.currentItem.Accessible.name.includes(status.text));
         verify(!queue.currentItem.Accessible.name.includes("source_relocated"));
         verify(queue.itemAtIndex(1).available);

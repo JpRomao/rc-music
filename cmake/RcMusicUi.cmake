@@ -167,6 +167,7 @@ function(rc_music_add_ui target support qml_output)
             ListeningRoomPanel.qml
             QueuePanel.qml
             QueueText.qml
+            QueueTrackMenu.qml
             QueueActionButton.qml
             QueueClearConfirmation.qml
             SourceImportStatus.qml
