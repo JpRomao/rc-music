@@ -930,7 +930,14 @@ FocusScope {
                             activeFocusOnTab: false
                             visible: row.hovered || rowHover.hovered || (row.ListView.isCurrentItem && queueList.activeFocus) || (root.rowMenuOpen && root.menuOccurrenceId === row.occurrenceId)
                             text: controlsLabels.moreActionsFor.arg(row.title.length > 0 ? row.title : row.fileName)
-                            onClicked: root.openRowMenu(row, moreButton, false)
+                            property bool pressedByPointer: false
+                            onPressed: pressedByPointer = true
+                            onClicked: {
+                                // A click that no pointer press began comes from a screen reader.
+                                const byKeyboard = !pressedByPointer;
+                                pressedByPointer = false;
+                                root.openRowMenu(row, moreButton, byKeyboard);
+                            }
                         }
                     }
                 }

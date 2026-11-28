@@ -33,6 +33,9 @@ ItemDelegate {
     signal moreRequested(Item opener)
     signal locateRequested
     signal contextMenuRequested(Item opener)
+    // True when the last press of the more button did not come from the pointer (a screen reader): the menu then takes the focus.
+    property bool moreByKeyboard: false
+    property bool morePressedByPointer: false
 
     readonly property int columnSpacing: columns.spacing
     readonly property int sidePadding: columns.sidePadding
@@ -280,7 +283,13 @@ ItemDelegate {
                 activeFocusOnTab: false
                 focusPolicy: Qt.NoFocus
                 text: controlsLabels.moreActionsFor.arg(root.title)
-                onClicked: root.moreRequested(moreButton)
+                onPressed: root.morePressedByPointer = true
+                onClicked: {
+                    // A click that no pointer press began comes from a screen reader.
+                    root.moreByKeyboard = !root.morePressedByPointer;
+                    root.morePressedByPointer = false;
+                    root.moreRequested(moreButton);
+                }
             }
             AuroraButton {
                 objectName: "track-row-locate"

@@ -291,12 +291,23 @@ TestCase {
         hover(item);
         tryVerify(() => findChild(item, "track-row-more") !== null && findChild(item, "track-row-more").visible);
     }
+    // A press that no pointer began is a screen reader: the menu takes the focus into its first item.
+    function test_rowMoreFromAScreenReaderFocusesTheFirstItem() {
+        const panel = openLibrary();
+        const target = row(panel, "5");
+        showRowActions(target);
+        findChild(target, "track-row-more").clicked();
+        const menu = findChild(panel, "library-track-menu");
+        tryCompare(menu, "opened", true);
+        tryCompare(findChild(menu, "library-menu-play"), "activeFocus", true);
+    }
     function openRowMenu(panel, id) {
         const target = row(panel, id);
         showRowActions(target);
         mouseClick(findChild(target, "track-row-more"));
         const menu = findChild(panel, "library-track-menu");
         tryCompare(menu, "opened", true);
+        compare(menu.title, target.title);
         return menu;
     }
     // The header of a column starts where the row's own column does: number, title, album and duration.

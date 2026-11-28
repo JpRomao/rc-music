@@ -404,6 +404,27 @@ TestCase {
         });
     }
 
+    // A press that no pointer began is a screen reader: the menu takes the focus into its first item.
+    function test_moreButtonFromAScreenReaderFocusesTheFirstItem() {
+        const queue = seedQueue(false);
+        mouseMove(shell.contentItem, shell.width - 2, 2);
+        const row = queue.list.itemAtIndex(2);
+        verify(row);
+        mouseMove(row, row.width / 2, row.height / 2);
+        const more = findChild(row, "queue-row-more");
+        tryVerify(function () {
+            return more.visible;
+        });
+        more.clicked();
+        const menu = findChild(shell, "queue-row-menu");
+        tryVerify(function () {
+            return menu.opened;
+        });
+        tryVerify(function () {
+            return menuItemHasFocus(menu);
+        });
+    }
+
     function test_moreButtonOpensTheRowMenu() {
         const queue = seedQueue(false);
         mouseMove(shell.contentItem, shell.width - 2, 2);
@@ -425,6 +446,7 @@ TestCase {
         compare(queue.list.currentIndex, 2);
         compare(queue.list.currentItem.occurrenceId, queue.ids[2]);
         verify(!menuItemHasFocus(menu));
+        compare(menu.title, "C");
         keyClick(Qt.Key_Escape);
         tryVerify(function () {
             return !menu.visible;

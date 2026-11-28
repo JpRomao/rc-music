@@ -23,7 +23,6 @@ AuroraMenu {
     property bool lyricsEnabled: false
     property bool editEnabled: false
 
-    // The file was located after it failed to play: it counts as playable until someone plays it.
     // The single rule for a track that does not play: relocated, and whether it may be retried now.
     function isRelocated(trackAvailable, trackErrorCode) {
         return !trackAvailable && trackErrorCode === "source_relocated";

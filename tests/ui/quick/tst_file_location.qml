@@ -308,7 +308,7 @@ TestCase {
         verify(missingId !== currentId);
         keyClick(Qt.Key_Return);
         mouseDoubleClickSequence(queue.currentItem, 100, queue.currentItem.height / 2);
-        wait(50);
+        verify(waitForPolish(shell));
         compare(driver.localLoadCount(), loadsBefore);
         compare(presenter.retryingOccurrenceId, "");
         compare(presenter.currentOccurrenceId, currentId);

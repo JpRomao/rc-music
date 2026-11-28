@@ -94,8 +94,8 @@ PageSurface {
         actions.openMenu(opener, view, x, y, keyboard, recordId, title, available);
     }
     // A menu opened from a button hangs from the button's right edge, so it stays inside the window.
-    function showMenuFromButton(view, index, recordId, title, available, opener) {
-        showTrackMenu(view, index, recordId, title, available, opener, opener.width - actions.menuWidth, opener.height, false);
+    function showMenuFromButton(view, index, recordId, title, available, opener, keyboard) {
+        showTrackMenu(view, index, recordId, title, available, opener, opener.width - actions.menuWidth, opener.height, keyboard);
     }
     // A card of the grid: the keyboard flag is the one the card read from what asked for the menu.
     function showCardMenu(cell, card, opener, x, y) {
@@ -472,7 +472,7 @@ PageSurface {
                 onPlayRequested: root.playNow(model.recordId, model.available)
                 onEnqueueRequested: root.enqueue(model.recordId, model.title)
                 onLocateRequested: root.locate(model.recordId)
-                onMoreRequested: opener => root.showMenuFromButton(list, index, model.recordId, model.title, model.available, opener)
+                onMoreRequested: opener => root.showMenuFromButton(list, index, model.recordId, model.title, model.available, opener, row.moreByKeyboard)
                 onContextMenuRequested: opener => root.showTrackMenu(list, index, model.recordId, model.title, model.available, opener, row.actionsColumnX + row.actionsWidth - actions.menuWidth, row.height, false)
             }
         }

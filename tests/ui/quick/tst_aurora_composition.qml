@@ -756,6 +756,7 @@ TestCase {
             names.push(menu.itemAt(index).objectName);
         compare(names.filter(name => name.length > 0), ["home-library-menu-play", "home-library-menu-enqueue", "home-library-menu-playlists", "home-library-menu-locate", "home-library-menu-remove"]);
         compare(findChild(shell, "home-library-menu-play").text, "Tocar agora");
+        compare(menu.title, card.title);
         // An open menu, and below it each dialog, silences the window shortcuts and gives them back on close.
         const page = findChild(shell, "home-page");
         verify(page.blockingUiOpen);
@@ -1377,6 +1378,7 @@ TestCase {
         const card = shelfCard(list, 2);
         const id = card.occurrenceId;
         const menu = openHomeQueueMenuByKey(card);
+        compare(menu.title, card.displayTitle);
         verify(presenter.removeQueueOccurrence(id));
         tryVerify(() => !menu.visible);
         tryCompare(list, "count", 7);

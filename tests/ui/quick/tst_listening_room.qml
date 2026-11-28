@@ -445,6 +445,43 @@ TestCase {
         verify(!menu.visible, "a right click opens nothing for a guest");
     }
 
+    // A menu open on the home goes away when the room makes the player a guest's: it no longer has a say.
+    function test_aGuestJoiningClosesAnOpenHomeQueueMenu() {
+        createShell();
+        driver.enqueueLocalSelection(["C:/Música/Primeira.mp3", "C:/Música/Segunda.mp3"]);
+        findChild(shell, "open-audio").Accessible.pressAction();
+        tryCompare(localPresenter, "playbackState", PlayerPresenter.Loading);
+        const list = findChild(shell, "home-queue-list");
+        tryCompare(list, "count", 2);
+        tryVerify(() => list.itemAtIndex(1) !== null);
+        const card = list.itemAtIndex(1);
+        const menu = findChild(shell, "home-queue-row-menu");
+        card.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(card, "activeFocus", true);
+        keyClick(Qt.Key_Menu);
+        tryCompare(menu, "opened", true);
+        joinAsGuest();
+        tryCompare(shell, "roomGuest", true);
+        tryVerify(() => !menu.visible, 5000, "the menu closes for a guest");
+    }
+
+    function test_aGuestJoiningClosesAnOpenHomeLibraryMenu() {
+        createShell();
+        shell.library = fakeLibrary;
+        const list = findChild(shell, "home-library-list");
+        tryCompare(list, "count", 1);
+        tryVerify(() => list.itemAtIndex(0) !== null);
+        const card = list.itemAtIndex(0);
+        const menu = findChild(shell, "home-library-track-menu");
+        card.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(card, "activeFocus", true);
+        keyClick(Qt.Key_Menu);
+        tryCompare(menu, "opened", true);
+        joinAsGuest();
+        tryCompare(shell, "roomGuest", true);
+        tryVerify(() => !menu.visible, 5000, "the menu closes for a guest");
+    }
+
     // The library cards of the home follow the queue cards: a menu and a plus outside a room, neither for a guest.
     function test_aGuestsHomeLibraryCardsHaveNoMenuAndNoEnqueue() {
         createShell();

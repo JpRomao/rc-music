@@ -112,6 +112,7 @@ Item {
         objectName: root.controlId + "-track-menu"
         contract: root.contract
         controlId: root.controlId
+        title: recordTitle
         playlists: root.playlistChoices
         playlistsEditable: root.playlistsEditable
         playEnabled: root.openingEnabled

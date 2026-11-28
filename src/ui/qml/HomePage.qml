@@ -38,8 +38,9 @@ ColumnLayout {
     spacing: 26
 
     // The card whose menu is open, and the lyric versions it asked for (they open when the menu has closed).
-    property var menuCard: null
+    property Item menuCard: null
     property string menuOccurrenceId: ""
+    property string menuTitle: ""
     property string lyricRequestId: ""
     property string lyricRequestTitle: ""
     // Where the focus goes once the menu has closed after a removal: the place of the removed card, or -1.
@@ -67,7 +68,14 @@ ColumnLayout {
         libraryNoticeProblem = false;
         libraryStatusShown = false;
         removeFocusArmed = false;
+        queueMenu.close();
         libraryActions.dismiss();
+    }
+    onMenusEnabledChanged: {
+        if (!menusEnabled) {
+            queueMenu.close();
+            libraryActions.dismiss();
+        }
     }
 
     NavigationText {
@@ -102,18 +110,21 @@ ColumnLayout {
         else if (relocated && queueMenu.canRetry(occurrenceId, available))
             root.presenter.retryQueueOccurrence(occurrenceId);
     }
-    // The menu hangs from the button that opened it, or from the middle of the cover. The card says whether a key (or a
+    // The menu hangs from the button that opened it, or beside the card. The card says whether a key (or a
     // screen reader) or the pointer asked for it; only the first moves the focus into the menu.
     function openQueueMenu(card, opener, keyboard) {
         if (!root.menusEnabled || !card)
             return;
         root.menuCard = card;
         root.menuOccurrenceId = card.occurrenceId;
+        root.menuTitle = card.displayTitle;
         if (opener !== card)
             queueMenu.openFrom(opener, card, opener.width - queueMenu.implicitWidth, opener.height, keyboard);
         else
-            queueMenu.openFrom(card, card, card.coverSize / 2, card.coverSize / 2, keyboard);
+            queueMenu.openFrom(card, card, card.width + 8, 0, keyboard);
     }
+    // The delegate declares the card members it reads; the property only knows an Item.
+    // qmllint disable missing-property
     function menuErrorCode() {
         if (!root.menuCard)
             return "";
@@ -149,6 +160,7 @@ ColumnLayout {
         root.lyricRequestTitle = card.displayTitle;
         queueMenu.close();
     }
+    // qmllint enable missing-property
     function finishQueueMenu() {
         const lyricId = root.lyricRequestId;
         const removedRow = root.removedRow;
@@ -156,12 +168,13 @@ ColumnLayout {
         root.removedRow = -1;
         root.menuCard = null;
         root.menuOccurrenceId = "";
+        root.menuTitle = "";
         if (lyricId.length > 0)
             root.queueLyricsRequested(lyricId, root.lyricRequestTitle);
         else if (removedRow >= 0)
             root.focusAfterRemoval(removedRow);
     }
-    // The menu of a library card hangs from the button that opened it, or from the middle of the cover.
+    // The menu of a library card hangs from the button that opened it, or beside the card.
     function openLibraryMenu(card, opener, keyboard) {
         if (!root.menusEnabled || !root.openingEnabled || !card)
             return;
@@ -169,7 +182,7 @@ ColumnLayout {
         if (opener !== card)
             libraryActions.openMenu(opener, card, opener.width - libraryActions.menuWidth, opener.height, keyboard, card.recordId, card.title, card.available);
         else
-            libraryActions.openMenu(card, card, card.coverSize / 2, card.coverSize / 2, keyboard, card.recordId, card.title, card.available);
+            libraryActions.openMenu(card, card, card.width + 8, 0, keyboard, card.recordId, card.title, card.available);
     }
     function disarmWhenNothingLanded() {
         if (removeFocusArmed && library !== null && !library.hasPendingChange && libraryTotal === removeFocusTotal)
@@ -373,11 +386,12 @@ ColumnLayout {
         presenter: root.presenter
         controlId: "home-queue"
         occurrenceId: root.menuOccurrenceId
-        row: root.menuCard ? root.menuCard.index : -1
+        title: root.menuTitle
+        row: root.menuCard ? root.menuCard.index : -1 // qmllint disable missing-property
         queueCount: queueShelf.count
-        available: root.menuCard ? root.menuCard.available : true
+        available: root.menuCard ? root.menuCard.available : true // qmllint disable missing-property
         errorCode: root.menuErrorCode()
-        targetValid: root.menuCard !== null && root.menuCard.occurrenceId === root.menuOccurrenceId
+        targetValid: root.menuCard !== null && root.menuCard.occurrenceId === root.menuOccurrenceId // qmllint disable missing-property
         lyricsShown: root.lyricVariantActionSupported
         lyricsEnabled: root.lyricVariantActionAvailable && root.openingEnabled && !root.presenter.usesFrozenFixture
         editEnabled: !root.presenter.exiting && !root.presenter.usesFrozenFixture
@@ -386,6 +400,8 @@ ColumnLayout {
             if (!targetValid && visible)
                 close();
         }
+        // The delegate declares the card members these read.
+        // qmllint disable missing-property
         onPlayRequested: {
             const card = root.menuCard;
             if (card)
@@ -400,6 +416,7 @@ ColumnLayout {
             if (root.menuCard)
                 root.presenter.locateQueueOccurrence(root.menuCard.occurrenceId);
         }
+        // qmllint enable missing-property
         onMoveRequested: offset => root.moveQueueCard(offset)
         onRemoveRequested: root.removeQueueCard()
         onClosed: root.finishQueueMenu()
