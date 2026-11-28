@@ -1033,9 +1033,10 @@ TestCase {
         tryCompare(field, "activeFocus", true);
         compare(findChild(dialog, "playlist-name-advice").text, "“Faixa 3” entra na playlist nova.");
         compare(findChild(dialog, "library-new-playlist-confirm").text, "Criar playlist");
-        typeText(findChild(shell, "library-new-playlist-name"), "Favoritas 日本 %2");
+        // The binding gets the name as typed and trims it itself; the notice shows the trimmed one.
+        typeText(findChild(shell, "library-new-playlist-name"), "  Favoritas 日本 %2  ");
         keyClick(Qt.Key_Return);
-        compare(catalog.newPlaylists, ["3:Favoritas 日本 %2"]);
+        compare(catalog.newPlaylists, ["3:  Favoritas 日本 %2  "]);
         tryCompare(dialog, "visible", false);
         const feedback = findChild(panel, "library-feedback");
         tryVerify(() => feedback.visible);
@@ -1064,7 +1065,7 @@ TestCase {
     function test_newPlaylistEscapeReturnsTheFocusToTheList() {
         const panel = openLibrary();
         const list = findChild(panel, "library-list");
-        const menu = openRowMenu(panel, "3");
+        const menu = openRowMenu(panel, "5");
         openPlaylistSubmenu(menu);
         mouseClick(findChild(shell, "library-playlist-new"));
         const dialog = findChild(shell, "library-new-playlist");
@@ -1074,7 +1075,8 @@ TestCase {
         keyClick(Qt.Key_Escape);
         tryCompare(dialog, "visible", false);
         tryCompare(list, "activeFocus", true);
-        compare(list.currentIndex, 0);
+        compare(list.currentIndex, 2);
+        compare(list.currentItem.objectName, "library-row-5");
         compare(catalog.newPlaylists, []);
         verify(!findChild(panel, "library-feedback").visible);
     }
@@ -1137,6 +1139,63 @@ TestCase {
         tryCompare(menu, "opened", true);
         compare(menu.recordId, "5");
         compare(grid.currentIndex, 2);
+        // The pointer opened it: no item takes the focus.
+        verify(!findChild(menu, "library-menu-play").activeFocus);
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+        tryCompare(grid, "activeFocus", true);
+    }
+    function showCovers(panel) {
+        mouseClick(findChild(panel, "library-view-1"));
+        const grid = findChild(panel, "library-grid");
+        tryVerify(() => grid.visible);
+        return grid;
+    }
+    // The pointer rests on the focused card: the keys still open the menu with the first usable item focused.
+    function test_gridMenuKeysFocusTheFirstItem_data() {
+        return [
+            {
+                tag: "Menu",
+                key: Qt.Key_Menu,
+                modifiers: Qt.NoModifier
+            },
+            {
+                tag: "Shift+F10",
+                key: Qt.Key_F10,
+                modifiers: Qt.ShiftModifier
+            }
+        ];
+    }
+    function test_gridMenuKeysFocusTheFirstItem(data) {
+        const panel = openLibrary();
+        const grid = showCovers(panel);
+        const target = card(panel, "5");
+        grid.currentIndex = 2;
+        grid.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(grid, "activeFocus", true);
+        hover(target);
+        keyClick(data.key, data.modifiers);
+        const menu = findChild(panel, "library-track-menu");
+        tryCompare(menu, "opened", true);
+        compare(menu.recordId, "5");
+        tryCompare(findChild(menu, "library-menu-play"), "activeFocus", true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+        tryCompare(grid, "activeFocus", true);
+    }
+    // A screen reader presses the more button without any pointer: the menu is a keyboard one.
+    function test_gridMorePressActionFocusesTheFirstItem() {
+        const panel = openLibrary();
+        const grid = showCovers(panel);
+        const target = card(panel, "5");
+        hover(target);
+        const more = findChild(target, "shelf-card-more");
+        tryVerify(() => more.visible);
+        more.Accessible.pressAction();
+        const menu = findChild(panel, "library-track-menu");
+        tryCompare(menu, "opened", true);
+        compare(menu.recordId, "5");
+        tryCompare(findChild(menu, "library-menu-play"), "activeFocus", true);
         keyClick(Qt.Key_Escape);
         tryCompare(menu, "visible", false);
         tryCompare(grid, "activeFocus", true);

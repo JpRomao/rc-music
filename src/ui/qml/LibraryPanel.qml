@@ -578,10 +578,8 @@ PageSurface {
             root.seeQueueShown = false;
             root.showStatus = started;
         }
-        onRemoveSettled: landed => {
-            root.removeFocusTotal = root.total;
-            root.removeFocusArmed = landed;
-        }
+        onRemoveStarting: root.removeFocusTotal = root.total
+        onRemoveSettled: landed => root.removeFocusArmed = landed
         onRemovalClosed: {
             root.settleFocusAfterRemove();
             root.disarmWhenNothingLanded();

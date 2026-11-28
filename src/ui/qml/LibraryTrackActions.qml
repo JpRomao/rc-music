@@ -23,6 +23,8 @@ Item {
     signal locateStarted(bool started)
     // A confirmed removal: whether the binding took it. The catalog changes later, when the save is done.
     signal removeSettled(bool landed)
+    // A confirmed removal is about to be asked of the binding: the owner notes the catalog as it is now.
+    signal removeStarting
     // The removal confirmation is gone, confirmed or not: the owner settles the focus then.
     signal removalClosed
 
@@ -88,11 +90,11 @@ Item {
     }
     // Closes everything this piece opened, when the owner leaves the screen.
     function dismiss() {
+        removePending = false;
+        newPlaylistPending = false;
         removeConfirmation.close();
         newPlaylist.close();
         menu.close();
-        removePending = false;
-        newPlaylistPending = false;
     }
     function requestRemove() {
         removeId = menu.recordId;
@@ -139,7 +141,10 @@ Item {
         question: libraryText.removeTitle.arg(root.removeTitle)
         consequence: libraryText.removeAdvice
         confirmText: libraryText.removeConfirm
-        onConfirmed: root.removeSettled(root.library.remove(root.removeId))
+        onConfirmed: {
+            root.removeStarting();
+            root.removeSettled(root.library.remove(root.removeId));
+        }
         onClosed: root.removalClosed()
     }
     PlaylistNameDialog {
