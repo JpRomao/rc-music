@@ -108,8 +108,47 @@ TestCase {
         property bool canLocate: false
         property string artworkBase: ""
         property var played: []
+        property var enqueued: []
+        property var playlistAdds: []
+        property var newPlaylists: []
+        property var removed: []
+        property var located: []
+        property bool removeResult: true
         function playNow(id) {
             played = played.concat([id]);
+            return true;
+        }
+        function enqueue(id) {
+            enqueued = enqueued.concat([id]);
+            return true;
+        }
+        function addToPlaylist(id, playlist) {
+            playlistAdds = playlistAdds.concat([id + ":" + playlist]);
+            return true;
+        }
+        function addToNewPlaylist(id, name) {
+            newPlaylists = newPlaylists.concat([id + ":" + name]);
+            return true;
+        }
+        // As the binding does: the call is accepted now and the catalog changes once the save is done.
+        function remove(id) {
+            removed = removed.concat([id]);
+            if (!removeResult)
+                return false;
+            Qt.callLater(commitRemoval, id);
+            return true;
+        }
+        function commitRemoval(id) {
+            for (let row = 0; row < fakeRecent.count; ++row) {
+                if (fakeRecent.get(row).recordId === id) {
+                    fakeRecent.remove(row);
+                    break;
+                }
+            }
+            count = count - 1;
+        }
+        function locate(id) {
+            located = located.concat([id]);
             return true;
         }
         function retryLoad() {
@@ -231,6 +270,13 @@ TestCase {
         fakeLibrary.ready = true;
         fakeLibrary.count = 128;
         fakeLibrary.played = [];
+        fakeLibrary.enqueued = [];
+        fakeLibrary.playlistAdds = [];
+        fakeLibrary.newPlaylists = [];
+        fakeLibrary.removed = [];
+        fakeLibrary.located = [];
+        fakeLibrary.removeResult = true;
+        fakeLibrary.canLocate = false;
         fakeLibrary.playingRecordId = "";
         fakeRecent.clear();
         driver.setHighContrast(false, false);
@@ -564,7 +610,8 @@ TestCase {
         for (const name of ["shelf-card-artwork", "shelf-card-title", "shelf-card-subtitle"])
             compare(findChild(unavailableCard, name).opacity, 0.6, name);
         compare(findChild(unavailableCard, "shelf-card-unavailable").opacity, 1);
-        compare(unavailableCard.enabled, false);
+        // The card of a missing file stays enabled: its menu reaches Localizar arquivo.
+        compare(unavailableCard.enabled, true);
         compare(unavailableCard.Accessible.description, "Arquivo não encontrado. Localize o arquivo para tocar a faixa.");
         verify(!findChild(card, "shelf-card-playing").visible);
         mouseClick(card);
@@ -590,32 +637,294 @@ TestCase {
         see.Accessible.pressAction();
         tryCompare(shell, "currentPage", "library");
     }
-    // A library card has one gesture, the click that plays: hovering it shows no play, enqueue or more button, the
-    // playing chip stays, and a click where the play button would be still plays the card.
-    function verifyHoverShowsNoActions(card, playing) {
-        const spot = card.coverSize - 28;
-        // The focus scrolls the home to the card, so the pointer lands on it.
-        card.forceActiveFocus(Qt.TabFocusReason);
-        verify(waitForPolish(shell));
-        mouseMove(card, spot, spot);
-        tryCompare(card, "hovered", true, 5000, card.title);
-        for (const name of ["shelf-card-play", "shelf-card-enqueue", "shelf-card-more"])
-            verify(!findChild(card, name).visible, name + " shows on a home card");
-        compare(findChild(card, "shelf-card-playing").visible, playing, "the playing chip ignores the hover");
-        return spot;
+    function homeLibraryMenu() {
+        return findChild(shell, "home-library-track-menu");
     }
-    function test_hoveringAHomeCardShowsNoActions() {
-        fillRecent(3);
+    function homeLibraryFeedback() {
+        return findChild(shell, "home-library-feedback");
+    }
+    // The menu opened from the focused library card with the Menu key.
+    function openHomeLibraryMenuByKey(card) {
+        card.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(card, "activeFocus", true);
+        keyClick(Qt.Key_Menu);
+        const menu = homeLibraryMenu();
+        verify(menu);
+        tryCompare(menu, "opened", true);
+        return menu;
+    }
+    function closeHomeLibraryMenu(menu) {
+        menu.close();
+        tryVerify(() => !menu.visible);
+    }
+    // The playlists submenu of the open menu, opened with the pointer.
+    function openHomePlaylistSubmenu(menu) {
+        const entry = menu.itemAt(2);
+        mouseClick(entry);
+        tryCompare(entry.subMenu, "opened", true);
+        return entry.subMenu;
+    }
+    // Hover and focus show the actions of a library card; the play button plays, the plus enqueues.
+    function test_libraryCardsShowTheirActions() {
+        fillRecent(5);
         mountShellBackends();
         loadQueue();
         fakeLibrary.playingRecordId = "200";
-        const libraryList = findChild(shell, "home-library-list");
-        tryCompare(libraryList, "count", 3);
-        verifyHoverShowsNoActions(shelfCard(libraryList, 0), true);
-        const second = shelfCard(libraryList, 1);
-        const librarySpot = verifyHoverShowsNoActions(second, false);
-        mouseClick(second, librarySpot, librarySpot);
+        const list = findChild(shell, "home-library-list");
+        tryCompare(list, "count", 5);
+        // The focus scrolls the home to the shelf, so the pointer lands on its cards.
+        const second = shelfCard(list, 1);
+        second.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(second, "activeFocus", true);
+        verify(waitForPolish(shell));
+        const idle = shelfCard(list, 4);
+        for (const name of ["shelf-card-play", "shelf-card-enqueue", "shelf-card-more"])
+            verify(!findChild(idle, name).visible, name + " hides at rest");
+        // The playing chip shows at rest and gives way to the actions while they show.
+        const playing = shelfCard(list, 0);
+        tryVerify(() => findChild(playing, "shelf-card-playing").visible);
+        mouseMove(playing, 40, 90);
+        tryCompare(playing, "hovered", true);
+        for (const name of ["shelf-card-play", "shelf-card-enqueue", "shelf-card-more"])
+            verify(findChild(playing, name).visible, name + " shows on hover");
+        verify(!findChild(playing, "shelf-card-playing").visible, "the actions take the place of the playing chip");
+        // The focus shows them too.
+        idle.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(idle, "activeFocus", true);
+        for (const name of ["shelf-card-play", "shelf-card-enqueue", "shelf-card-more"])
+            verify(findChild(idle, name).visible, name + " shows on focus");
+        // An unavailable card keeps the more button, which leads to Localizar arquivo; it has no play or plus.
+        const missing = shelfCard(list, 3);
+        mouseMove(missing, 40, 90);
+        tryCompare(missing, "hovered", true);
+        verify(findChild(missing, "shelf-card-more").visible);
+        verify(!findChild(missing, "shelf-card-enqueue").visible);
+        verify(!findChild(missing, "shelf-card-play").enabled);
+        // The play button plays the track now.
+        mouseMove(second, 40, 90);
+        tryCompare(second, "hovered", true);
+        mouseClick(findChild(second, "shelf-card-play"));
         tryCompare(fakeLibrary, "played", ["199"]);
+        // The plus enqueues it and the feedback line says so, in the success tone, without a link to the queue.
+        verify(!homeLibraryFeedback().visible);
+        mouseMove(second, 40, 90);
+        mouseClick(findChild(second, "shelf-card-enqueue"));
+        tryCompare(fakeLibrary, "enqueued", ["199"]);
+        const feedback = homeLibraryFeedback();
+        tryVerify(() => feedback.visible);
+        compare(findChild(feedback, "feedback-text").text, "“Faixa 1” foi para o fim da fila.");
+        compare(findChild(feedback, "feedback-icon").iconName, "check-circle");
+        const shelf = findChild(shell, "home-library-shelf");
+        verify(!findChild(shelf, "library-see-queue"), "the queue shelf is on the same page: no link to the queue");
+        // It sits just below the heading of the shelf, above the cards.
+        const heading = findChild(shelf, "shelf-title").mapToItem(shelf, 0, 0).y;
+        const line = feedback.mapToItem(shelf, 0, 0).y;
+        const cardsTop = list.mapToItem(shelf, 0, 0).y;
+        verify(line > heading && line + feedback.height <= cardsTop, "the line sits between the heading and the cards");
+    }
+    function test_libraryCardMenuOnHome() {
+        fillRecent(5);
+        fakeLibrary.canLocate = true;
+        mountShellBackends();
+        const list = findChild(shell, "home-library-list");
+        tryCompare(list, "count", 5);
+        const card = shelfCard(list, 1);
+        // Opened by the pointer, the menu has no focused item: while it is open the window shortcuts stand down.
+        card.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(card, "activeFocus", true);
+        verify(waitForPolish(shell));
+        mouseMove(card, 40, 90);
+        tryCompare(card, "hovered", true);
+        mouseClick(findChild(card, "shelf-card-more"));
+        const menu = homeLibraryMenu();
+        tryCompare(menu, "opened", true);
+        compare(shell.windowContextFree, false);
+        const audio = commands();
+        const state = homeKeyState();
+        keyClick(Qt.Key_Space);
+        keyClick(Qt.Key_M);
+        verify(menu.visible, "the menu is still open");
+        compare(commands(), audio);
+        compare(homeKeyState(), state);
+        compare(fakeLibrary.played, []);
+        closeHomeLibraryMenu(menu);
+        // Opened with the Menu key, the focus starts on the first item and the items are those of the library.
+        openHomeLibraryMenuByKey(card);
+        tryCompare(findChild(shell, "home-library-menu-play"), "activeFocus", true);
+        const names = [];
+        for (let index = 0; index < menu.count; ++index)
+            names.push(menu.itemAt(index).objectName);
+        compare(names.filter(name => name.length > 0), ["home-library-menu-play", "home-library-menu-enqueue", "home-library-menu-playlists", "home-library-menu-locate", "home-library-menu-remove"]);
+        compare(findChild(shell, "home-library-menu-play").text, "Tocar agora");
+        compare(findChild(shell, "home-library-menu-remove").text, "Remover da biblioteca…");
+        verify(!findChild(shell, "home-library-menu-locate").visible, "an available track has nothing to locate");
+        // A playlist of the submenu gets the track.
+        openHomePlaylistSubmenu(menu);
+        const choice = findChild(shell, "home-library-playlist-choice-a");
+        verify(choice);
+        compare(choice.text, "Uma");
+        mouseClick(choice);
+        compare(fakeLibrary.playlistAdds, ["199:a"]);
+        const feedback = homeLibraryFeedback();
+        tryVerify(() => feedback.visible);
+        compare(findChild(feedback, "feedback-text").text, "“Faixa 1” foi para a playlist “Uma”.");
+        tryVerify(() => !menu.visible);
+        // Nova playlist… opens the name dialog; Esc gives the focus back to the card.
+        const again = openHomeLibraryMenuByKey(card);
+        openHomePlaylistSubmenu(again);
+        const create = findChild(shell, "home-library-playlist-new");
+        verify(create);
+        compare(create.text, "Nova playlist…");
+        mouseClick(create);
+        const dialog = findChild(shell, "home-library-new-playlist");
+        tryCompare(dialog, "opened", true);
+        tryCompare(findChild(shell, "home-library-new-playlist-name"), "activeFocus", true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+        tryVerify(() => card.activeFocus, 5000, "focus: " + shell.activeFocusItem);
+        compare(shell.currentPage, "home");
+        compare(fakeLibrary.newPlaylists, []);
+        // Esc closes only the menu, and the card has the focus again.
+        const third = openHomeLibraryMenuByKey(card);
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !third.visible);
+        tryCompare(card, "activeFocus", true);
+        compare(shell.currentPage, "home");
+    }
+    // The notice shows the trimmed name, with the placeholders of the name left alone.
+    function test_newPlaylistFromTheHomeMenu() {
+        fillRecent(3);
+        mountShellBackends();
+        const list = findChild(shell, "home-library-list");
+        tryCompare(list, "count", 3);
+        const menu = openHomeLibraryMenuByKey(shelfCard(list, 1));
+        openHomePlaylistSubmenu(menu);
+        mouseClick(findChild(shell, "home-library-playlist-new"));
+        const dialog = findChild(shell, "home-library-new-playlist");
+        tryCompare(dialog, "opened", true);
+        compare(findChild(dialog, "playlist-name-advice").text, "“Faixa 1” entra na playlist nova.");
+        tryCompare(findChild(shell, "home-library-new-playlist-name"), "activeFocus", true);
+        const field = findChild(shell, "home-library-new-playlist-name");
+        for (const letter of "  Favoritas ")
+            keyClick(letter);
+        field.insert(field.cursorPosition, "%2");
+        for (const letter of "  ")
+            keyClick(letter);
+        keyClick(Qt.Key_Return);
+        compare(fakeLibrary.newPlaylists, ["199:  Favoritas %2  "]);
+        tryCompare(dialog, "visible", false);
+        const feedback = homeLibraryFeedback();
+        tryVerify(() => feedback.visible);
+        compare(findChild(feedback, "feedback-text").text, "“Faixa 1” foi para a playlist “Favoritas %2”.");
+        tryVerify(() => shelfCard(list, 1).activeFocus, 5000, "focus: " + shell.activeFocusItem);
+    }
+    function confirmHomeLibraryRemoval(card) {
+        openHomeLibraryMenuByKey(card);
+        findChild(shell, "home-library-menu-remove").Accessible.pressAction();
+        const confirmation = findChild(shell, "home-library-remove-confirmation");
+        tryCompare(confirmation, "opened", true);
+        verify(confirmation.title.indexOf(card.title) >= 0);
+        return confirmation;
+    }
+    function test_removingALibraryCardFromHome() {
+        fillRecent(5);
+        mountShellBackends();
+        const list = findChild(shell, "home-library-list");
+        tryCompare(list, "count", 5);
+        const confirmation = confirmHomeLibraryRemoval(shelfCard(list, 1));
+        mouseClick(findChild(confirmation, "home-library-remove-confirmation-confirm"));
+        tryCompare(confirmation, "visible", false);
+        tryCompare(fakeLibrary, "removed", ["199"]);
+        tryCompare(list, "count", 4);
+        // The card that took the place has the focus.
+        tryVerify(() => shelfCard(list, 1).activeFocus, 5000, "focus: " + shell.activeFocusItem);
+        compare(shelfCard(list, 1).recordId, "198");
+        // The last card: the one before it.
+        const last = shelfCard(list, 3);
+        const lastId = last.recordId;
+        const again = confirmHomeLibraryRemoval(last);
+        mouseClick(findChild(again, "home-library-remove-confirmation-confirm"));
+        tryCompare(fakeLibrary, "removed", ["199", lastId]);
+        tryCompare(list, "count", 3);
+        tryVerify(() => shelfCard(list, 2).activeFocus, 5000, "focus: " + shell.activeFocusItem);
+    }
+    function test_removingTheOnlyLibraryCardMovesTheFocusToOpenAudio() {
+        fillRecent(1);
+        fakeLibrary.count = 1;
+        mountShellBackends();
+        const shelf = findChild(shell, "home-library-shelf");
+        tryVerify(() => shelf.visible);
+        const list = findChild(shell, "home-library-list");
+        tryCompare(list, "count", 1);
+        const confirmation = confirmHomeLibraryRemoval(shelfCard(list, 0));
+        mouseClick(findChild(confirmation, "home-library-remove-confirmation-confirm"));
+        tryVerify(() => !shelf.visible);
+        tryVerify(() => findChild(shell, "open-audio").activeFocus, 5000, "focus: " + shell.activeFocusItem);
+    }
+    function test_aRefusedLibraryRemovalReturnsTheFocusToTheCard() {
+        fillRecent(3);
+        fakeLibrary.removeResult = false;
+        mountShellBackends();
+        const list = findChild(shell, "home-library-list");
+        tryCompare(list, "count", 3);
+        const card = shelfCard(list, 1);
+        const confirmation = confirmHomeLibraryRemoval(card);
+        mouseClick(findChild(confirmation, "home-library-remove-confirmation-confirm"));
+        tryCompare(confirmation, "visible", false);
+        compare(fakeLibrary.removed, ["199"]);
+        tryVerify(() => card.activeFocus, 5000, "focus: " + shell.activeFocusItem);
+        compare(list.count, 3);
+    }
+    // The card of a missing file is enabled and in the Tab order, so its menu can reach Localizar arquivo.
+    function test_unavailableLibraryCardIsReachable() {
+        fillRecent(5);
+        fakeLibrary.canLocate = true;
+        mountShellBackends();
+        const list = findChild(shell, "home-library-list");
+        tryCompare(list, "count", 5);
+        const missing = shelfCard(list, 3);
+        verify(missing.enabled);
+        shelfCard(list, 2).forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(shelfCard(list, 2), "activeFocus", true);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => shelfCard(list, 3).activeFocus, 5000, "focus: " + shell.activeFocusItem);
+        // The click and Enter on it play nothing and show nothing.
+        mouseClick(missing);
+        keyClick(Qt.Key_Return);
+        compare(fakeLibrary.played, []);
+        verify(!homeLibraryFeedback().visible);
+        const menu = openHomeLibraryMenuByKey(missing);
+        verify(!findChild(shell, "home-library-menu-play").enabled);
+        const locate = findChild(shell, "home-library-menu-locate");
+        verify(locate.visible);
+        verify(locate.enabled);
+        locate.Accessible.pressAction();
+        tryVerify(() => !menu.visible);
+        compare(fakeLibrary.located, ["197"]);
+        // Without a way to locate, the item stays away.
+        fakeLibrary.canLocate = false;
+        const plain = openHomeLibraryMenuByKey(missing);
+        verify(!findChild(shell, "home-library-menu-locate").visible);
+        closeHomeLibraryMenu(plain);
+    }
+    // The feedback belongs to the home: it does not wait there for the user's return.
+    function test_homeFeedbackLeavesWithTheHome() {
+        fillRecent(3);
+        mountShellBackends();
+        const list = findChild(shell, "home-library-list");
+        tryCompare(list, "count", 3);
+        const card = shelfCard(list, 0);
+        card.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(card, "activeFocus", true);
+        mouseClick(findChild(card, "shelf-card-enqueue"));
+        const feedback = homeLibraryFeedback();
+        tryVerify(() => feedback.visible);
+        findChild(shell, "home-see-library").Accessible.pressAction();
+        tryCompare(shell, "currentPage", "library");
+        findChild(shell, "now").Accessible.pressAction();
+        tryCompare(shell, "currentPage", "home");
+        verify(waitForPolish(shell));
+        verify(!feedback.visible, "the notice of the last visit is gone");
     }
     // The open file chooser is a real reason to refuse opening; the room guest is refused by the presenter itself.
     function test_libraryShelfCardsAreDisabledWithoutOpening() {
@@ -628,6 +937,12 @@ TestCase {
         tryCompare(presenter, "selectingAudioFiles", true);
         tryCompare(shelfCard(list, 0), "enabled", false);
         tryCompare(shelfCard(list, 1), "enabled", false);
+        // A guard, not a Red: no menu opens on a disabled card. Any key press ends the chooser of the test, so the
+        // Menu key cannot be tried here: a disabled card cannot take the focus for it.
+        const menu = homeLibraryMenu();
+        mouseClick(shelfCard(list, 0), 75, 75, Qt.RightButton);
+        verify(!menu.visible, "a right click opens no menu while the player cannot open anything");
+        tryCompare(presenter, "selectingAudioFiles", true);
         const see = findChild(shell, "home-see-library");
         see.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Tab);
@@ -773,6 +1088,14 @@ TestCase {
         mouseMove(target, 40, 90);
         tryCompare(target, "hovered", true);
         assertActionsShown(target);
+        // The actions take the place of the playing chip of the card that plays.
+        const playingCard = shelfCard(list, 0);
+        tryVerify(() => findChild(playingCard, "shelf-card-playing").visible);
+        mouseMove(playingCard, 40, 90);
+        tryCompare(playingCard, "hovered", true);
+        verify(!findChild(playingCard, "shelf-card-playing").visible, "the actions hide the playing chip");
+        mouseMove(target, 40, 90);
+        tryCompare(target, "hovered", true);
         // So does the focus.
         idle.forceActiveFocus(Qt.TabFocusReason);
         tryCompare(idle, "activeFocus", true);

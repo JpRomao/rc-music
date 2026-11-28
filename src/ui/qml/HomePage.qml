@@ -11,6 +11,7 @@ ColumnLayout {
     required property PlayerPresenter presenter
     required property ErrorText labels
     property var library: null
+    property var playlists: null
     property bool compact: false
     property bool lyricsAvailable: false
     property bool openingEnabled: true
@@ -22,8 +23,8 @@ ColumnLayout {
     readonly property int queueCount: queueShelf.count
     readonly property bool libraryShown: library !== null && library.ready && library.count > 0
     readonly property Item openAudioControl: openAudioButton
-    // True while a menu of a shelf is open (it fades out for a moment after closing): the window shortcuts stand down.
-    readonly property bool blockingUiOpen: queueMenu.visible
+    // True while a menu or a dialog of a shelf is open (a menu fades out for a moment after closing): the window shortcuts stand down.
+    readonly property bool blockingUiOpen: queueMenu.visible || libraryActions.open
     // The announcement of the last move, for the screen reader and the tests.
     property string accessibilityAnnouncement: ""
     signal openAudioRequested(Item opener)
@@ -43,6 +44,31 @@ ColumnLayout {
     property string lyricRequestTitle: ""
     // Where the focus goes once the menu has closed after a removal: the place of the removed card, or -1.
     property int removedRow: -1
+    // The line under the heading of the library shelf: what the last action there did, or the library status
+    // after a locate. It leaves with the home.
+    property string libraryNotice: ""
+    property bool libraryNoticeProblem: false
+    property bool libraryStatusShown: false
+    // After a confirmed removal of a library card the focus goes to the card that took its place, once the catalog changes.
+    property bool removeFocusArmed: false
+    property int removeFocusTotal: 0
+    property int removeFocusRow: -1
+    property int libraryMenuRow: -1
+    readonly property int libraryTotal: library !== null ? library.count : 0
+    readonly property bool libraryStatusFeedback: libraryStatusShown && library !== null && library.statusText.length > 0
+    onLibraryTotalChanged: {
+        if (removeFocusArmed && !libraryActions.removing)
+            Qt.callLater(root.settleFocusAfterRemove);
+    }
+    onVisibleChanged: {
+        if (visible)
+            return;
+        libraryNotice = "";
+        libraryNoticeProblem = false;
+        libraryStatusShown = false;
+        removeFocusArmed = false;
+        libraryActions.dismiss();
+    }
 
     NavigationText {
         id: navigationText
@@ -134,6 +160,35 @@ ColumnLayout {
             root.queueLyricsRequested(lyricId, root.lyricRequestTitle);
         else if (removedRow >= 0)
             root.focusAfterRemoval(removedRow);
+    }
+    // The menu of a library card hangs from the button that opened it, or from the middle of the cover.
+    function openLibraryMenu(card, opener, keyboard) {
+        if (!root.menusEnabled || !root.openingEnabled || !card)
+            return;
+        root.libraryMenuRow = card.index;
+        if (opener !== card)
+            libraryActions.openMenu(opener, card, opener.width - libraryActions.menuWidth, opener.height, keyboard, card.recordId, card.title, card.available);
+        else
+            libraryActions.openMenu(card, card, card.coverSize / 2, card.coverSize / 2, keyboard, card.recordId, card.title, card.available);
+    }
+    function disarmWhenNothingLanded() {
+        if (removeFocusArmed && library !== null && !library.hasPendingChange && libraryTotal === removeFocusTotal)
+            removeFocusArmed = false;
+    }
+    // Where the focus goes once the confirmation closes and the catalog has changed: the card that took the removed
+    // place (the one before it for the last), or open-audio when the shelf is gone. A focus that sits somewhere else
+    // on purpose stays.
+    function settleFocusAfterRemove() {
+        if (removeFocusArmed && libraryTotal !== removeFocusTotal)
+            removeFocusArmed = false;
+        const window = root.Window.window;
+        if (!root.visible || !window || !libraryActions.focusIsRecoverable(window.activeFocusItem))
+            return;
+        const row = Math.max(0, root.removeFocusRow);
+        if (root.libraryShown && libraryShelf.count > 0)
+            libraryShelf.focusCard(Math.min(row, libraryShelf.count - 1), 1);
+        else
+            openAudioButton.forceActiveFocus(Qt.TabFocusReason);
     }
     function focusAfterRemoval(row) {
         const window = root.Window.window;
@@ -238,6 +293,9 @@ ColumnLayout {
         linkText: navigationText.seeLibrary
         linkEnabled: root.openingEnabled
         cardsFocusable: root.openingEnabled
+        feedbackObjectName: "home-library-feedback"
+        feedbackText: root.libraryStatusFeedback ? root.library.statusText : root.libraryNotice
+        feedbackProblem: root.libraryStatusFeedback ? root.library.statusProblem : root.libraryNoticeProblem
         model: root.libraryShown ? root.library.recentModel : null
         onLinkTriggered: root.libraryRequested()
         // Only a shelf that hides inside a shown home moves the focus: leaving the whole home is the new page's to settle.
@@ -245,9 +303,11 @@ ColumnLayout {
             if (root.visible)
                 openAudioButton.forceActiveFocus(Qt.TabFocusReason);
         }
-        // A click or Enter plays the track now; a failure shows on the hero, which has the track's error.
+        // A click or Enter plays the track now; a failure shows on the feedback line.
         delegate: AuroraTrackCard {
+            id: libraryCard
             required property var model
+            required property int index
             required property string recordId
             required property string artist
             required property bool available
@@ -260,11 +320,45 @@ ColumnLayout {
             unavailableBadge: !available
             artworkSource: artworkBase.length > 0 ? artworkBase + recordId : ""
             playing: current && root.presenter.playbackState === PlayerPresenter.Playing
-            enabled: root.openingEnabled && available
-            actionsShown: false
+            // The card of a missing file stays enabled and in the Tab order, for its menu; it plays nothing.
+            enabled: root.openingEnabled
+            playEnabled: root.openingEnabled
+            enqueueShown: root.menusEnabled
+            moreShown: root.menusEnabled
             accessibleName: libraryText.playNowName.arg(model.title)
             Accessible.description: libraryText.cardDescription(playing, available)
-            onActivated: root.library.playNow(recordId)
+            onActivated: libraryActions.playNow(recordId, available)
+            onPlayRequested: libraryActions.playNow(recordId, available)
+            onEnqueueRequested: libraryActions.enqueue(recordId, model.title)
+            onMoreRequested: opener => root.openLibraryMenu(libraryCard, opener, libraryCard.contextMenuByKeyboard)
+            onContextMenuRequested: opener => root.openLibraryMenu(libraryCard, opener, libraryCard.contextMenuByKeyboard)
+        }
+        // Inside the shelf, not the page layout: a zero-size item there would still take a slot and the spacing.
+        LibraryTrackActions {
+            id: libraryActions
+            contract: root.contract
+            controlId: "home-library"
+            library: root.library
+            playlists: root.playlists
+            openingEnabled: root.openingEnabled
+            onNoticeRequested: (text, problem, offerQueue) => {
+                root.libraryStatusShown = false;
+                root.libraryNotice = text;
+                root.libraryNoticeProblem = problem;
+            }
+            onLocateStarted: started => {
+                root.libraryNotice = "";
+                root.libraryStatusShown = started;
+            }
+            onRemoveStarting: {
+                root.removeFocusTotal = root.libraryTotal;
+                root.removeFocusRow = root.libraryMenuRow;
+            }
+            onRemoveSettled: landed => root.removeFocusArmed = landed
+            onRemovalClosed: {
+                root.settleFocusAfterRemove();
+                root.disarmWhenNothingLanded();
+            }
         }
     }
     QueueTrackMenu {

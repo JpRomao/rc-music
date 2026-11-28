@@ -203,6 +203,8 @@ TestCase {
             shell.destroy();
         shell = null;
         fakeRecords.clear();
+        while (fakeRecent.count > 2)
+            fakeRecent.remove(2);
         fakeLibrary.visibleCount = 0;
         driver.resetLocalScenario();
         driver.setHighContrast(false, false);
@@ -648,13 +650,20 @@ TestCase {
 
     function test_homeTabOrder() {
         loadSyntheticQueue(true);
+        // A missing file: its card stays in the Tab order too, for its menu.
+        fakeRecent.append({
+            recordId: "0",
+            title: "Perdida",
+            artist: "Artista",
+            available: false
+        });
         mountNavigationBackends();
         shell.lyrics = fakeLyrics;
         tryVerify(() => findChild(shell, "home-lyrics").enabled);
         themeButton().forceActiveFocus(Qt.TabFocusReason);
         const trail = tabTrail(Qt.Key_Tab, Qt.NoModifier, 4);
         compare(trail.join(","), "open-audio,track-details-playing,home-lyrics,home-see-queue");
-        // The queue cards, in model order, the unavailable one included; the library cards are read-only and stay out of the order.
+        // The queue cards, in model order, the unavailable one included.
         const list = findChild(shell, "home-queue-list");
         compare(list.count, 2);
         verify(!list.itemAtIndex(0).available);
@@ -665,9 +674,10 @@ TestCase {
         keyClick(Qt.Key_Tab);
         compare(focusName(), "home-see-library");
         tryVerify(() => findChild(shell, "lyrics-line").visible);
-        // The library cards, one Tab each, then the verse line.
+        // The library cards, the unavailable one included, one Tab each, then the verse line.
         const library = findChild(shell, "home-library-list");
-        compare(library.count, 2);
+        compare(library.count, 3);
+        verify(!library.itemAtIndex(2).available);
         for (let index = 0; index < library.count; ++index) {
             keyClick(Qt.Key_Tab);
             tryVerify(() => library.itemAtIndex(index) !== null && library.itemAtIndex(index).activeFocus, 5000, "library card " + index + "; focus: " + focusName());
@@ -675,7 +685,9 @@ TestCase {
         keyClick(Qt.Key_Tab);
         compare(focusName(), "lyrics-line-open");
         keyClick(Qt.Key_Backtab);
-        tryVerify(() => library.itemAtIndex(1).activeFocus, 5000, "Backtab returns to the last library card; focus: " + focusName());
+        tryVerify(() => library.itemAtIndex(2).activeFocus, 5000, "Backtab returns to the last library card; focus: " + focusName());
+        keyClick(Qt.Key_Backtab);
+        tryVerify(() => library.itemAtIndex(1).activeFocus, 5000, "focus: " + focusName());
         keyClick(Qt.Key_Backtab);
         tryVerify(() => library.itemAtIndex(0).activeFocus, 5000, "focus: " + focusName());
         keyClick(Qt.Key_Backtab);

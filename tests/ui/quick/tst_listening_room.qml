@@ -111,6 +111,46 @@ TestCase {
         }
     }
 
+    ListModel {
+        id: fakeRecords
+    }
+    ListModel {
+        id: fakeRecent
+        ListElement {
+            recordId: "2"
+            title: "Recente"
+            artist: "Artista"
+            available: true
+        }
+    }
+    QtObject {
+        id: fakeLibrary
+        property bool ready: true
+        property bool busy: false
+        property int count: 1
+        property int visibleCount: 0
+        property bool hasPendingChange: false
+        property bool canRetrySave: false
+        property string statusText: ""
+        property string filterText: ""
+        property string playingRecordId: ""
+        property bool statusProblem: false
+        property var model: fakeRecords
+        property var recentModel: fakeRecent
+        property bool canLocate: false
+        property string artworkBase: ""
+        property var enqueued: []
+        function enqueue(id) {
+            enqueued = enqueued.concat([id]);
+            return true;
+        }
+        function playNow(id) {
+            return true;
+        }
+        function cancelLocate() {
+        }
+    }
+
     Component {
         id: shellComponent
         Main {
@@ -403,6 +443,39 @@ TestCase {
         verify(!menu.visible, "the Menu key opens nothing for a guest");
         mouseClick(card, 75, 75, Qt.RightButton);
         verify(!menu.visible, "a right click opens nothing for a guest");
+    }
+
+    // The library cards of the home follow the queue cards: a menu and a plus outside a room, neither for a guest.
+    function test_aGuestsHomeLibraryCardsHaveNoMenuAndNoEnqueue() {
+        createShell();
+        shell.library = fakeLibrary;
+        const list = findChild(shell, "home-library-list");
+        tryCompare(list, "count", 1);
+        tryVerify(() => list.itemAtIndex(0) !== null);
+        const card = list.itemAtIndex(0);
+        const menu = findChild(shell, "home-library-track-menu");
+        verify(menu);
+        card.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(card, "activeFocus", true);
+        verify(findChild(card, "shelf-card-more").visible, "outside a room the card offers its menu");
+        verify(findChild(card, "shelf-card-enqueue").visible, "outside a room the card offers the plus");
+        keyClick(Qt.Key_Menu);
+        tryCompare(menu, "opened", true);
+        menu.close();
+        tryVerify(() => !menu.visible);
+
+        joinAsGuest();
+        tryCompare(shell, "roomGuest", true);
+        card.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(card, "activeFocus", true);
+        verify(!findChild(card, "shelf-card-more").visible, "a guest's card has no more button");
+        verify(!findChild(card, "shelf-card-enqueue").visible, "a guest's card has no plus");
+        keyClick(Qt.Key_Menu);
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        verify(!menu.visible, "the Menu key opens nothing for a guest");
+        mouseClick(card, 75, 75, Qt.RightButton);
+        verify(!menu.visible, "a right click opens nothing for a guest");
+        compare(fakeLibrary.enqueued, []);
     }
 
     // S9.1: a guest's player belongs to the room; its own queue waits until it leaves.

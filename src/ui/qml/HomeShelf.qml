@@ -10,6 +10,7 @@ import MusicPlayer.M0
 // the first card returns to the link. Without it (the page turns it off while nothing can be opened) the cards are
 // skipped and the list stays out of the Tab order.
 // When the shelf hides while the focus is inside it (link or card), it says so and the page chooses the next place.
+// A shelf whose cards act can show one line of feedback just below its heading (feedbackObjectName names it).
 Item {
     id: root
     required property ShellUiContract contract
@@ -23,6 +24,9 @@ Item {
     property var model: null
     property Component delegate
     property bool cardsFocusable: false
+    property string feedbackText
+    property bool feedbackProblem: false
+    property string feedbackObjectName
     readonly property int count: cards.count
     // Room around the list for the focus ring of a card, which is drawn outside the cover.
     readonly property real ringBleed: 2 + contract.focusRingWidth
@@ -35,7 +39,10 @@ Item {
     signal focusLost
 
     objectName: controlId
-    implicitHeight: header.implicitHeight + 12 + cards.height
+    // The line of feedback and the room under it, only while there is a line.
+    readonly property real feedbackSpace: feedbackText.length > 0 ? feedbackLine.height + feedbackGap : 0
+    readonly property real feedbackGap: 8
+    implicitHeight: header.implicitHeight + feedbackSpace + 12 + cards.height
 
     function insideCards(item) {
         while (item && item !== cards)
@@ -155,11 +162,19 @@ Item {
             onClicked: root.linkTriggered()
         }
     }
+    AuroraFeedback {
+        id: feedbackLine
+        objectName: root.feedbackObjectName
+        y: header.height + root.feedbackGap
+        contract: root.contract
+        text: root.feedbackText
+        tone: root.feedbackProblem ? AuroraFeedback.Error : AuroraFeedback.Success
+    }
     // The list does not clip itself, so the focus ring of a card shows; this frame clips it a ring away.
     Item {
         id: frame
         x: -root.ringBleed
-        y: header.height + 12 - root.ringBleed
+        y: header.height + root.feedbackSpace + 12 - root.ringBleed
         width: root.width + root.ringBleed * 2
         height: cards.height + root.ringBleed * 2
         clip: true

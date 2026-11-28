@@ -794,6 +794,7 @@ ApplicationWindow {
                         presenter: window.presenter
                         labels: errorText
                         library: window.library
+                        playlists: window.playlists
                         compact: window.width <= window.uiContract.compactWidth
                         lyricsAvailable: lyricsPanel.readerAvailable
                         openingEnabled: window.openingEnabled

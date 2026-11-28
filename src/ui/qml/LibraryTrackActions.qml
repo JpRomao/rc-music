@@ -65,6 +65,10 @@ Item {
         menu.available = available;
         menu.openFrom(anchor, focusTarget, x, y, keyboard);
     }
+    // The menu's own rule for a focus that nothing took on purpose; it holds after the card the menu hung from is gone.
+    function focusIsRecoverable(current) {
+        return menu.focusIsRecoverable(current);
+    }
     // A missing file or a busy file chooser cannot play: nothing happens and no failure is shown for it.
     function playNow(recordId, available) {
         if (!openingEnabled || !available)
