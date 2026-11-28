@@ -2188,6 +2188,100 @@ TestCase {
             image.save(artifact);
         compare(commands(), audio, "the captures never start or stop the audio");
     }
+    // Captures of the track menus (slice 6): the queue drawer with an unavailable row, the home queue shelf, the home
+    // library shelf with its playlists submenu, and the new playlist dialog. They are evidence for visual review and
+    // are saved only when RC_MUSIC_UI_ARTIFACT_DIR is set.
+    function test_menuCaptures_data() {
+        const rows = [];
+        for (const scene of ["queue-menu", "home-queue-menu", "home-library-menu", "new-playlist"]) {
+            for (const size of [[1440, 900], [720, 520]]) {
+                for (const dark of [false, true]) {
+                    rows.push({
+                        tag: scene + "-" + size[0] + "-" + (dark ? "dark" : "light"),
+                        scene: scene,
+                        width: size[0],
+                        height: size[1],
+                        dark: dark
+                    });
+                }
+            }
+        }
+        return rows;
+    }
+    // Scrolls the home so the card sits near the top of the page, where its menu has room below or above.
+    function showCardForCapture(card) {
+        const layer = findChild(shell, "state-layer");
+        card.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(card, "activeFocus", true);
+        verify(waitForPolish(shell));
+        const top = card.mapToItem(layer.contentItem, 0, 0).y;
+        layer.contentY = Math.max(0, Math.min(top - 130, layer.contentHeight - layer.height));
+        verify(waitForPolish(shell));
+    }
+    function test_menuCaptures(data) {
+        fillRecent(12);
+        fakeLibrary.canLocate = true;
+        mountShellBackends();
+        shell.width = data.width;
+        shell.height = data.height;
+        presenter.setThemePreference(data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme);
+        tryCompare(contract, "darkTheme", data.dark);
+        tryCompare(shell.contentItem, "width", data.width);
+        tryCompare(shell.contentItem, "height", data.height);
+        driver.setLocalQueueArtworkBase("image://queueart/");
+        loadEightTracks(true);
+        showQueueShelfStart();
+        verify(waitForPolish(shell));
+        const audio = commands();
+        let menu = null;
+        if (data.scene === "queue-menu") {
+            shell.setQueueOpen(true);
+            const drawer = findChild(shell, "queue-panel");
+            tryVerify(() => drawer.visible);
+            const list = findChild(drawer, "queue-list");
+            tryVerify(() => list.itemAtIndex(0) !== null);
+            list.currentIndex = 0;
+            list.forceActiveFocus(Qt.TabFocusReason);
+            tryCompare(list, "activeFocus", true);
+            keyClick(Qt.Key_Menu);
+            menu = findChild(shell, "queue-row-menu");
+            verify(menu);
+            tryCompare(menu, "opened", true);
+        } else if (data.scene === "home-queue-menu") {
+            const card = shelfCard(findChild(shell, "home-queue-list"), 1);
+            showCardForCapture(card);
+            menu = openHomeQueueMenuByKey(card);
+        } else {
+            const list = findChild(shell, "home-library-list");
+            tryCompare(list, "count", 12);
+            const card = shelfCard(list, 1);
+            showCardForCapture(card);
+            mouseMove(card, 40, 90);
+            tryCompare(card, "hovered", true);
+            menu = openHomeLibraryMenuByKey(card);
+            const submenu = openHomePlaylistSubmenu(menu);
+            verify(submenu);
+            if (data.scene === "new-playlist") {
+                mouseClick(findChild(shell, "home-library-playlist-new"));
+                const dialog = findChild(shell, "home-library-new-playlist");
+                tryCompare(dialog, "opened", true);
+                tryCompare(findChild(shell, "home-library-new-playlist-name"), "activeFocus", true);
+                // The key events carry only ASCII, so the name is inserted whole.
+                findChild(shell, "home-library-new-playlist-name").insert(0, "Favoritas de verão");
+            }
+        }
+        wait(300);
+        verify(waitForPolish(shell));
+        shell.update();
+        verify(waitForRendering(shell.contentItem));
+        const image = grabImage(shell.contentItem);
+        compare(image.width, data.width);
+        compare(image.height, data.height);
+        const artifact = driver.artifactPath("aurora-menus-" + data.scene + "-" + data.width + "-" + (data.dark ? "dark" : "light") + ".png");
+        if (artifact.length > 0)
+            image.save(artifact);
+        compare(commands(), audio, "the captures never start or stop the audio");
+    }
     // Clearing the queue with the shelf scrolled back to its first card made the ListView warn "DelegateModel::cancel:
     // index out range" (a fatal warning in the suite) about half of the time: the cards beyond the view were still
     // being built asynchronously, by the cache buffer, when the rows went away. The shelves build only what shows.

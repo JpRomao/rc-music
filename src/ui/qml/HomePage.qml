@@ -38,7 +38,7 @@ ColumnLayout {
     spacing: 26
 
     // The card whose menu is open, and the lyric versions it asked for (they open when the menu has closed).
-    property Item menuCard: null
+    property var menuCard: null
     property string menuOccurrenceId: ""
     property string lyricRequestId: ""
     property string lyricRequestTitle: ""
