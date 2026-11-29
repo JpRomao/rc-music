@@ -15,11 +15,13 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
 
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <thread>
@@ -37,6 +39,23 @@ class FolderOpenCapture final : public QObject {
 
   private slots:
     void capture(const QUrl& url) { urls.push_back(url); }
+};
+// The desktop refuses the folder: openUrl reports false only when the handler cannot be invoked, so the
+// handler names a method this object does not have.
+class FolderOpenRefusal final : public QObject {
+  public:
+    FolderOpenRefusal() { QDesktopServices::setUrlHandler("file", this, "missingFolderHandler"); }
+    ~FolderOpenRefusal() override { QDesktopServices::unsetUrlHandler("file"); }
+};
+// A validator whose copy throws once armed: the binding copies it to start the check.
+struct CopyThrowingValidator final {
+    std::shared_ptr<bool> armed;
+    explicit CopyThrowingValidator(std::shared_ptr<bool> flag) : armed(std::move(flag)) {}
+    CopyThrowingValidator(const CopyThrowingValidator& other) : armed(other.armed) {
+        if (*armed)
+            throw std::runtime_error{"synthetic validator copy failure"};
+    }
+    bool operator()(const QString&) const { return true; }
 };
 const std::string request_id = "01234567-89ab-4cde-8fab-0123456789ab";
 DownloadRequest input() {
@@ -797,6 +816,57 @@ class DownloadApplicationBindingTests final : public QObject {
         QCOMPARE(h.binding.downloadDirectory(), QUrl::fromLocalFile(initial));
         QVERIFY(h.presenter.preferences().download_directory.empty());
         QVERIFY(destination.isEmpty());
+    }
+    void reportsWhenTheDownloadDirectoryCannotBeOpenedOrChecked() {
+        const QString directory = "C:/Synthetic/Default";
+        {
+            Harness h;
+            FolderOpenRefusal refusal;
+            h.binding.configureDownloadDirectory(directory, [](const QString&) { return true; }, [](QString) {});
+            QSignalSpy changed(&h.binding, &DownloadApplicationBinding::downloadDirectoryChanged);
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("No such method.*missingFolderHandler"));
+            QVERIFY(h.binding.openDownloadDirectory());
+            QCOMPARE(changed.count(), 1);
+            QVERIFY(h.binding.downloadDirectoryPending());
+            QTRY_VERIFY(!h.binding.downloadDirectoryPending());
+            QCOMPARE(changed.count(), 2);
+            QVERIFY(h.binding.downloadDirectoryProblem());
+            QCOMPARE(h.binding.downloadDirectoryStatus(),
+                     QStringLiteral("Não foi possível abrir a pasta de downloads."));
+        }
+        {
+            Harness h;
+            FolderOpenCapture opened;
+            h.binding.configureDownloadDirectory(directory, [](const QString&) { return false; }, [](QString) {});
+            QSignalSpy changed(&h.binding, &DownloadApplicationBinding::downloadDirectoryChanged);
+            QVERIFY(h.binding.openDownloadDirectory());
+            QTRY_VERIFY(!h.binding.downloadDirectoryPending());
+            QCOMPARE(changed.count(), 2);
+            QVERIFY(opened.urls.isEmpty());
+            QVERIFY(h.binding.downloadDirectoryProblem());
+            QCOMPARE(h.binding.downloadDirectoryStatus(), QStringLiteral("A pasta de downloads está indisponível."));
+        }
+        {
+            Harness h;
+            FolderOpenCapture opened;
+            auto armed = std::make_shared<bool>(false);
+            h.binding.configureDownloadDirectory(directory, CopyThrowingValidator{armed}, [](QString) {});
+            QSignalSpy changed(&h.binding, &DownloadApplicationBinding::downloadDirectoryChanged);
+            *armed = true;
+            QVERIFY(!h.binding.openDownloadDirectory());
+            QCOMPARE(changed.count(), 1);
+            QVERIFY(!h.binding.downloadDirectoryPending());
+            QVERIFY(h.binding.downloadDirectoryProblem());
+            QCOMPARE(h.binding.downloadDirectoryStatus(),
+                     QStringLiteral("Não foi possível verificar a pasta de downloads."));
+            QVERIFY(opened.urls.isEmpty());
+            // Nothing is left pending: the next attempt runs.
+            *armed = false;
+            QVERIFY(h.binding.openDownloadDirectory());
+            QTRY_COMPARE(opened.urls, QList<QUrl>{QUrl::fromLocalFile(directory)});
+            QVERIFY(!h.binding.downloadDirectoryProblem());
+            QVERIFY(h.binding.downloadDirectoryStatus().isEmpty());
+        }
     }
     void historyCapacityCountsStagedRequestsAndUpdatesWithoutExposingTheirContents() {
         Harness h({}, false, false, {.max_jobs = 2, .max_requests = 3, .max_retained_request_bytes = 1024});
