@@ -286,6 +286,36 @@ TestCase {
         verify(mark.y >= label.y + label.height, "a marca fica abaixo da última linha");
         verify(mark.y + mark.height <= first.height, "a marca cabe na opção");
     }
+    // A decisão de quebrar não pode depender da largura que ela mesma produz: trocar o máximo em execução, de
+    // estreito para largo e de volta, não pode criar laço de binding nem deixar a opção com outra largura.
+    function test_segmentedSwitchesWrappingAtRuntimeWithoutABindingLoop() {
+        failOnWarning(/Binding loop/);
+        const options = ["Até você fechar o aplicativo X", "Até você cancelar este convite"];
+        const natural = hostSegmented({
+            options: options,
+            currentIndex: 0
+        }).segmented;
+        const seg = hostSegmented({
+            options: options,
+            currentIndex: 0,
+            maximumWidth: 240
+        }).segmented;
+        verify(seg.wraps);
+        for (const limit of [10000, 240, Infinity, 240]) {
+            seg.maximumWidth = limit;
+            const wraps = limit < natural.width;
+            compare(seg.wraps, wraps, "quebra com máximo " + limit);
+            tryCompare(seg, "width", wraps ? 240 : natural.width, 1000, "largura com máximo " + limit);
+            for (let i = 0; i < options.length; ++i) {
+                const label = child(child(seg, "view-" + i), "segment-label");
+                const naturalLabel = child(child(natural, "view-" + i), "segment-label");
+                if (wraps)
+                    verify(label.lineCount > 1, "linhas com máximo " + limit);
+                else
+                    compare(label.width, naturalLabel.width, "rótulo com máximo " + limit);
+            }
+        }
+    }
     function test_segmentedKeepsItsNaturalWidthBelowTheMaximum() {
         const natural = hostSegmented({
             options: ["Lista", "Capas"],

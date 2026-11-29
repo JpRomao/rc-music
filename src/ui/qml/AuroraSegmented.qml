@@ -161,7 +161,7 @@ FocusScope {
                     }
 
                     // Mede a largura natural do rótulo; o rótulo visível pode quebrar linha, e medir por ele
-                    // ligaria a largura da opção ao próprio texto quebrado.
+                    // ligaria a largura da opção, e a do próprio rótulo, ao texto quebrado.
                     Text {
                         id: naturalLabel
                         visible: false
@@ -173,7 +173,9 @@ FocusScope {
                         id: segmentLabel
                         objectName: "segment-label"
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: root.wraps ? option.width - 32 : implicitWidth
+                        // Sem quebra, a largura vem do texto oculto: ler a implícita do próprio rótulo, que ainda
+                        // quebra quando a decisão muda, fecharia um laço.
+                        width: root.wraps ? option.width - 32 : naturalLabel.implicitWidth
                         y: (parent.height - height) / 2 - 2
                         text: String(option.modelData)
                         wrapMode: root.wraps ? Text.WordWrap : Text.NoWrap
