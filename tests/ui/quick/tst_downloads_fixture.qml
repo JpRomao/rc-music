@@ -206,6 +206,34 @@ TestCase {
             return information.activeFocus;
         });
     }
+    function test_fixtureCancelingTheArchiveReturnsFocusToTheArchiveButton() {
+        openPage();
+        const archive = findChild(shell, "downloads-archive");
+        verify(archive && archive.visible);
+        mouseClick(archive);
+        const confirmation = openedDialog("downloads-archive-confirmation");
+        mouseClick(findChild(shell, "downloads-cancel-archive"));
+        tryCompare(confirmation, "visible", false);
+        compare(backend.archives, 0);
+        tryVerify(function () {
+            return archive.activeFocus;
+        });
+        // The panel moves the focus again in a deferred call after the popup closes.
+        wait(0);
+        verify(waitForPolish(shell));
+        verify(archive.activeFocus);
+    }
+    function test_fixtureAttentionDoesNotMoveTheFocus() {
+        openPage();
+        const panel = findChild(shell, "downloads-panel");
+        verify(panel && panel.content);
+        tryVerify(function () {
+            return findChild(shell, "downloads-close").activeFocus;
+        });
+        const before = shell.activeFocusItem;
+        compare(panel.content.focusAttention(), false);
+        compare(shell.activeFocusItem, before);
+    }
     function test_fixtureCloseReturnsFocusToTheSidebar() {
         const dialog = openPage();
         mouseClick(findChild(shell, "downloads-close"));
