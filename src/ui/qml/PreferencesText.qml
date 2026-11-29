@@ -33,7 +33,7 @@ QtObject {
     readonly property string audioOutputSelectionFailed: qsTr("Não foi possível selecionar a saída de áudio. Tente novamente ou escolha outra.")
     readonly property string theme: qsTr("Tema")
     readonly property string motion: qsTr("Movimento")
-    readonly property string highContrastActive: qsTr("O alto contraste do sistema está ativo. O tema escolhido será usado quando ele for desativado.")
+    readonly property string highContrastActive: qsTr("O alto contraste do Windows está ligado. O tema escolhido volta quando você desligá-lo.")
     readonly property string memoryNote: qsTr("As configurações ficam salvas neste computador. Ao restaurar a última sessão, a faixa volta pausada. Ao iniciar minimizado, o RC Music abre direto na bandeja, se ela estiver disponível.")
     readonly property string defaultApps: qsTr("Aplicativos padrão")
     // The frozen fixture dialog keeps the texts of the M0 shell; only PreferencesLegacyContent reads them.
@@ -47,6 +47,7 @@ QtObject {
     readonly property string legacyDefaultAppsSettingsUnavailable: qsTr("As configurações de Aplicativos Padrão do Windows não estão disponíveis.")
     readonly property string legacyDefaultAppsSettingsFailed: qsTr("Não foi possível abrir Aplicativos Padrão. Abra Configurações > Aplicativos > Aplicativos Padrão.")
     readonly property string legacyNoAudioOutputs: qsTr("Nenhum dispositivo de saída foi encontrado.")
+    readonly property string legacyHighContrastActive: qsTr("O alto contraste do sistema está ativo. O tema escolhido será usado quando ele for desativado.")
     readonly property string legacyMemoryNote: qsTr("As preferências são salvas localmente. Quando a restauração da última sessão está ativa, ela é retomada pausada; iniciar minimizado mantém o aplicativo na bandeja quando ela está disponível.")
     readonly property string recoveredTitle: qsTr("Preferências recuperadas")
     readonly property string recoveredMessage: qsTr("Uma cópia de segurança válida foi recuperada. Revise as preferências antes de continuar, se desejar.")

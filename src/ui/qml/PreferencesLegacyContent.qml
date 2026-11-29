@@ -313,7 +313,7 @@ ColumnLayout {
             Text {
                 objectName: "preferences-high-contrast-note"
                 Layout.fillWidth: true
-                text: labels.highContrastActive
+                text: labels.legacyHighContrastActive
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
                 color: root.panel.contract.textSecondaryColor

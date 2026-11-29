@@ -10,6 +10,7 @@ TestCase {
     when: windowShown
     readonly property var driver: testScenarioDriver // qmllint disable unqualified
     readonly property PlayerPresenter localPresenter: testLocalPlayerPresenter // qmllint disable unqualified
+    readonly property PlayerPresenter fixturePresenter: testPlayerPresenter // qmllint disable unqualified
     property var shell
     property int savedClosePreference: PlayerPresenter.MinimizeToTray
     property bool savedRestoreLastSession: true
@@ -17,6 +18,9 @@ TestCase {
     property int savedSkipForwardSeconds: 10
     property int savedQueueEndPreference: PlayerPresenter.StopKeepSelection
     property int savedRoomOutputOffsetMs: 0
+    property int savedFixtureRoomOutputOffsetMs: 0
+    property int savedThemePreference: PlayerPresenter.SystemTheme
+    property int savedMotionPreference: PlayerPresenter.SystemMotion
 
     QtObject {
         id: fakeProfile
@@ -60,6 +64,35 @@ TestCase {
             return true;
         }
     }
+    // The download folder the page edits, as in tst_preferences: it counts and keeps the folders it is given.
+    Component {
+        id: downloadsComponent
+
+        QtObject {
+            property url downloadDirectory: "file:///C:/Audio/Downloads"
+            property string downloadDirectoryText: "C:/Audio/Downloads"
+            property string downloadDirectoryStatus: ""
+            property bool downloadDirectoryPending: false
+            property url requestedDirectory
+            property int folderChanges: 0
+            property bool canCloseAfterFinalSaveFailure: false
+            property bool canRetryFinalSave: false
+            property bool canArchiveSettled: false
+            property bool canRetryArchive: false
+            property bool canRetryStartup: false
+            property bool canRenewNamespace: false
+            property bool canRetryAdmission: false
+            property string warningText: ""
+            property string statusText: ""
+            property var jobsModel: null
+
+            function setDownloadDirectory(directory) {
+                requestedDirectory = directory;
+                ++folderChanges;
+                return true;
+            }
+        }
+    }
     SignalSpy {
         id: activatedSpy
         signalName: "activated"
@@ -81,6 +114,14 @@ TestCase {
             downloads: fakeDownloads
         }
     }
+    // The product wiring: the local presenter's appearance preferences drive this contract (testShellUiContract follows the fixture presenter).
+    Component {
+        id: productShellComponent
+        Main {
+            uiContract: testProductUiContract // qmllint disable unqualified
+            presenter: testCase.localPresenter
+        }
+    }
     Component {
         id: fixtureShellComponent
         Main {
@@ -96,6 +137,9 @@ TestCase {
         savedSkipForwardSeconds = localPresenter.skipForwardSeconds;
         savedQueueEndPreference = localPresenter.queueEndPreference;
         savedRoomOutputOffsetMs = localPresenter.roomOutputOffsetMs;
+        savedFixtureRoomOutputOffsetMs = fixturePresenter.roomOutputOffsetMs;
+        savedThemePreference = localPresenter.themePreference;
+        savedMotionPreference = localPresenter.motionPreference;
     }
     function cleanup() {
         if (shell)
@@ -110,6 +154,10 @@ TestCase {
         localPresenter.setSkipForwardSeconds(savedSkipForwardSeconds);
         localPresenter.setQueueEndPreference(savedQueueEndPreference);
         localPresenter.setRoomOutputOffsetMs(savedRoomOutputOffsetMs);
+        fixturePresenter.setRoomOutputOffsetMs(savedFixtureRoomOutputOffsetMs);
+        localPresenter.setThemePreference(savedThemePreference);
+        localPresenter.setMotionPreference(savedMotionPreference);
+        driver.setHighContrast(false, false);
         driver.setTrayAvailable(false);
         driver.resetDefaultAppsSettings();
         driver.refreshLocalPlatformAvailability();
@@ -601,6 +649,40 @@ TestCase {
         flushCallLater();
         compare(driver.accessibleAnnouncementCount(), 2);
     }
+    // The item takes the focus and stays, with its focus ring, inside the page viewport and the window.
+    function verifyFocusedInView(panel, item) {
+        const ringBleed = 2 + panel.contract.focusRingWidth;
+        const viewport = findChild(panel, "page-viewport");
+        verify(item.enabled, item.objectName);
+        item.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => hasFocus(item), 5000, item.objectName + " takes the focus");
+        verify(waitForPolish(shell));
+        tryVerify(() => {
+            const point = item.mapToItem(viewport, 0, 0);
+            return point.x - ringBleed >= -0.5 && point.y - ringBleed >= -0.5 && point.x + item.width + ringBleed <= viewport.width + 0.5 && point.y + item.height + ringBleed <= viewport.height + 0.5;
+        }, 5000, item.objectName + " and its focus ring are inside the page viewport");
+        verifyInsideWindow(item);
+    }
+    // Every option of the segmented choice shows its whole text, inside the option and inside the row.
+    function verifySegmentedWhole(panel, choice) {
+        const row = findChild(panel, "preferences-row-" + choice.objectName);
+        verify(choice.width <= row.width + 0.5, choice.objectName + " fits its row");
+        for (let index = 0; index < choice.options.length; ++index) {
+            const option = findChild(choice, choice.objectName + "-" + index);
+            const label = findChild(option, "segment-label");
+            verify(!label.truncated, choice.objectName + " option " + index + " has no ellipsis");
+            verify(label.contentWidth <= option.width + 0.5, choice.objectName + " option " + index + " is as wide as its text");
+            verify(label.y >= 0 && label.y + label.height <= option.height + 0.5, choice.objectName + " option " + index + " is as tall as its text");
+        }
+    }
+    // The page may be scrolled away from the tabs: the focus brings the tab into view, and Space chooses it.
+    function chooseTabByKeyboard(panel, name, section) {
+        const tab = findChild(panel, name);
+        tab.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(tab, "activeFocus", true);
+        keyClick(Qt.Key_Space);
+        tryCompare(panel, "section", section);
+    }
     function test_minimumWindowKeepsSettingsReachable() {
         createShell(localShellComponent, 720, 520);
         driver.setTrayAvailable(true);
@@ -624,19 +706,37 @@ TestCase {
         compare(findChild(findChild(panel, "open-default-apps-settings"), "button-label").truncated, false, "the long default apps action is whole");
         const closeBehavior = findChild(panel, "close-behavior");
         verify(closeBehavior.width <= findChild(panel, "preferences-row-close-behavior").width + 0.5);
-        const viewport = findChild(panel, "page-viewport");
-        const focusables = [findChild(panel, "preferences-general"), findChild(panel, "preferences-playback"), findChild(panel, "preferences-appearance"), findChild(closeBehavior, "close-behavior-0"), findChild(panel, "restore-session"), findChild(panel, "start-minimized"), findChild(panel, "open-default-apps-settings")];
-        for (const item of focusables) {
-            verify(item.enabled, item.objectName);
-            item.forceActiveFocus(Qt.TabFocusReason);
-            tryCompare(item, "activeFocus", true);
-            verify(waitForPolish(shell));
-            tryVerify(() => {
-                const point = item.mapToItem(viewport, 0, 0);
-                return point.x - ringBleed >= -0.5 && point.y - ringBleed >= -0.5 && point.x + item.width + ringBleed <= viewport.width + 0.5 && point.y + item.height + ringBleed <= viewport.height + 0.5;
-            }, 5000, item.objectName + " and its focus ring are inside the page viewport");
-            verifyInsideWindow(item);
-        }
+        for (const item of [findChild(panel, "preferences-general"), findChild(panel, "preferences-playback"), findChild(panel, "preferences-appearance"), findChild(closeBehavior, "close-behavior-0"), findChild(panel, "restore-session"), findChild(panel, "start-minimized"), findChild(panel, "open-default-apps-settings")])
+            verifyFocusedInView(panel, item);
+
+        chooseTabByKeyboard(panel, "preferences-playback", 1);
+        const queueEnd = findChild(panel, "queue-end-behavior");
+        tryVerify(() => queueEnd.visible);
+        verify(waitForPolish(shell));
+        verifySegmentedWhole(panel, queueEnd);
+        for (const item of [findChild(panel, "skip-backward-seconds"), findChild(panel, "skip-forward-seconds"), findChild(queueEnd, "queue-end-behavior-" + queueEnd.currentIndex), findChild(panel, "audio-output-device"), findChild(panel, "room-output-offset")])
+            verifyFocusedInView(panel, item);
+
+        chooseTabByKeyboard(panel, "preferences-appearance", 2);
+        const theme = findChild(panel, "theme-mode");
+        const motion = findChild(panel, "motion-mode");
+        tryVerify(() => theme.visible && motion.visible);
+        verify(waitForPolish(shell));
+        verifySegmentedWhole(panel, theme);
+        verifySegmentedWhole(panel, motion);
+        for (const item of [findChild(theme, "theme-mode-" + theme.currentIndex), findChild(motion, "motion-mode-" + motion.currentIndex)])
+            verifyFocusedInView(panel, item);
+
+        shell.downloads = fakeDownloads;
+        const downloadsTab = findChild(panel, "preferences-downloads");
+        tryVerify(() => downloadsTab.visible);
+        chooseTabByKeyboard(panel, "preferences-downloads", 3);
+        const folder = findChild(panel, "preferences-download-directory");
+        const change = findChild(panel, "preferences-change-download-directory");
+        tryVerify(() => change.visible);
+        verifyFocusedInView(panel, change);
+        verifyInsideWindow(folder);
+        compare(findChild(change, "button-label").truncated, false, "the change folder action is whole");
     }
     // S9.1: the listening room's output offset, keyboard-adjustable in steps of 10 ms within ±500 ms.
     function test_roomOutputOffsetIsAdjustedByKeyboardWithinItsLimits() {
@@ -846,7 +946,7 @@ TestCase {
     }
     function test_noAudioOutputSaysSo() {
         const panel = openPlayback();
-        driver.setLocalAudioOutputs([], []);
+        verify(driver.setLocalAudioOutputs([], []));
         const choice = findChild(panel, "audio-output-device");
         tryCompare(choice, "count", 1);
         compare(choice.currentText, "Padrão do sistema");
@@ -946,6 +1046,293 @@ TestCase {
             verify(!findChild(feedback, "audio-output-device-note").visible);
         } finally {
             driver.resetLocalScenario();
+        }
+    }
+    // F12: from System, → chooses Light and → again Dark; Space on the chosen one and Tab passing through choose nothing.
+    function test_themeAndMotionSaveOnlyWhenChosen() {
+        verify(localPresenter.setThemePreference(PlayerPresenter.SystemTheme) || localPresenter.themePreference === PlayerPresenter.SystemTheme);
+        verify(localPresenter.setMotionPreference(PlayerPresenter.SystemMotion) || localPresenter.motionPreference === PlayerPresenter.SystemMotion);
+        const panel = openSettings(productShellComponent);
+        const contract = panel.contract;
+        compare(contract, testProductUiContract); // qmllint disable unqualified
+        const appearance = findChild(panel, "preferences-appearance");
+        mouseClick(appearance);
+        tryCompare(panel, "section", 2);
+        const section = findChild(panel, "preferences-section");
+        const theme = findChild(panel, "theme-mode");
+        const motion = findChild(panel, "motion-mode");
+        tryVerify(() => theme.visible && motion.visible);
+        const expected = [
+            {
+                choice: theme,
+                label: "Tema",
+                options: ["Sistema", "Claro", "Escuro"]
+            },
+            {
+                choice: motion,
+                label: "Movimento",
+                options: ["Sistema", "Reduzido"]
+            }
+        ];
+        for (const entry of expected) {
+            const choice = entry.choice;
+            verify(choice instanceof AuroraSegmented, choice.objectName + " is a segmented choice");
+            verify(inside(choice, section));
+            compare(choice.label, entry.label);
+            compare(choice.Accessible.name, entry.label);
+            compare(choice.options.length, entry.options.length);
+            for (let index = 0; index < entry.options.length; ++index) {
+                compare(choice.options[index], entry.options[index]);
+                compare(findChild(choice, choice.objectName + "-" + index).Accessible.name, entry.options[index]);
+            }
+            compare(choice.currentIndex, 0);
+            const row = findChild(panel, "preferences-row-" + choice.objectName);
+            verify(row && row.visible && inside(choice, row));
+            compare(row.label, entry.label);
+            compare(findChild(row, "settings-row-label").text, entry.label);
+        }
+        const themeSystem = findChild(theme, "theme-mode-0");
+        const themeLight = findChild(theme, "theme-mode-1");
+        const themeDark = findChild(theme, "theme-mode-2");
+        const motionSystem = findChild(motion, "motion-mode-0");
+        const motionReduced = findChild(motion, "motion-mode-1");
+
+        // Tab passing through both choices writes nothing, and the page ends after the motion choice.
+        activatedSpy.target = theme;
+        activatedSpy.clear();
+        appearance.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        tryCompare(themeSystem, "activeFocus", true);
+        keyClick(Qt.Key_Tab);
+        tryCompare(motionSystem, "activeFocus", true);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => !shell.isInside(shell.activeFocusItem, panel.contentItem), 5000, "the motion choice is the last stop of the page");
+        keyClick(Qt.Key_Backtab);
+        tryCompare(motionSystem, "activeFocus", true);
+        keyClick(Qt.Key_Backtab);
+        tryCompare(themeSystem, "activeFocus", true);
+        compare(activatedSpy.count, 0);
+        compare(localPresenter.themePreference, PlayerPresenter.SystemTheme);
+        compare(localPresenter.motionPreference, PlayerPresenter.SystemMotion);
+
+        // The arrows move and choose; each choice is written and the contract follows it.
+        keyClick(Qt.Key_Right);
+        tryCompare(themeLight, "activeFocus", true);
+        compare(activatedSpy.count, 1);
+        compare(localPresenter.themePreference, PlayerPresenter.LightTheme);
+        compare(theme.currentIndex, 1);
+        tryVerify(() => !contract.darkTheme, 5000, "the light theme is applied");
+        keyClick(Qt.Key_Right);
+        tryCompare(themeDark, "activeFocus", true);
+        compare(activatedSpy.count, 2);
+        compare(localPresenter.themePreference, PlayerPresenter.DarkTheme);
+        compare(theme.currentIndex, 2);
+        tryVerify(() => contract.darkTheme, 5000, "the dark theme is applied");
+        keyClick(Qt.Key_Space);
+        compare(activatedSpy.count, 2, "Space on the chosen option does not choose again");
+        compare(localPresenter.themePreference, PlayerPresenter.DarkTheme);
+        // After a choice by keyboard, the choice still follows the preference.
+        verify(localPresenter.setThemePreference(PlayerPresenter.SystemTheme));
+        tryCompare(theme, "currentIndex", 0);
+        verify(localPresenter.setThemePreference(PlayerPresenter.LightTheme));
+        tryCompare(theme, "currentIndex", 1);
+        compare(activatedSpy.count, 2);
+
+        activatedSpy.target = motion;
+        activatedSpy.clear();
+        motionSystem.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(motionSystem, "activeFocus", true);
+        compare(activatedSpy.count, 0);
+        compare(localPresenter.motionPreference, PlayerPresenter.SystemMotion);
+        keyClick(Qt.Key_Right);
+        tryCompare(motionReduced, "activeFocus", true);
+        compare(activatedSpy.count, 1);
+        compare(localPresenter.motionPreference, PlayerPresenter.ReducedMotion);
+        compare(motion.currentIndex, 1);
+        tryVerify(() => contract.reducedMotion, 5000, "reduced motion is applied");
+        keyClick(Qt.Key_Space);
+        compare(activatedSpy.count, 1);
+        compare(localPresenter.motionPreference, PlayerPresenter.ReducedMotion);
+        verify(localPresenter.setMotionPreference(PlayerPresenter.SystemMotion));
+        tryCompare(motion, "currentIndex", 0);
+        compare(activatedSpy.count, 1);
+        verifyPageCycle(panel, [findChild(panel, "preferences-general"), findChild(panel, "preferences-playback"), appearance, themeLight, motionSystem]);
+    }
+    function test_highContrastNoteUsesTheNewText() {
+        driver.setHighContrast(true, false);
+        const panel = openSettings(localShellComponent);
+        mouseClick(findChild(panel, "preferences-appearance"));
+        tryCompare(panel, "section", 2);
+        const note = findChild(panel, "preferences-high-contrast-note");
+        verify(note instanceof AuroraNotice, "the note is the Aurora notice");
+        tryVerify(() => note.visible);
+        compare(note.tone, AuroraNotice.Info);
+        compare(note.Accessible.name, "O alto contraste do Windows está ligado. O tema escolhido volta quando você desligá-lo.");
+        compare(note.Accessible.id, "preferences-high-contrast-note");
+        compare(findChild(note, "notice-text").text, "O alto contraste do Windows está ligado. O tema escolhido volta quando você desligá-lo.");
+        verify(!note.primaryButton.visible && !note.moreButton.visible, "the note has no actions");
+        verify(inside(note, findChild(panel, "preferences-section")));
+        const theme = findChild(panel, "theme-mode");
+        verify(waitForPolish(shell));
+        verify(note.mapToItem(null, 0, 0).y + note.height <= theme.mapToItem(null, 0, 0).y, "the note sits at the top of the card");
+        verifyInsideWindow(note);
+        driver.setHighContrast(false, false);
+        tryVerify(() => !note.visible, 5000, "without high contrast, the note goes away");
+    }
+    // The Aurora page with the fixture's folder journey (tst_preferences): the path in plain text and the picker that gives the focus back.
+    function test_downloadFolderPickerReturnsFocus() {
+        const panel = openSettings(localShellComponent);
+        const contract = panel.contract;
+        const tab = findChild(panel, "preferences-downloads");
+        verify(tab && !tab.visible, "no downloads tab without downloads");
+
+        const downloads = createTemporaryObject(downloadsComponent, testCase);
+        downloads.downloadDirectory = Qt.resolvedUrl(".");
+        shell.downloads = downloads;
+        tryCompare(tab, "visible", true);
+        compare(tab.iconName, "download");
+        compare(tab.text, "Downloads");
+        mouseClick(tab);
+        tryCompare(panel, "section", 3);
+        const folder = findChild(panel, "preferences-download-directory");
+        const button = findChild(panel, "preferences-change-download-directory");
+        const feedback = findChild(panel, "preferences-download-directory-feedback");
+        const picker = findChild(shell, "preferences-download-directory-picker");
+        verify(folder && feedback && picker);
+        tryVerify(() => button.visible);
+        verify(inside(folder, findChild(panel, "preferences-section")));
+
+        const row = findChild(panel, "preferences-row-preferences-download-directory");
+        verify(row && row.visible);
+        compare(row.label, "Pasta padrão de downloads");
+        compare(findChild(row, "settings-row-label").text, "Pasta padrão de downloads");
+        verify(row.stackedLayout, "the folder row is always stacked");
+        verify(inside(folder, row) && inside(button, row) && inside(feedback, row));
+
+        // The path: plain text in the caption size, on the canvas, cut in the middle, whole in the accessible name.
+        compare(folder.text, "C:/Audio/Downloads");
+        compare(folder.textFormat, Text.PlainText);
+        compare(folder.Accessible.name, "C:/Audio/Downloads");
+        compare(folder.Accessible.role, Accessible.StaticText);
+        compare(folder.font.family, contract.bodyFontFamily);
+        compare(folder.font.pixelSize, contract.typeCaption);
+        compare(folder.elide, Text.ElideMiddle);
+        const well = findChild(panel, "preferences-download-directory-well");
+        verify(well && inside(folder, well));
+        compare(well.height, 36);
+        compare(well.radius, contract.radiusControl);
+        verify(Qt.colorEqual(well.color, contract.canvasColor), String(well.color));
+        const longPath = "C:/Users/Ouvinte/Documents/" + "Musica/Downloads/Colecoes/Gravacoes ao vivo/Edicoes especiais/".repeat(4) + "<b>Novembro</b>";
+        downloads.downloadDirectoryText = longPath;
+        tryCompare(folder, "text", longPath);
+        compare(folder.Accessible.name, longPath, "the accessible name keeps the whole path");
+        verify(folder.implicitWidth > folder.width, "the long path is wider than its well");
+        tryVerify(() => folder.truncated, 5000, "a long path is cut in the middle");
+        verify(folder.width <= well.width + 0.5);
+        downloads.downloadDirectoryText = "C:/Audio/Downloads";
+
+        verify(button instanceof AuroraButton, "the change folder button is an Aurora button");
+        compare(button.kind, AuroraButton.Tonal);
+        compare(button.iconName, "folder-open");
+        compare(button.text, "Alterar pasta…");
+        verifyControl(button, "Alterar pasta…");
+        downloads.downloadDirectoryPending = true;
+        tryCompare(button, "enabled", false);
+        downloads.downloadDirectoryPending = false;
+        tryCompare(button, "enabled", true);
+
+        // Cancelling writes nothing and gives the focus back to the button.
+        button.forceActiveFocus(Qt.TabFocusReason);
+        verify(!panel.blockingUiOpen);
+        keyClick(Qt.Key_Return);
+        tryCompare(picker, "visible", true);
+        verify(panel.blockingUiOpen, "the open picker blocks the page");
+        tryVerify(() => !button.activeFocus, 5000, "the open picker holds the focus");
+        picker.reject();
+        tryCompare(picker, "visible", false);
+        compare(downloads.folderChanges, 0);
+        tryCompare(button, "activeFocus", true);
+        verify(!panel.blockingUiOpen);
+
+        // Accepting writes the chosen folder; the status shows below and the focus comes back.
+        keyClick(Qt.Key_Return);
+        tryCompare(picker, "visible", true);
+        tryVerify(() => !button.activeFocus, 5000, "the open picker holds the focus");
+        const selected = Qt.resolvedUrl("..");
+        picker.selectedFolder = selected;
+        compare(picker.selectedFolder.toString(), selected.toString());
+        picker.accept();
+        tryCompare(picker, "visible", false);
+        compare(downloads.folderChanges, 1);
+        compare(downloads.requestedDirectory.toString(), selected.toString());
+        downloads.downloadDirectoryText = "D:/Música/MP3";
+        downloads.downloadDirectoryStatus = "Pasta atualizada.";
+        tryCompare(folder, "text", "D:/Música/MP3");
+        tryCompare(feedback, "text", "Pasta atualizada.");
+        verify(feedback.visible);
+        compare(feedback.Accessible.name, "Pasta atualizada.");
+        compare(feedback.font.pixelSize, contract.typeCaption);
+        tryCompare(button, "activeFocus", true);
+        // The focus comes back by Qt.callLater; once it has, the section is one Tab stop: the button, after the tabs.
+        flushCallLater();
+        verifyPageCycle(panel, [findChild(panel, "preferences-general"), findChild(panel, "preferences-playback"), findChild(panel, "preferences-appearance"), tab, button]);
+
+        // New downloads under an open picker close it, and a late accept writes nothing.
+        button.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryCompare(picker, "visible", true);
+        shell.downloads = createTemporaryObject(downloadsComponent, testCase);
+        tryCompare(picker, "visible", false);
+        picker.accepted();
+        compare(downloads.folderChanges, 1);
+        compare(shell.downloads.folderChanges, 0);
+    }
+    // Side by side, the audio output keeps the right edge of the row even when the refusal below it is wider.
+    function test_audioOutputStaysRightAlignedWithAWideFeedback() {
+        const panel = openPlayback();
+        verify(driver.setLocalAudioOutputs(["first", "second"], ["Saída A", "Saída B"]));
+        const choice = findChild(panel, "audio-output-device");
+        tryCompare(choice, "count", 3);
+        const row = findChild(panel, "preferences-row-audio-output-device");
+        verify(!row.stackedLayout, "the row is side by side in the wide window");
+        verify(waitForPolish(shell));
+        const rightEdge = () => choice.mapToItem(row, 0, 0).x + choice.width;
+        compare(rightEdge(), row.width);
+        driver.rejectNextLocalAudioOutputSelection();
+        selectChoice(choice, 1, 0);
+        const error = findChild(panel, "audio-output-device-error");
+        tryVerify(() => error.visible);
+        verify(error.width > choice.width, "the refusal is wider than the choice: " + error.width + " > " + choice.width);
+        verify(waitForPolish(shell));
+        tryVerify(() => Math.abs(rightEdge() - row.width) < 0.5, 5000, "the choice keeps the right edge of the row: " + rightEdge() + " of " + row.width);
+    }
+    // The fixture keeps the room offset field of today, with the one signed format of the room.
+    function test_fixtureRoomOutputOffsetShowsTheSignedFormat() {
+        const panel = openSettings(fixtureShellComponent);
+        mouseClick(findChild(panel, "preferences-playback"));
+        tryCompare(panel, "section", 1);
+        const field = findChild(panel, "room-output-offset");
+        verify(field && field.visible);
+        verify(!(field instanceof AuroraStepper), "the fixture keeps its own field");
+        const cases = [
+            {
+                value: 490,
+                text: "+490 ms"
+            },
+            {
+                value: 0,
+                text: "0 ms"
+            },
+            {
+                value: -10,
+                text: "−10 ms"
+            }
+        ];
+        for (const entry of cases) {
+            verify(fixturePresenter.setRoomOutputOffsetMs(entry.value) || fixturePresenter.roomOutputOffsetMs === entry.value);
+            tryCompare(field, "value", entry.value);
+            compare(field.displayText, entry.text);
+            compare(field.contentItem.text, entry.text);
         }
     }
 }

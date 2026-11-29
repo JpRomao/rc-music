@@ -280,6 +280,31 @@ TestCase {
         verify(mark.visible);
         sameColor(mark.color, contract.accentColor, "marca da opção atual");
     }
+    // Os nomes vêm de fora (uma saída de áudio, um cargo digitado): valor e opções aparecem como estão, nunca como marcação.
+    function test_selectShowsNamesAsPlainText() {
+        const s = hostSelect({
+            label: "Saída de áudio",
+            model: ["<b>x</b>", "y"],
+            currentIndex: 0
+        });
+        compare(s.contentItem.text, "<b>x</b>");
+        compare(s.contentItem.textFormat, Text.PlainText);
+        s.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Space);
+        tryVerify(() => s.popup.opened);
+        const list = s.popup.contentItem;
+        tryVerify(() => list.itemAtIndex(0) !== null);
+        let label = null;
+        for (const item of list.itemAtIndex(0).contentItem.children) {
+            if (item instanceof Text)
+                label = item;
+        }
+        verify(label, "a opção tem um texto");
+        compare(label.text, "<b>x</b>");
+        compare(label.textFormat, Text.PlainText);
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !s.popup.visible);
+    }
 
     function test_fieldInputCarriesControlId() {
         const h = createTemporaryObject(fieldHostComponent, testCase);

@@ -8,9 +8,9 @@ import MusicPlayer.M0
 // The Aurora Settings page: editorial header, a column of tabs and one section card at a time.
 // PreferencesPanel keeps the state and the rules; this item draws them and answers the calls the
 // panel makes through its content facade (focusFirst, nicknameText and kin).
-// The General and Playback sections are the Aurora ones. Appearance, Downloads and Profile are, for
-// now, copies of the sections of PreferencesLegacyContent as the inline page drew them; each one is
-// rewritten in its own task of the redesign.
+// The General, Playback, Appearance and Downloads sections are the Aurora ones. Profile is, for now, a
+// copy of the section of PreferencesLegacyContent as the inline page drew it; it is rewritten in its own
+// task of the redesign.
 ColumnLayout {
     id: root
 
@@ -362,6 +362,8 @@ ColumnLayout {
                             label: labels.audioOutput
                             description: audioOutputFeedback.text
                             width: Math.min(280, audioOutputRow.controlWidth)
+                            // Side by side, the slot can be as wide as the feedback below: the choice keeps the right edge of the row.
+                            x: audioOutputRow.stackedLayout ? 0 : parent.width - width
                             model: [labels.systemDefaultAudioOutput].concat(root.panel.audioOutputDevices.map(device => device.label))
                             currentIndex: root.panel.selectedAudioOutputIndex
                             displayText: currentIndex < 0 ? labels.missingAudioOutput : currentText
@@ -401,7 +403,7 @@ ColumnLayout {
                                 objectName: "audio-output-device-note"
                                 visible: !audioOutputFeedback.rejected
                                 width: Math.min(implicitWidth, audioOutputRow.controlWidth)
-                                text: audioOutputFeedback.rejected ? "" : audioOutputFeedback.text
+                                text: audioOutputFeedback.text
                                 textFormat: Text.PlainText
                                 wrapMode: Text.WordWrap
                                 font.family: root.panel.contract.bodyFontFamily
@@ -415,7 +417,8 @@ ColumnLayout {
                                 contract: root.panel.contract
                                 maximumWidth: audioOutputRow.controlWidth
                                 tone: AuroraFeedback.Error
-                                text: audioOutputFeedback.rejected ? audioOutputFeedback.text : ""
+                                text: audioOutputFeedback.text
+                                visible: audioOutputFeedback.rejected
                                 Accessible.ignored: true
                             }
                         }
@@ -455,91 +458,126 @@ ColumnLayout {
                 }
                 ColumnLayout {
                     id: appearanceSection
-                    spacing: root.panel.contract.spacingUnit
-                    RowLayout {
+                    spacing: 0
+
+                    // While high contrast is on, it rules the colors: the note says so, above the choices.
+                    AuroraNotice {
                         Layout.fillWidth: true
-                        Layout.topMargin: root.panel.contract.spacingUnit * 2
-                        Layout.bottomMargin: root.panel.contract.spacingUnit * 2
-                        spacing: root.panel.contract.spacingUnit * 3
-                        PreferenceChoice {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
+                        Layout.topMargin: 14
+                        contract: root.panel.contract
+                        controlId: "preferences-high-contrast-note"
+                        tone: AuroraNotice.Info
+                        text: labels.highContrastActive
+                        visible: root.panel.contract.highContrast
+                    }
+                    SettingsRow {
+                        id: themeRow
+                        Layout.fillWidth: true
+                        contract: root.panel.contract
+                        controlId: "theme-mode"
+                        label: labels.theme
+
+                        AuroraSegmented {
+                            id: themeChoice
                             contract: root.panel.contract
                             controlId: "theme-mode"
                             label: labels.theme
                             options: [root.panel.contract.themeSystem, root.panel.contract.themeLight, root.panel.contract.themeDark]
-                            selected: root.panel.presenter.themePreference === PlayerPresenter.DarkTheme ? 2 : (root.panel.presenter.themePreference === PlayerPresenter.LightTheme ? 1 : 0)
-                            onValueActivated: index => root.panel.presenter.setThemePreference([PlayerPresenter.SystemTheme, PlayerPresenter.LightTheme, PlayerPresenter.DarkTheme][index])
+                            maximumWidth: themeRow.controlWidth
+                            onActivated: index => root.panel.presenter.setThemePreference([PlayerPresenter.SystemTheme, PlayerPresenter.LightTheme, PlayerPresenter.DarkTheme][index])
                         }
-                        PreferenceChoice {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
+                    }
+                    // The choice follows the preference; choosing assigns currentIndex, so a plain binding would break.
+                    Binding {
+                        target: themeChoice
+                        property: "currentIndex"
+                        value: root.panel.presenter.themePreference === PlayerPresenter.DarkTheme ? 2 : (root.panel.presenter.themePreference === PlayerPresenter.LightTheme ? 1 : 0)
+                    }
+                    SettingsRow {
+                        id: motionRow
+                        Layout.fillWidth: true
+                        contract: root.panel.contract
+                        controlId: "motion-mode"
+                        label: labels.motion
+                        last: true
+
+                        AuroraSegmented {
+                            id: motionChoice
                             contract: root.panel.contract
                             controlId: "motion-mode"
                             label: labels.motion
                             options: [root.panel.contract.motionSystem, root.panel.contract.motionReduced]
-                            selected: root.panel.presenter.motionPreference === PlayerPresenter.ReducedMotion ? 1 : 0
-                            onValueActivated: index => root.panel.presenter.setMotionPreference(index === 1 ? PlayerPresenter.ReducedMotion : PlayerPresenter.SystemMotion)
+                            maximumWidth: motionRow.controlWidth
+                            onActivated: index => root.panel.presenter.setMotionPreference(index === 1 ? PlayerPresenter.ReducedMotion : PlayerPresenter.SystemMotion)
                         }
                     }
-                    Text {
-                        objectName: "preferences-high-contrast-note"
-                        Layout.fillWidth: true
-                        Layout.bottomMargin: root.panel.contract.spacingUnit * 2
-                        text: labels.highContrastActive
-                        textFormat: Text.PlainText
-                        wrapMode: Text.WordWrap
-                        color: root.panel.contract.textSecondaryColor
-                        visible: root.panel.contract.highContrast
-                        Accessible.id: objectName
-                        Accessible.name: text
+                    Binding {
+                        target: motionChoice
+                        property: "currentIndex"
+                        value: root.panel.presenter.motionPreference === PlayerPresenter.ReducedMotion ? 1 : 0
                     }
                 }
                 ColumnLayout {
                     id: downloadsSection
-                    spacing: root.panel.contract.spacingUnit
+                    spacing: 0
 
-                    Text {
+                    SettingsRow {
+                        id: downloadDirectoryRow
                         Layout.fillWidth: true
-                        Layout.topMargin: root.panel.contract.spacingUnit * 2
-                        color: root.panel.contract.textPrimaryColor
-                        text: labels.downloadDirectory
-                        textFormat: Text.PlainText
-                    }
-                    Text {
-                        Accessible.name: text
-                        Accessible.role: Accessible.StaticText
-                        Layout.fillWidth: true
-                        color: root.panel.contract.textSecondaryColor
-                        maximumLineCount: 3
-                        elide: Text.ElideMiddle
-                        objectName: "preferences-download-directory"
-                        text: root.panel.downloadFolderAvailable ? root.panel.downloads.downloadDirectoryText : ""
-                        textFormat: Text.PlainText
-                        wrapMode: Text.WrapAnywhere
-                    }
-                    AccessibleTransportButton {
-                        id: changeDownloadDirectoryButton
-
                         contract: root.panel.contract
-                        enabled: root.panel.downloadFolderAvailable && root.panel.downloads.downloadDirectoryPending !== true && !root.panel.presenter.exiting
-                        objectName: "preferences-change-download-directory"
-                        text: labels.changeDownloadDirectory
-                        accessibleName: labels.changeDownloadDirectory
+                        controlId: "preferences-download-directory"
+                        label: labels.downloadDirectory
+                        stacked: true
+                        last: true
 
-                        onClicked: root.panel.chooseDownloadDirectory()
-                    }
-                    Text {
-                        Accessible.name: text
-                        Accessible.role: Accessible.StaticText
-                        Layout.fillWidth: true
-                        Layout.bottomMargin: root.panel.contract.spacingUnit * 2
-                        color: root.panel.contract.textSecondaryColor
-                        objectName: "preferences-download-directory-feedback"
-                        text: root.panel.downloadFolderAvailable ? root.panel.downloads.downloadDirectoryStatus : ""
-                        textFormat: Text.PlainText
-                        visible: text.length > 0
-                        wrapMode: Text.Wrap
+                        // The path on the canvas, cut in the middle when it does not fit; the accessible name keeps it whole.
+                        Rectangle {
+                            objectName: "preferences-download-directory-well"
+                            width: downloadDirectoryRow.controlWidth
+                            height: 36
+                            radius: root.panel.contract.radiusControl
+                            color: root.panel.contract.canvasColor
+
+                            Text {
+                                objectName: "preferences-download-directory"
+                                x: 12
+                                width: Math.max(0, parent.width - 24)
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.panel.downloadFolderAvailable ? root.panel.downloads.downloadDirectoryText : ""
+                                textFormat: Text.PlainText
+                                elide: Text.ElideMiddle
+                                font.family: root.panel.contract.bodyFontFamily
+                                font.pixelSize: root.panel.contract.typeCaption
+                                color: root.panel.contract.textPrimaryColor
+                                Accessible.role: Accessible.StaticText
+                                Accessible.id: objectName
+                                Accessible.name: text
+                            }
+                        }
+                        AuroraButton {
+                            id: changeDownloadDirectoryButton
+                            contract: root.panel.contract
+                            controlId: "preferences-change-download-directory"
+                            kind: AuroraButton.Tonal
+                            iconName: "folder-open"
+                            text: labels.changeDownloadDirectory
+                            enabled: root.panel.downloadFolderAvailable && root.panel.downloads.downloadDirectoryPending !== true && !root.panel.presenter.exiting
+                            onClicked: root.panel.chooseDownloadDirectory()
+                        }
+                        Text {
+                            objectName: "preferences-download-directory-feedback"
+                            width: downloadDirectoryRow.controlWidth
+                            visible: text.length > 0
+                            text: root.panel.downloadFolderAvailable ? root.panel.downloads.downloadDirectoryStatus : ""
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            font.family: root.panel.contract.bodyFontFamily
+                            font.pixelSize: root.panel.contract.typeCaption
+                            color: root.panel.contract.textSecondaryColor
+                            Accessible.role: Accessible.StaticText
+                            Accessible.id: objectName
+                            Accessible.name: text
+                        }
                     }
                 }
                 ColumnLayout {
