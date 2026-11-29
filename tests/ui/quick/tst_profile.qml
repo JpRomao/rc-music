@@ -13,6 +13,8 @@ TestCase {
     readonly property string invalidNickname: "Use de 1 a 32 caracteres, sem espaços repetidos nem caracteres especiais."
     // The frozen fixture keeps the texts of the M0 shell.
     readonly property string unavailableProfile: "Não foi possível ler o seu perfil, ou ele foi criado por uma versão mais nova do RC Music. Ele não será alterado até você fechar o RC Music."
+    readonly property string setupMessage: "Escolha um apelido e um avatar. Eles aparecem para quem ouvir música junto com você. Dá para mudar depois em Configurações > Perfil."
+    readonly property string legacySetupMessage: "Escolha um apelido e um avatar. Eles aparecem para quem ouvir música junto com você. Dá para mudar depois em Configurações."
     readonly property string legacyInvalidNickname: "O apelido precisa ter de 1 a 32 caracteres, numa linha só, sem espaços repetidos nem caracteres especiais."
     readonly property string legacyUnavailable: "O perfil não pode ser lido ou foi criado por uma versão mais recente do RC Music. Ele não será alterado nesta execução."
     property var shell
@@ -101,6 +103,7 @@ TestCase {
             shell.destroy();
         shell = null;
         localPresenter.setThemePreference(PlayerPresenter.SystemTheme);
+        driver.setHighContrast(false, false);
         wait(0);
     }
     function createShell(component, width, height) {
@@ -776,6 +779,7 @@ TestCase {
         const setupError = findChild(shell, "profile-nickname-error");
         tryVerify(() => setupError.visible);
         compare(setupError.text, legacyInvalidNickname);
+        compare(dialogChild(setupDialog(), "dialog-subtitle").text, legacySetupMessage);
         shell.destroy();
         shell = null;
         wait(0);
@@ -799,5 +803,247 @@ TestCase {
         const feedback = findChild(shell, "preferences-profile-feedback");
         tryVerify(() => feedback.visible);
         compare(feedback.text, legacyInvalidNickname);
+    }
+
+    // QtTest does not walk into a popup: the search starts at the item of the popup, as child() in tst_aurora_dialogs.
+    function dialogChild(dialog, name) {
+        const found = findChild(dialog.contentItem.parent, name);
+        verify(found, "missing child " + name);
+        return found;
+    }
+    function sameColor(actual, expected, context) {
+        verify(Qt.colorEqual(actual, expected), context + ": " + actual + " != " + expected);
+    }
+    // The scrims shown in the window right now.
+    function shownScrims() {
+        const found = [];
+        for (const item of shell.Overlay.overlay.children) {
+            if (item.objectName === "dialog-scrim" && item.visible && item.opacity > 0)
+                found.push(item);
+        }
+        return found;
+    }
+    function verifyRoundOptions(picker, context) {
+        tryVerify(() => picker.count === 20);
+        for (let index = 0; index < 20; ++index) {
+            tryVerify(() => picker.itemAtIndex(index) !== null);
+            const avatar = optionAvatar(picker.itemAtIndex(index));
+            verify(avatar instanceof AuroraAvatar, context + ": option " + index + " draws a round Aurora avatar");
+            sameColor(avatar.backgroundColor, picker.avatarBackgroundColor, context + ": corners of option " + index);
+        }
+    }
+
+    function test_setupDialogLooksLikeTheAuroraDialog() {
+        createShell();
+        const dialog = waitForSetup();
+        const contract = dialog.contract;
+        verify(dialog instanceof AuroraDialog, "the first use is an Aurora dialog");
+        const scrims = shownScrims();
+        compare(scrims.length, 1, "the scrim of the dialog covers the window");
+        compare(scrims[0].width, shell.width);
+        compare(scrims[0].height, shell.height);
+        sameColor(scrims[0].color, contract.scrimColor, "scrim");
+
+        const title = dialogChild(dialog, "dialog-title");
+        compare(title.text, "Como você quer aparecer?");
+        compare(title.font.family, contract.headingFontFamily);
+        compare(title.font.pixelSize, contract.typeHeading);
+        const subtitle = dialogChild(dialog, "dialog-subtitle");
+        verify(subtitle.visible);
+        compare(subtitle.text, setupMessage);
+        verify(subtitle.text.endsWith("Configurações > Perfil."), "it says where to change it later");
+
+        // The current avatar, round and 72 px, left of the title.
+        const avatar = dialogChild(dialog, "profile-current-avatar");
+        verify(avatar instanceof AuroraAvatar, "the current avatar is the round Aurora avatar");
+        compare(avatar.size, 72);
+        compare(avatar.width, 72);
+        compare(avatar.height, 72);
+        compare(String(avatar.source), avatarFile(7));
+        verify(!avatar.selected, "the current avatar has no selection ring");
+        sameColor(avatar.backgroundColor, contract.surfaceRaisedColor, "corners of the current avatar");
+        verify(inside(avatar, dialogChild(dialog, "dialog-header")), "the avatar is in the header");
+        verify(leftOf(avatar) + avatar.width <= leftOf(title), "the avatar is left of the title");
+        verify(topOf(avatar) < topOf(title) + title.height && topOf(avatar) + avatar.height > topOf(title), "the avatar is on the title's line");
+
+        // Nothing closes it: no ×, and Esc does not count.
+        verify(!dialog.closable);
+        verify(!dialog.closeItem.visible, "no close button");
+        compare(dialog.closePolicy, Popup.NoAutoClose);
+
+        // The body: the nickname row, then the avatar row with the round grid on the color of the dialog.
+        const field = findChild(shell, "profile-nickname");
+        const picker = dialogChild(dialog, "profile-avatar-picker");
+        const nicknameRow = dialogChild(dialog, "profile-row-nickname");
+        const avatarRow = dialogChild(dialog, "profile-row-avatar");
+        verify(inside(field, nicknameRow) && inside(picker, avatarRow));
+        compare(findChild(nicknameRow, "settings-row-label").text, "Apelido");
+        compare(findChild(avatarRow, "settings-row-label").text, "Avatar");
+        verify(nicknameRow.stackedLayout && avatarRow.stackedLayout, "both rows are stacked");
+        verify(topOf(nicknameRow) + nicknameRow.height <= topOf(avatarRow) + 0.5, "the nickname row comes first");
+        verify(!findChild(dialog.contentItem.parent, "preferences-row-nickname"), "the rows do not take the names of the Settings rows");
+        sameColor(picker.avatarBackgroundColor, contract.surfaceRaisedColor, "corners of the grid");
+        verifyRoundOptions(picker, "first use");
+    }
+    // The fixture draws the same pieces: the grid of the first use and the one of its Settings dialog sit on the raised surface.
+    function test_fixtureAvatarGridsTakeTheRaisedSurface() {
+        createShell(fixtureShellComponent);
+        const dialog = waitForSetup();
+        const setupPicker = dialogChild(dialog, "profile-avatar-picker");
+        sameColor(setupPicker.avatarBackgroundColor, dialog.contract.surfaceRaisedColor, "first use of the fixture");
+        verifyRoundOptions(setupPicker, "first use of the fixture");
+        shell.destroy();
+        shell = null;
+        wait(0);
+
+        fakeProfile.needsSetup = false;
+        fakeProfile.nickname = "Bia";
+        createShell(fixtureShellComponent);
+        shell.openPreferences();
+        const tab = findChild(shell, "preferences-profile");
+        tryVerify(() => tab && tab.visible);
+        mouseClick(tab);
+        const picker = findChild(shell, "preferences-profile-avatar-picker");
+        tryVerify(() => picker.visible);
+        sameColor(picker.avatarBackgroundColor, shell.uiContract.surfaceRaisedColor, "Settings of the fixture");
+        verifyRoundOptions(picker, "Settings of the fixture");
+    }
+    function test_continueLooksDisabledUntilTheNicknameIsValid_data() {
+        return [
+            {
+                tag: "standard",
+                highContrast: false
+            },
+            {
+                tag: "high-contrast",
+                highContrast: true
+            }
+        ];
+    }
+    function test_continueLooksDisabledUntilTheNicknameIsValid(data) {
+        driver.setHighContrast(data.highContrast, false);
+        createShell(productShellComponent);
+        tryCompare(productContract, "highContrast", data.highContrast);
+        const dialog = waitForSetup();
+        const button = dialogChild(dialog, "profile-continue");
+        verify(button instanceof AuroraButton, "Continue is an Aurora button");
+        compare(button.kind, AuroraButton.Primary);
+        compare(button.iconName, "arrow");
+        compare(button.text, "Continuar");
+        compare(button.Accessible.name, "Continuar");
+        verify(inside(button, dialogChild(dialog, "dialog-footer")), "Continue is in the footer");
+        const label = findChild(button, "button-label");
+        verify(!button.enabled);
+        if (data.highContrast) {
+            compare(button.opacity, 1, "high contrast changes the color instead of fading");
+            sameColor(label.color, productContract.disabledTextColor, "disabled label");
+        } else {
+            compare(button.opacity, 0.4, "the disabled opacity of the piece");
+        }
+        typeText("Ana");
+        tryVerify(() => button.enabled);
+        compare(button.opacity, 1);
+        sameColor(label.color, productContract.accentTextColor, "enabled label");
+    }
+    function test_nicknameErrorSitsUnderTheField() {
+        createShell();
+        const dialog = waitForSetup();
+        const contract = dialog.contract;
+        const field = findChild(shell, "profile-nickname");
+        const picker = dialogChild(dialog, "profile-avatar-picker");
+        const error = dialogChild(dialog, "profile-nickname-error");
+        const row = dialogChild(dialog, "profile-row-nickname");
+        typeText("Ana  Bia");
+        tryVerify(() => error.visible);
+        compare(error.text, invalidNickname);
+        compare(error.font.family, contract.bodyFontFamily);
+        compare(error.font.pixelSize, contract.typeCaption);
+        sameColor(error.color, contract.errorColor, "error");
+        verify(inside(field, row) && inside(error, row), "the error belongs to the nickname row");
+        verify(waitForPolish(shell));
+        const fieldBottom = topOf(field) + field.height;
+        verify(topOf(error) >= fieldBottom - 0.5, "the error is under the field");
+        verify(topOf(error) - fieldBottom <= 8, "the error is right under the field: " + (topOf(error) - fieldBottom));
+        verify(topOf(error) + error.height <= topOf(picker), "the error is above the grid");
+        verify(Math.abs(leftOf(error) - leftOf(field)) <= 4.5, "the error lines up with the field");
+        compare(field.Accessible.description, invalidNickname);
+
+        // A failed save shows its own reason in the same place; editing hides it.
+        keyClick(Qt.Key_A, Qt.ControlModifier);
+        typeText("Ana");
+        tryVerify(() => !error.visible);
+        compare(field.Accessible.description, "");
+        fakeProfile.saveResult = false;
+        keyClick(Qt.Key_Return);
+        compare(fakeProfile.nicknames, ["Ana"]);
+        tryVerify(() => error.visible);
+        compare(error.text, "Não foi possível salvar o perfil. Tente novamente.");
+        compare(field.Accessible.description, "Não foi possível salvar o perfil. Tente novamente.");
+        typeText("x");
+        tryVerify(() => !error.visible);
+    }
+    // At 720x520 the dialog keeps a margin of 24 around it; with the error of a failed save the body is taller than
+    // the room left and scrolls inside, and each Tab stop is in view with its focus ring.
+    function test_setupDialogFitsTheMinimumWindow() {
+        fakeProfile.saveResult = false;
+        createShell(shellComponent, 720, 520);
+        const dialog = waitForSetup();
+        verify(waitForPolish(shell));
+        compare(dialog.width, Math.min(640, shell.width - 48));
+        const box = dialog.contentItem.parent;
+        verifyInsideWindow(box);
+        verify(Math.abs(leftOf(box) - (shell.width - box.width) / 2) <= 1, "centered horizontally");
+        const scroll = dialogChild(dialog, "dialog-scroll");
+        const view = scroll.contentItem;
+        const field = findChild(shell, "profile-nickname");
+        const picker = dialogChild(dialog, "profile-avatar-picker");
+        const continueButton = dialogChild(dialog, "profile-continue");
+        verify(inside(field, scroll) && inside(picker, scroll), "the body is in the scrolling part of the dialog");
+        // The grid takes the columns that fit the body.
+        verify(picker.columns >= 4 && picker.columns * picker.cellSize <= scroll.availableWidth, picker.columns + " columns in " + scroll.availableWidth);
+        verify(picker.columns === 10 || (picker.columns + 1) * picker.cellSize > scroll.availableWidth, "as many columns as fit");
+
+        typeText("Ana");
+        keyClick(Qt.Key_Return);
+        tryVerify(() => findChild(shell, "profile-nickname-error").visible);
+        verify(waitForPolish(shell));
+        compare(dialog.height, shell.height - 48, "the dialog takes the height of the window, less the margins");
+        verifyInsideWindow(box);
+        tryVerify(() => view.contentHeight > view.height, 5000, "the body is taller than the room it has: " + view.contentHeight + " / " + view.height);
+        // Inside the part of the body in view, with room for the focus ring.
+        function shownInBody(item) {
+            const point = item.mapToItem(view, 0, 0);
+            return point.y - dialog.ringRoom >= -0.5 && point.y + item.height + dialog.ringRoom <= view.height + 0.5;
+        }
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => picker.activeFocus);
+        tryVerify(() => shownInBody(picker), 5000, "the grid is in view");
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => continueButton.activeFocus);
+        verifyInsideWindow(continueButton);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => field.activeFocus);
+        tryVerify(() => shownInBody(field), 5000, "the field is in view");
+    }
+    // Enter in the Settings nickname saves only a change, as the Save button does.
+    function test_enterWithoutAChangeDoesNotSaveAgain() {
+        const panel = openProfileSettings();
+        const field = findChild(panel, "preferences-profile-nickname");
+        const feedback = findChild(panel, "preferences-profile-feedback");
+        field.forceActiveFocus(Qt.TabFocusReason);
+        const before = driver.accessibleAnnouncementCount();
+        keyClick(Qt.Key_Return);
+        compare(fakeProfile.nicknames, [], "the saved nickname is not saved again");
+        compare(driver.accessibleAnnouncementCount(), before);
+        verify(!feedback.visible);
+        keyClick(Qt.Key_End);
+        typeText("x");
+        keyClick(Qt.Key_Return);
+        compare(fakeProfile.nicknames, ["Biax"]);
+        compare(driver.accessibleAnnouncementCount(), before + 1);
+        keyClick(Qt.Key_Return);
+        compare(fakeProfile.nicknames, ["Biax"], "Enter again does not save the same nickname");
+        compare(driver.accessibleAnnouncementCount(), before + 1, "nor announces it again");
+        verify(feedback.visible, "the result of the last save stays");
     }
 }

@@ -111,6 +111,25 @@ TestCase {
             presenter: testPlayerPresenter // qmllint disable unqualified
         }
     }
+    // A row with an action beside its name, on its own.
+    Component {
+        id: rowWithAccessoryComponent
+        SettingsRow {
+            contract: testShellUiContract // qmllint disable unqualified
+            controlId: "probe"
+            label: "Probe"
+            accessory: Rectangle {
+                objectName: "probe-accessory"
+                width: 40
+                height: 20
+            }
+            Rectangle {
+                objectName: "probe-control"
+                width: 40
+                height: 20
+            }
+        }
+    }
 
     function init() {
         verify(fakeDownloads);
@@ -302,6 +321,19 @@ TestCase {
         return panel;
     }
 
+    // The action beside the name only exists in a stacked row: a row that has one stacks at any width.
+    function test_rowWithAnAccessoryIsAlwaysStacked() {
+        const row = createTemporaryObject(rowWithAccessoryComponent, testCase, {
+            width: 700
+        });
+        verify(row);
+        verify(!row.stacked);
+        verify(row.stackedLayout, "a row with an action beside its name stacks at 700 px");
+        const accessory = findChild(row, "probe-accessory");
+        compare(accessory.mapToItem(row, 0, 0).x, row.width - accessory.width, "the action sits at the right end of the name line");
+        const control = findChild(row, "probe-control");
+        verify(control.mapToItem(row, 0, 0).y >= accessory.mapToItem(row, 0, 0).y + accessory.height, "the control goes under the name");
+    }
     function test_onlyOneSettingsContentExists_data() {
         return [
             {

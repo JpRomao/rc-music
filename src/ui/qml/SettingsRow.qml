@@ -17,10 +17,11 @@ Item {
     property bool last: false
     property bool stacked: false
     default property alias control: slot.data
-    // Na linha empilhada, uma ação da linha toda, à direita do nome e antes do controle na ordem de Tab.
+    // Uma ação da linha toda, à direita do nome e antes do controle na ordem de Tab.
+    // Só cabe na linha empilhada: com ela, a linha sempre empilha.
     property alias accessory: accessorySlot.data
 
-    readonly property bool stackedLayout: stacked || width < 480
+    readonly property bool stackedLayout: stacked || width < 480 || accessorySlot.children.length > 0
     // Largura que o controle pode usar: a linha inteira quando empilhada, metade dela lado a lado.
     readonly property real controlWidth: stackedLayout ? width : Math.floor(width / 2)
     readonly property real verticalPadding: 14

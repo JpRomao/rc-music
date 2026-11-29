@@ -43,6 +43,11 @@ ColumnLayout {
     function focusCustomAvatarButton() {
         customAvatarButton.forceActiveFocus(Qt.TabFocusReason);
     }
+    // Save nickname and Enter in the field save only a change: the saved nickname is not saved (nor announced) again.
+    function saveChangedNickname() {
+        if (root.panel.profileEditable && profileNicknameField.text !== root.panel.profile.nickname)
+            root.panel.saveProfileNickname();
+    }
     // The steppers show the saved preferences again: when the page opens or closes, and after a preference changes.
     function resetSecondsDrafts() {
         backwardStepper.value = root.panel.presenter.skipBackwardSeconds;
@@ -618,7 +623,7 @@ ColumnLayout {
                             elide: Text.ElideRight
                             maximumLineCount: 1
                             font.family: root.panel.contract.headingFontFamily
-                            font.pixelSize: 24
+                            font.pixelSize: root.panel.contract.typeSection
                             font.weight: Font.DemiBold
                             color: root.panel.contract.textPrimaryColor
                             Accessible.role: Accessible.StaticText
@@ -657,7 +662,7 @@ ColumnLayout {
                                 maximumLength: 128
                                 // The failed save, then the invalid draft, under the field.
                                 errorText: profileLabels.nicknameError(root.panel.profileNicknameRejected, root.panel.profileDraftInvalid)
-                                onAccepted: root.panel.saveProfileNickname()
+                                onAccepted: root.saveChangedNickname()
                             }
                             AuroraButton {
                                 id: profileSaveButton
@@ -670,10 +675,7 @@ ColumnLayout {
                                 // As before, on while there is a valid change to save; after a save by mouse it keeps the focus
                                 // (and so stays on) until the focus leaves, as the more button of AuroraNotice does.
                                 enabled: !root.panel.presenter.exiting && root.panel.profileDraftValid && (profileNicknameField.text !== root.panel.profile.nickname || profileSaveButton.activeFocus)
-                                onClicked: {
-                                    if (profileNicknameField.text !== root.panel.profile.nickname)
-                                        root.panel.saveProfileNickname();
-                                }
+                                onClicked: root.saveChangedNickname()
                             }
                         }
                         // Editing the nickname hides the result and the error of the last save.

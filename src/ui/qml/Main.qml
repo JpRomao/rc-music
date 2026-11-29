@@ -1371,10 +1371,6 @@ ApplicationWindow {
     }
     ProfileSetupDialog {
         id: profileSetupDialog
-        parent: window.contentItem
-        width: Math.min(window.width - window.uiContract.spacingUnit * 6, 680)
-        x: (window.width - width) / 2
-        y: Math.max(0, (window.height - height) / 2)
         contract: window.uiContract
         profile: window.profile
         legacyTexts: !window.inlinePages

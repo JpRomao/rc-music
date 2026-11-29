@@ -2,15 +2,12 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 import MusicPlayer.M0
 
 // First launch: asks for the nickname and shows the drawn avatar, which can be changed here.
-// It cannot be dismissed; it closes once the profile is saved.
-Popup {
+// It cannot be dismissed (no close button, Esc does nothing); it closes once the profile is saved.
+AuroraDialog {
     id: root
-    objectName: "profile-setup-dialog"
-    required property ShellUiContract contract
     property var profile: null
     property Item fallbackFocusItem: null
     property bool saveFailed: false
@@ -18,12 +15,17 @@ Popup {
     property bool legacyTexts: false
     readonly property bool draftValid: profile !== null && profile.acceptsNickname(nicknameField.text)
     readonly property bool draftInvalid: nicknameField.text.length > 0 && !draftValid
-    modal: true
-    dim: true
-    focus: true
-    popupType: Popup.Item
+
+    controlId: "profile-setup-dialog"
+    closable: false
     closePolicy: Popup.NoAutoClose
-    padding: contract.spacingUnit * 3
+    preferredWidth: 640
+    title: labels.setupTitle
+    titleSize: contract.typeHeading
+    subtitle: labels.setupMessageFor(legacyTexts)
+    initialFocusItem: nicknameField.input
+    // Once the profile is saved the focus goes to the fallback item, not back to what had it before.
+    restoresFocus: false
 
     function submit() {
         if (!draftValid)
@@ -38,125 +40,67 @@ Popup {
         saveFailed = false;
         nicknameField.text = profile !== null ? profile.nickname : "";
     }
-    onOpened: Qt.callLater(function () {
-        nicknameField.forceActiveFocus(Qt.TabFocusReason);
-    })
     onClosed: {
         if (fallbackFocusItem && fallbackFocusItem.enabled && fallbackFocusItem.visible)
             Qt.callLater(function () {
                 root.fallbackFocusItem.forceActiveFocus(Qt.TabFocusReason);
             });
     }
-    Overlay.modal: Rectangle {
-        color: root.contract.scrimColor
+    // Editing the nickname hides the error of the last save.
+    Connections {
+        target: nicknameField.input
+        function onTextEdited() {
+            root.saveFailed = false;
+        }
     }
-    background: Rectangle {
-        color: root.contract.surfaceRaisedColor
-        radius: root.contract.radiusMedium
-        border.width: 1
-        border.color: root.contract.borderColor
-    }
-    contentItem: ColumnLayout {
-        spacing: root.contract.spacingUnit * 2
-        Accessible.role: Accessible.Dialog
-        Accessible.name: labels.setupTitle
-        Accessible.description: labels.setupMessage
 
-        Text {
-            Layout.fillWidth: true
-            text: labels.setupTitle
-            textFormat: Text.PlainText
-            wrapMode: Text.WordWrap
-            color: root.contract.textPrimaryColor
-            font.family: root.contract.headingFontFamily
-            font.pixelSize: root.contract.typeTitle
-            font.bold: true
-            Accessible.role: Accessible.Heading
-            Accessible.name: text
+    headerLeading: AuroraAvatar {
+        objectName: "profile-current-avatar"
+        contract: root.contract
+        size: 72
+        // The corners take the color of the dialog.
+        backgroundColor: root.contract.surfaceRaisedColor
+        source: root.profile !== null ? root.profile.avatarSource : ""
+    }
+
+    SettingsRow {
+        id: nicknameRow
+        width: parent ? parent.width : implicitWidth
+        contract: root.contract
+        controlId: "nickname"
+        rowObjectName: "profile-row-nickname"
+        label: labels.nickname
+        stacked: true
+        last: true
+
+        AuroraTextField {
+            id: nicknameField
+            width: nicknameRow.controlWidth
+            contract: root.contract
+            controlId: "profile-nickname"
+            label: labels.nickname
+            maximumLength: 128
+            // The failed save, then the invalid draft, under the field.
+            errorText: labels.nicknameError(root.saveFailed, root.draftInvalid, root.legacyTexts)
+            onAccepted: root.submit()
         }
-        Text {
-            Layout.fillWidth: true
-            text: labels.setupMessage
-            textFormat: Text.PlainText
-            wrapMode: Text.WordWrap
-            color: root.contract.textSecondaryColor
-            Accessible.ignored: true
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: root.contract.spacingUnit * 2
-            ListenerAvatar {
-                objectName: "profile-current-avatar"
-                size: 64
-                source: root.profile !== null ? root.profile.avatarSource : ""
-            }
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: root.contract.spacingUnit
-                Text {
-                    Layout.fillWidth: true
-                    text: labels.nickname
-                    textFormat: Text.PlainText
-                    color: root.contract.textPrimaryColor
-                    Accessible.ignored: true
-                }
-                TextField {
-                    id: nicknameField
-                    objectName: "profile-nickname"
-                    Layout.fillWidth: true
-                    implicitHeight: root.contract.controlTargetPreferred
-                    maximumLength: 128
-                    selectByMouse: true
-                    activeFocusOnTab: true
-                    color: root.contract.textPrimaryColor
-                    selectionColor: root.contract.accentColor
-                    selectedTextColor: root.contract.accentTextColor
-                    Accessible.role: Accessible.EditableText
-                    Accessible.id: objectName
-                    Accessible.name: labels.nickname
-                    Accessible.description: nicknameError.visible ? nicknameError.text : ""
-                    Accessible.focusable: true
-                    Accessible.focused: activeFocus
-                    onTextEdited: root.saveFailed = false
-                    onAccepted: root.submit()
-                    background: Rectangle {
-                        color: root.contract.surfaceColor
-                        radius: root.contract.radiusSmall
-                        border.width: nicknameField.activeFocus ? 3 : 1
-                        border.color: nicknameField.activeFocus ? root.contract.focusColor : (root.draftInvalid ? root.contract.errorColor : root.contract.borderColor)
-                    }
-                }
-            }
-        }
-        Text {
-            id: nicknameError
-            objectName: "profile-nickname-error"
-            Layout.fillWidth: true
-            visible: root.draftInvalid || root.saveFailed
-            text: root.saveFailed ? labels.saveFailed : (root.legacyTexts ? labels.legacyNicknameInvalid : labels.nicknameInvalid)
-            textFormat: Text.PlainText
-            wrapMode: Text.WordWrap
-            font.pixelSize: root.contract.typeCaption
-            color: root.contract.errorColor
-            Accessible.role: Accessible.AlertMessage
-            Accessible.id: objectName
-            Accessible.name: text
-        }
-        Text {
-            Layout.fillWidth: true
-            text: labels.avatar
-            textFormat: Text.PlainText
-            color: root.contract.textPrimaryColor
-            Accessible.ignored: true
-        }
+    }
+    SettingsRow {
+        id: avatarRow
+        width: parent ? parent.width : implicitWidth
+        contract: root.contract
+        controlId: "avatar"
+        rowObjectName: "profile-row-avatar"
+        label: labels.avatar
+        stacked: true
+        last: true
+
         AvatarPicker {
+            id: avatarPicker
             objectName: "profile-avatar-picker"
-            Layout.alignment: Qt.AlignHCenter
-            Layout.preferredWidth: implicitWidth
-            Layout.preferredHeight: implicitHeight
             contract: root.contract
             // As many columns as the dialog holds, from 4 to 10.
-            columns: Math.min(10, Math.max(4, Math.floor(root.availableWidth / cellSize)))
+            columns: Math.min(10, Math.max(4, Math.floor(avatarRow.controlWidth / avatarPicker.cellSize)))
             avatarBackgroundColor: root.contract.surfaceRaisedColor
             avatarCount: root.profile !== null ? root.profile.avatarCount : 0
             selectedIndex: root.profile !== null ? root.profile.avatarIndex : -1
@@ -165,19 +109,17 @@ Popup {
                     root.profile.chooseBundledAvatar(index);
             }
         }
-        RowLayout {
-            Layout.fillWidth: true
-            Item {
-                Layout.fillWidth: true
-            }
-            AccessibleActionButton {
-                objectName: "profile-continue"
-                controlId: objectName
-                contract: root.contract
-                text: labels.continueLabel
-                enabled: root.draftValid
-                onClicked: root.submit()
-            }
-        }
     }
+
+    actions: [
+        AuroraButton {
+            contract: root.contract
+            controlId: "profile-continue"
+            kind: AuroraButton.Primary
+            iconName: "arrow"
+            text: labels.continueLabel
+            enabled: root.draftValid
+            onClicked: root.submit()
+        }
+    ]
 }
