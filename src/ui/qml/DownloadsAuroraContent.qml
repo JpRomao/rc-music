@@ -198,6 +198,15 @@ ColumnLayout {
         const target = [openFolderButton, attention.primaryButton, filterStop()].find(item => root.usable(item));
         (target || jobsListView).forceActiveFocus(Qt.TabFocusReason);
     }
+    // Only when nothing took the focus meanwhile: it fell to the frame of the page, to the window or to an
+    // item gone from view.
+    function keepFocusInPage() {
+        const window = root.Window.window;
+        const current = window ? window.activeFocusItem : null;
+        const fellBack = !current || !current.visible || current === window.contentItem || current === root || current === root.parent;
+        if (root.panel.opened && fellBack)
+            root.focusInitial();
+    }
     function focusAttention(): bool {
         const target = [attention.primaryButton, attentionMore()].find(item => root.usable(item));
         if (!target)
@@ -361,9 +370,11 @@ ColumnLayout {
                 if (root.panel.opened && openFolderButton.enabled)
                     root.panel.downloads.openDownloadDirectory();
             }
-            onEnabledChanged: {
-                if (!enabled && activeFocus)
-                    root.focusInitial();
+            // The binding turns the action off inside the call, and Qt lets the focus go to the page's frame
+            // before enabled changes: the next stop of the initial order takes it, once the change is done.
+            onActiveFocusChanged: {
+                if (!activeFocus && !enabled)
+                    Qt.callLater(root.keepFocusInPage);
             }
         }
     }

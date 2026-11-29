@@ -1079,6 +1079,45 @@ TestCase {
         downloads.downloadDirectoryText = "";
         tryCompare(openFolder, "visible", false);
     }
+    function test_openingTheFolderFromTheKeyboardKeepsTheFocusInThePage_data() {
+        return [
+            {
+                tag: "without-notice",
+                admission: false,
+                next: "filter"
+            },
+            {
+                tag: "with-notice",
+                admission: true,
+                next: "downloads-attention-primary"
+            }
+        ];
+    }
+    // The binding turns the folder action off inside the call, under the focus: the next stop of the
+    // initial order takes the focus, and Tab goes on inside the page.
+    function test_openingTheFolderFromTheKeyboardKeepsTheFocusInThePage(data) {
+        addJob("done", "completed", "Concluído", false, false, false, 1);
+        downloads.canArchiveSettled = true;
+        downloads.canRetryAdmission = data.admission;
+        const panel = openDownloads();
+        const openFolder = findChild(shell, "downloads-open-folder");
+        tryCompare(openFolder, "activeFocus", true);
+        keyClick(Qt.Key_Return);
+        compare(downloads.folderOpens, 1);
+        verify(downloads.downloadDirectoryPending);
+        tryCompare(openFolder, "enabled", false);
+        const next = data.next === "filter" ? filterOption(0) : findChild(shell, data.next);
+        verify(next, data.next);
+        tryCompare(next, "activeFocus", true);
+        verify(findChild(next, "focus-ring").visible, "the stop that took the focus shows its ring");
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => {
+            const item = testCase.shell.activeFocusItem;
+            return item !== null && item !== next && testCase.inside(item, panel.contentItem);
+        }, 2000, "Tab goes on inside the page");
+        downloads.downloadDirectoryPending = false;
+        tryCompare(openFolder, "enabled", true);
+    }
     function test_historyCapacityReportsExactCountersAtMinimumWindow() {
         downloads.historyCapacityText = "Histórico: 3/64 pedidos · 5/128 itens · 2048/1048576 bytes de pedidos";
         const panel = openDownloads();
@@ -3366,8 +3405,12 @@ TestCase {
                 copiedIds = copiedIds.concat([jobId]);
                 return copyAccepted;
             }
+            // As the real binding, the check of the folder starts inside the call and the action waits for it.
             function openDownloadDirectory() {
+                if (downloadDirectoryPending)
+                    return false;
                 ++folderOpens;
+                downloadDirectoryPending = true;
                 return true;
             }
             function closeAfterFinalSaveFailure() {
