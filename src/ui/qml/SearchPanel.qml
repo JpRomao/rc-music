@@ -37,7 +37,7 @@ PageSurface {
     readonly property Item modeField: linksChosen ? linksField.input : queryField.input
     onSurfaceOpened: {
         if (available)
-            modeField.forceActiveFocus(Qt.TabFocusReason);
+            focusEntry();
     }
     onBusyChanged: {
         if (busy) {
@@ -78,9 +78,18 @@ PageSurface {
                 keyboardOnBar = false;
         }
     }
+    // The field is disabled while a search runs, so the keyboard goes to the mode's cancel button then.
+    function focusEntry() {
+        if (busy) {
+            keyboardOnBar = true;
+            focusCancel();
+        } else {
+            modeField.forceActiveFocus(Qt.TabFocusReason);
+        }
+    }
     function chooseMode(index) {
         linksChosen = index === 1;
-        modeField.forceActiveFocus(Qt.TabFocusReason);
+        focusEntry();
     }
 
     background: Rectangle {

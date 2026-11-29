@@ -214,6 +214,28 @@ TestCase {
         finder.busy = false;
         verify(findChild(panel, "search-mode-1").activeFocus);
     }
+    function test_switchingModeWhileBusyKeepsTheKeyboardOnAnEnabledControl() {
+        const panel = openSearch();
+        const field = findChild(panel, "search-field");
+        tryVerify(() => field.activeFocus);
+        field.text = "lia";
+        keyClick(Qt.Key_Return);
+        const cancel = findChild(panel, "search-cancel");
+        tryVerify(() => cancel.visible && cancel.activeFocus);
+        // The field of the other mode is disabled while a search runs: the cancel button takes the keyboard.
+        findChild(panel, "search-mode-0").forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Right);
+        const linksCancel = findChild(panel, "search-links-cancel");
+        tryVerify(() => linksCancel.visible && linksCancel.activeFocus);
+        findChild(panel, "search-mode-1").forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Left);
+        tryVerify(() => cancel.visible && cancel.activeFocus);
+        // Once the search ends the next choice goes to the field again.
+        finder.busy = false;
+        findChild(panel, "search-mode-0").forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Right);
+        tryVerify(() => findChild(panel, "search-links-field").activeFocus);
+    }
     function test_eachResultOffersOneDownload() {
         const panel = openSearch();
         finder.results = [
