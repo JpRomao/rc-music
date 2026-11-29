@@ -425,4 +425,59 @@ TestCase {
         verify(escaped, "Tab must be able to leave an inline page for navigation/player");
         verify(page.visible, "Leaving the page's focus chain must not close it");
     }
+
+    Component {
+        id: revealHost
+        PageSurface {
+            id: surface
+            embedded: true
+            focus: true
+            width: 400
+            height: 160
+            contentItem: Column {
+                Rectangle {
+                    width: 400
+                    height: 200
+                    color: "transparent"
+                }
+                AuroraTextArea {
+                    objectName: "reveal-area"
+                    width: 400
+                    contract: testCase.contract
+                    controlId: "reveal-text"
+                    label: "Linhas"
+                }
+                Rectangle {
+                    width: 400
+                    height: 200
+                    color: "transparent"
+                }
+            }
+        }
+    }
+    // A text area names its frame as the rectangle to reveal: the text behind it grows with the content.
+    function test_focusRevealsTheFrameOfATextArea() {
+        const surface = createTemporaryObject(revealHost, testCase.Window.window.contentItem);
+        verify(surface);
+        testCase.Window.window.requestActivate();
+        tryCompare(testCase.Window.window, "active", true);
+        surface.open();
+        const area = findChild(surface, "reveal-area");
+        const lines = [];
+        for (let index = 0; index < 20; ++index)
+            lines.push("linha " + index);
+        area.text = lines.join("
+");
+        const viewport = findChild(surface, "page-viewport");
+        const frame = findChild(area, "textarea-frame");
+        verify(waitForPolish(surface));
+        surface.forceActiveFocus();
+        area.input.forceActiveFocus(Qt.TabFocusReason);
+        area.input.cursorPosition = area.input.length;
+        tryVerify(() => area.input.activeFocus);
+        tryVerify(() => {
+            const top = frame.mapToItem(viewport, 0, 0).y;
+            return top >= -1 && top + frame.height <= viewport.height + 1;
+        }, 2000, "the frame sits inside the viewport");
+    }
 }
