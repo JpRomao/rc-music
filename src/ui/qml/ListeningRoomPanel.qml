@@ -284,17 +284,9 @@ PageSurface {
                 controlId: "room-host-form"
                 title: roomText.create
 
-                Text {
+                FieldLabel {
                     objectName: "room-capacity-label"
-                    Layout.fillWidth: true
                     text: roomText.capacity
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    font.family: root.contract.bodyFontFamily
-                    font.pixelSize: root.contract.typeCaption
-                    font.weight: Font.DemiBold
-                    color: root.contract.textPrimaryColor
-                    Accessible.ignored: true
                 }
                 AuroraStepper {
                     id: capacityStepper
@@ -309,18 +301,10 @@ PageSurface {
                     formatValue: count => roomText.peopleCount(count)
                     enabled: !root.busy
                 }
-                Text {
+                FieldLabel {
                     objectName: "room-duration-label"
-                    Layout.fillWidth: true
                     Layout.topMargin: root.contract.spacingUnit
                     text: roomText.duration
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    font.family: root.contract.bodyFontFamily
-                    font.pixelSize: root.contract.typeCaption
-                    font.weight: Font.DemiBold
-                    color: root.contract.textPrimaryColor
-                    Accessible.ignored: true
                 }
                 AuroraSegmented {
                     id: durationChoice
@@ -363,17 +347,9 @@ PageSurface {
                 controlId: "room-join-form"
                 title: roomText.joinStart
 
-                Text {
+                FieldLabel {
                     objectName: "room-link-field-label"
-                    Layout.fillWidth: true
                     text: roomText.linkField
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    font.family: root.contract.bodyFontFamily
-                    font.pixelSize: root.contract.typeCaption
-                    font.weight: Font.DemiBold
-                    color: root.contract.textPrimaryColor
-                    Accessible.ignored: true
                 }
                 AuroraTextField {
                     id: linkField
@@ -838,6 +814,18 @@ PageSurface {
         Item {
             Layout.fillHeight: true
         }
+    }
+
+    // Visible name above a field: it repeats the accessible name, so readers skip it.
+    component FieldLabel: Text {
+        Layout.fillWidth: true
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        font.family: root.contract.bodyFontFamily
+        font.pixelSize: root.contract.typeCaption
+        font.weight: Font.DemiBold
+        color: root.contract.textPrimaryColor
+        Accessible.ignored: true
     }
 
     // FR-058: the one-time notice before the first room. Accepting opens the asked form; Voltar and Esc go back.
