@@ -441,7 +441,8 @@ TestCase {
         });
         createShell();
         openPage();
-        compare(visibleChild("room-known-name").text, "Caio · bloqueada");
+        compare(visibleChild("room-known-name").text, "Caio");
+        compare(visibleChild("room-known-blocked").text, "bloqueada");
         const unblock = visibleChild("room-unblock");
         compare(unblock.text, "Desbloquear");
         compare(unblock.Accessible.name, "Desbloquear Caio");
@@ -451,6 +452,58 @@ TestCase {
         compare(fakeRoom.calls, ["unblock:fp-caio"]);
         tryVerify(() => !findItem(testCase.shell.contentItem, "room-unblock").visible);
         compare(findItem(shell.contentItem, "room-known-name").text, "Caio");
+        verify(!findItem(shell.contentItem, "room-known-blocked").visible);
+    }
+
+    function addKnown(fingerprint, nickname, present, blocked) {
+        fakeRoom.knownPeople.append({
+            fingerprint: fingerprint,
+            nickname: nickname,
+            avatarSource: "qrc:/rc_music/avatars/avatar-01.svg",
+            roleId: 1,
+            roleName: "Ouvinte",
+            blocked: blocked,
+            present: present
+        });
+    }
+
+    // Pessoas conhecidas lists who is out of the room or blocked; the blocked mark is an error chip.
+    function test_knownPeopleShowBlockedAsAChip() {
+        addKnown("fp-caio", "Caio", false, true);
+        addKnown("fp-bia", "Bia", true, false);
+        addKnown("fp-duda", "Duda", false, false);
+        createShell();
+        openPage();
+        const known = visibleChild("room-known");
+        compare(findChild(known, "room-known-title").text, "Pessoas conhecidas");
+        const shownNames = () => testCase.findAll(known, "room-known-name", []).filter(item => item.visible).map(item => item.text);
+        tryVerify(() => shownNames().length === 2);
+        compare(shownNames(), ["Caio", "Duda"]);
+        const chips = findAll(known, "room-known-blocked", []).filter(item => item.visible);
+        compare(chips.length, 1, "only Caio is blocked");
+        const chip = chips[0];
+        compare(chip.text, "bloqueada");
+        compare(chip.tone, AuroraChip.Error);
+        const unblocks = findAll(known, "room-unblock", []).filter(item => item.visible);
+        compare(unblocks.length, 1);
+        const unblock = unblocks[0];
+        compare(unblock.text, "Desbloquear");
+        compare(unblock.kind, AuroraButton.Quiet);
+        compare(unblock.Accessible.name, "Desbloquear Caio");
+        const avatar = findItem(known, "room-known-avatar");
+        verify(avatar && avatar.visible);
+        compare(avatar.size, 32);
+        mouseClick(unblock);
+        compare(fakeRoom.calls, ["unblock:fp-caio"]);
+        tryVerify(() => !chip.visible);
+        verify(!unblock.visible);
+        compare(shownNames(), ["Caio", "Duda"]);
+
+        // Everyone known is in the room and free: the card goes.
+        fakeRoom.knownPeople.setProperty(0, "present", true);
+        verify(known.visible);
+        fakeRoom.knownPeople.setProperty(2, "present", true);
+        tryVerify(() => !known.visible);
     }
 
     function joinAsGuest() {

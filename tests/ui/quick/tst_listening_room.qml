@@ -169,6 +169,8 @@ TestCase {
         fakeRoom.members.clear();
         fakeRoom.pendingRequests.clear();
         fakeRoom.queue.clear();
+        fakeRoom.knownPeople.clear();
+        fakeRoom.maxListeners = 5;
         fakeRoom.hostNickname = "";
         fakeRoom.untilRevoked = false;
         fakeRoom.errorText = "";
@@ -764,10 +766,42 @@ TestCase {
         compare(findChild(shell, "queue-add").Accessible.description, "");
     }
 
-    function test_aPendingRequestOffersAcceptAndRejectByKeyboard() {
+    function openAsHost() {
         fakeRoom.role = 1;
         fakeRoom.state = "open";
         fakeRoom.inviteLink = "https://sala.example/r#convite";
+    }
+    function addKnown(fingerprint, nickname, roleName, present, blocked) {
+        fakeRoom.knownPeople.append({
+            fingerprint: fingerprint,
+            nickname: nickname,
+            avatarSource: "qrc:/rc_music/avatars/avatar-01.svg",
+            roleId: 1,
+            roleName: roleName,
+            blocked: blocked,
+            present: present
+        });
+    }
+    function findAll(parent, name, found) {
+        const items = parent.children || [];
+        for (let index = 0; index < items.length; ++index) {
+            if (items[index].objectName === name)
+                found.push(items[index]);
+            findAll(items[index], name, found);
+        }
+        return found;
+    }
+    function menuItem(menu, name) {
+        for (let index = 0; index < menu.count; ++index) {
+            const entry = menu.itemAt(index);
+            if (entry && entry.objectName === name)
+                return entry;
+        }
+        return null;
+    }
+
+    function test_aPendingRequestOffersAcceptAndRejectByKeyboard() {
+        openAsHost();
         fakeRoom.pendingRequests.append({
             fingerprint: "fp-ana",
             nickname: "Ana",
@@ -777,22 +811,249 @@ TestCase {
         });
         createShell();
         openPage();
+        const requests = visibleChild("room-requests");
+        compare(findChild(requests, "room-requests-title").text, "Pedidos para entrar");
+        verify(Qt.colorEqual(requests.color, shell.uiContract.selectionColor), String(requests.color));
         compare(visibleChild("room-request-name").text, "Ana quer entrar");
         const accept = visibleChild("room-approve");
         const refuse = visibleChild("room-reject");
         compare(accept.text, "Aceitar");
+        compare(accept.kind, AuroraButton.Primary);
+        compare(accept.iconName, "check");
+        compare(accept.Accessible.name, "Aceitar Ana");
         compare(refuse.text, "Recusar");
+        compare(refuse.kind, AuroraButton.Quiet);
+        compare(refuse.Accessible.name, "Recusar Ana");
         verify(accept.activeFocusOnTab);
         verify(refuse.activeFocusOnTab);
-        // The page first focuses its main action, the invite link.
+        // Recusar comes before Aceitar, on screen and in the Tab order.
+        verify(refuse.mapToItem(requests, 0, 0).x < accept.mapToItem(requests, 0, 0).x);
+        // The page first focuses its main action, the invite link; then the header menu, then the request.
         tryVerify(() => findChild(testCase.shell, "room-copy-link").activeFocus);
-        accept.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => findChild(testCase.shell, "room-host-more").activeFocus, 1000, "Mais ações follows Copiar link");
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => refuse.activeFocus, 1000, "Recusar follows Mais ações");
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => accept.activeFocus, 1000, "Aceitar follows Recusar");
         keyClick(Qt.Key_Return);
         compare(fakeRoom.calls, ["approve:fp-ana"]);
-        keyClick(Qt.Key_Tab);
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
         tryVerify(() => refuse.activeFocus);
         keyClick(Qt.Key_Space);
         compare(fakeRoom.calls, ["approve:fp-ana", "reject:fp-ana"]);
+    }
+
+    function test_theHostHeaderCopiesAndOffersMoreActions() {
+        openAsHost();
+        fakeRoom.untilRevoked = true;
+        createShell();
+        const panel = openPage();
+        const copy = visibleChild("room-copy-link");
+        compare(copy.kind, AuroraButton.Primary);
+        compare(copy.iconName, "copy");
+        compare(copy.text, "Copiar link");
+        verify(inside(copy, findChild(panel, "page-header")), "Copiar link sits in the page header");
+        compare(findChild(shell, "room-close"), null);
+        const copied = findChild(shell, "room-link-copied");
+        verify(copied);
+        verify(!copied.visible);
+        tryVerify(() => copy.activeFocus, 1000, "the page opens on Copiar link");
+        keyClick(Qt.Key_Return);
+        compare(fakeRoom.calls, ["copy"]);
+        tryVerify(() => copied.visible);
+        compare(copied.text, "Link copiado.");
+        compare(copied.tone, AuroraFeedback.Success);
+
+        const more = visibleChild("room-host-more");
+        compare(more.iconName, "more");
+        compare(more.text, "Mais ações");
+        compare(more.drawnSize, 40);
+        verify(inside(more, findChild(panel, "page-header")), "Mais ações sits in the page header");
+        const menu = findChild(shell, "room-host-menu");
+        verify(menu);
+        verify(!menu.visible);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => more.activeFocus);
+        keyClick(Qt.Key_Return);
+        tryCompare(menu, "opened", true);
+        const revoke = menuItem(menu, "room-host-menu-revoke");
+        const separator = menuItem(menu, "room-host-menu-separator");
+        const close = menuItem(menu, "room-host-menu-close");
+        verify(revoke && separator && close);
+        compare(menu.count, 3);
+        verify(menu.itemAt(0) === revoke && menu.itemAt(1) === separator && menu.itemAt(2) === close, "Cancelar convite, a separator, then Fechar sala");
+        tryVerify(() => revoke.activeFocus, 1000, "the keyboard starts on the first item");
+        compare(revoke.text, "Cancelar convite");
+        compare(revoke.iconName, "prohibit");
+        verify(!revoke.danger);
+        compare(close.text, "Fechar sala");
+        compare(close.iconName, "close");
+        verify(close.danger, "closing the room is the dangerous item");
+        // The open menu holds Esc: the page stays.
+        verify(panel.blockingUiOpen);
+        compare(shell.inlinePageClosingAllowed, false);
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !menu.visible);
+        tryVerify(() => more.activeFocus, 1000, "Esc returns to Mais ações");
+        compare(shell.currentPage, "room");
+        verify(panel.visible);
+        verify(shell.inlinePageClosingAllowed);
+        compare(fakeRoom.calls, ["copy"]);
+
+        // Without a revocable invite the menu has only Fechar sala, where the keyboard starts.
+        fakeRoom.untilRevoked = false;
+        keyClick(Qt.Key_Space);
+        tryCompare(menu, "opened", true);
+        verify(!revoke.visible);
+        tryVerify(() => close.activeFocus, 1000, "Space opens it from the keyboard too");
+        // The room ending closes the menu.
+        fakeRoom.role = 0;
+        fakeRoom.state = "idle";
+        tryVerify(() => !menu.visible);
+
+        // Fechar sala closes the room at once; the start card takes the keyboard.
+        openAsHost();
+        tryVerify(() => copy.activeFocus);
+        mouseClick(more);
+        tryCompare(menu, "opened", true);
+        mouseClick(close);
+        compare(fakeRoom.calls, ["copy", "close"]);
+        tryVerify(() => !menu.visible);
+        tryVerify(() => findChild(testCase.shell, "room-create").activeFocus, 1000, "the start card after the room closes");
+    }
+
+    function test_theInviteCardShowsTheLinkLimitAndDuration() {
+        openAsHost();
+        fakeRoom.maxListeners = 4;
+        fakeRoom.untilRevoked = true;
+        createShell();
+        openPage();
+        const invite = visibleChild("room-invite");
+        compare(findChild(invite, "room-invite-title").text, "Convite");
+        const link = visibleChild("room-invite-link");
+        verify(inside(link, invite));
+        verify(link.readOnly, "the link is read, not typed");
+        compare(link.text, "https://sala.example/r#convite");
+        compare(link.Accessible.name, "Link de convite");
+        const copy = visibleChild("room-invite-copy");
+        compare(copy.iconName, "copy");
+        compare(copy.text, "Copiar link");
+        const copied = findChild(shell, "room-link-copied");
+        verify(!copied.visible);
+        mouseClick(copy);
+        compare(fakeRoom.calls, ["copy"]);
+        tryVerify(() => copied.visible);
+        compare(copied.text, "Link copiado.");
+        compare(copied.tone, AuroraFeedback.Success);
+        verify(inside(copied, invite));
+
+        const capacity = visibleChild("room-invite-capacity");
+        compare(capacity.text, "Até 4 pessoas além de você");
+        compare(capacity.font.pixelSize, shell.uiContract.typeCaption);
+        fakeRoom.maxListeners = 1;
+        compare(capacity.text, "Até 1 pessoa além de você");
+        const duration = visibleChild("room-invite-duration");
+        compare(duration.text, "Até você cancelar o convite");
+        compare(duration.font.pixelSize, shell.uiContract.typeCaption);
+
+        const revoke = visibleChild("room-revoke");
+        compare(revoke.kind, AuroraButton.Quiet);
+        compare(revoke.iconName, "prohibit");
+        compare(revoke.text, "Cancelar convite");
+        verify(inside(revoke, invite));
+        mouseClick(revoke);
+        compare(fakeRoom.calls, ["copy", "revoke"]);
+
+        // An invite that lasts until the app closes cannot be cancelled.
+        fakeRoom.untilRevoked = false;
+        tryVerify(() => !revoke.visible);
+        compare(duration.text, "Até você fechar o RC Music");
+    }
+
+    function memberRows() {
+        const members = visibleChild("room-members");
+        return findAll(members, "room-member-row", []).filter(row => row.visible);
+    }
+    // Every text drawn inside the item.
+    function texts(item, found) {
+        if (typeof item.text === "string")
+            found.push(item.text);
+        const items = item.children || [];
+        for (let index = 0; index < items.length; ++index)
+            texts(items[index], found);
+        return found;
+    }
+
+    function test_membersShowAvatarNameAndChips() {
+        openAsHost();
+        addMember("Joao", true, true);
+        addMember("Lia", false, false);
+        addMember("Ana", false, false);
+        addKnown("fp-Lia", "Lia", "DJ", true, false);
+        createShell();
+        openPage();
+        const members = visibleChild("room-members");
+        compare(findChild(members, "room-members-title").text, "Na sala");
+        tryVerify(() => testCase.memberRows().length === 3);
+        const rows = memberRows();
+        for (const row of rows) {
+            verify(row.height >= 56, String(row.height));
+            const avatar = findItem(row, "room-member-avatar");
+            verify(avatar && avatar.visible);
+            compare(avatar.size, 36);
+            compare(String(avatar.source), "qrc:/rc_music/avatars/avatar-03.svg");
+            const name = findItem(row, "room-member-name");
+            compare(name.font.weight, Font.DemiBold);
+            compare(name.elide, Text.ElideRight);
+            compare(name.maximumLineCount, 1);
+        }
+        const host = rows[0];
+        const lia = rows[1];
+        const ana = rows[2];
+        compare(findItem(host, "room-member-name").text, "Joao");
+        const hostChip = findItem(host, "room-member-host");
+        verify(hostChip.visible);
+        compare(hostChip.text, "anfitrião");
+        compare(hostChip.tone, AuroraChip.Accent);
+        const selfChip = findItem(host, "room-member-self");
+        verify(selfChip.visible);
+        compare(selfChip.text, "você");
+        compare(selfChip.tone, AuroraChip.Neutral);
+        verify(!findItem(host, "room-member-role-chip").visible);
+        verify(!findItem(host, "room-member-actions").visible, "no menu for the host");
+        compare(host.Accessible.name, "Joao · anfitrião · você");
+
+        compare(findItem(lia, "room-member-name").text, "Lia");
+        const role = findItem(lia, "room-member-role-chip");
+        verify(role.visible);
+        compare(role.text, "DJ");
+        compare(role.tone, AuroraChip.Neutral);
+        verify(!findItem(lia, "room-member-host").visible);
+        verify(!findItem(lia, "room-member-self").visible);
+        compare(lia.Accessible.name, "Lia · DJ");
+        const actions = findItem(lia, "room-member-actions");
+        verify(actions.visible);
+        compare(actions.iconName, "more");
+        verify(actions.tonal);
+        compare(actions.drawnSize, 32);
+        compare(actions.Accessible.name, "Cargo e permissões de Lia");
+
+        compare(findItem(ana, "room-member-name").text, "Ana");
+        verify(!findItem(ana, "room-member-role-chip").visible, "Ana has no known role");
+        verify(findItem(ana, "room-member-actions").visible);
+        compare(ana.Accessible.name, "Ana");
+
+        // A new role in the known list changes the chip.
+        fakeRoom.knownPeople.setProperty(0, "roleName", "Ouvinte");
+        tryCompare(role, "text", "Ouvinte");
+        compare(lia.Accessible.name, "Lia · Ouvinte");
+        // No text of the card, nor the name of a row or of its button, shows a fingerprint.
+        const shown = texts(members, []);
+        for (const row of rows)
+            shown.push(row.Accessible.name, findItem(row, "room-member-actions").Accessible.name);
+        verify(shown.length > 6);
+        verify(shown.every(text => text.indexOf("fp-") < 0), shown.join(" | "));
     }
 
     function test_thePrivacyNoticeAppearsOnceOnFirstUse() {
@@ -1029,7 +1290,7 @@ TestCase {
         fakeRoom.catalog.append(catalogRow("entry", "5", "6", "", "Primeira", "Artista", 0));
         fakeRoom.catalog.append(catalogRow("entry", "5", "7", "", "", "", 0));
         createShell();
-        openPage();
+        const panel = openPage();
         // The page first focuses "Sair da sala".
         tryVerify(() => findChild(testCase.shell, "room-leave").activeFocus);
         compare(visibleChild("room-catalog-title").text, "Playlists do host");
@@ -1058,6 +1319,9 @@ TestCase {
         compare(addAll.Accessible.name, "Adicionar todas as músicas de Festa");
         compare(addOne.text, "Adicionar");
         compare(addOne.Accessible.name, "Adicionar Primeira");
+        // The page scrolls to the focused track before the click: the members card sits above the lists.
+        addOne.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => testCase.shownInPage(panel, addOne), 1000, "the track is in view");
         mouseClick(addOne);
         addAll.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Return);

@@ -164,7 +164,7 @@ ColumnLayout {
                         color: root.contract.textSecondaryColor
                     }
                     Text {
-                        text: roomText.roleHolders.arg(roleCard.holders)
+                        text: roomText.roleHolders(roleCard.holders)
                         textFormat: Text.PlainText
                         font.family: root.contract.bodyFontFamily
                         font.pixelSize: root.contract.typeCaption

@@ -25,7 +25,6 @@ QtObject {
     readonly property string inviteTitle: qsTr("Convite")
     readonly property string copyLink: qsTr("Copiar link")
     readonly property string linkCopied: qsTr("Link copiado.")
-    readonly property string hostCapacity: qsTr("Até %1 pessoas além de você")
     readonly property string membersTitle: qsTr("Na sala")
     readonly property string requestsTitle: qsTr("Pedidos para entrar")
     readonly property string requestName: qsTr("%1 quer entrar")
@@ -36,7 +35,7 @@ QtObject {
     readonly property string hostTag: qsTr("anfitrião")
     readonly property string syncDrift: qsTr("diferença de sincronia: %1 ms")
     readonly property string selfTag: qsTr("você")
-    readonly property string revoke: qsTr("Revogar convite")
+    readonly property string revoke: qsTr("Cancelar convite")
     readonly property string close: qsTr("Fechar sala")
     readonly property string leave: qsTr("Sair da sala")
     readonly property string connecting: qsTr("Conectando à sala…")
@@ -69,7 +68,6 @@ QtObject {
     readonly property string chooseAnotherInitialRole: qsTr("Escolha outro cargo inicial antes")
     readonly property string rosterUnsaved: qsTr("Não deu para salvar cargos, ajustes e bloqueios. Eles valem só até a sala fechar.")
     readonly property string roleRefused: qsTr("Não foi possível salvar o cargo. Use um nome que ainda não existe.")
-    readonly property string roleHolders: qsTr("%1 pessoas com este cargo")
     readonly property string permissionForRole: qsTr("%1 — cargo %2")
     readonly property string permissionSkip: qsTr("Pular")
     readonly property string permissionPause: qsTr("Pausar")
@@ -79,11 +77,9 @@ QtObject {
     readonly property string permissionUploadOwnTracks: qsTr("Enviar músicas próprias")
     readonly property string permissionAddYoutube: qsTr("Adicionar do YouTube")
     readonly property string knownTitle: qsTr("Pessoas conhecidas")
-    readonly property string knownRole: qsTr("Cargo: %1")
     readonly property string blockedTag: qsTr("bloqueada")
     readonly property string unblock: qsTr("Desbloquear")
     readonly property string unblockName: qsTr("Desbloquear %1")
-    readonly property string memberActions: qsTr("Cargo e permissões")
     readonly property string memberActionsName: qsTr("Cargo e permissões de %1")
     readonly property string memberMenuTitle: qsTr("%1 na sala")
     readonly property string memberRole: qsTr("Cargo de %1")
@@ -106,6 +102,14 @@ QtObject {
     readonly property string uploadOwn: qsTr("Adicionar música minha")
     readonly property string uploadOwnName: qsTr("Adicionar uma música sua à fila da sala")
     readonly property string uploading: qsTr("Enviando sua música…")
+
+    function hostCapacity(count) {
+        return qsTr("Até %n pessoas além de você", "Pessoas que cabem na sala além do anfitrião", count);
+    }
+
+    function roleHolders(count) {
+        return qsTr("%n pessoas com este cargo", "Pessoas com um cargo da sala", count);
+    }
 
     function peopleCount(count) {
         if (count === 1)

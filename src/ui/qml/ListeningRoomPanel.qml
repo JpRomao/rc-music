@@ -14,6 +14,9 @@ PageSurface {
     RoomText {
         id: roomText
     }
+    ControlsText {
+        id: controlsText
+    }
     objectName: "room-panel"
     required property ShellUiContract contract
     property var room: null
@@ -36,12 +39,16 @@ PageSurface {
     readonly property int focusAfterNoticeForm: 1
     property int pendingFocus: focusAfterNoticeNone
     property bool linkCopied: false
+    // S10.1: the role name of each person the host knows, by fingerprint, for the chips of the people in the room.
+    property var roleNamesByFingerprint: ({})
+    // How many known people the host sees: those out of the room or blocked.
+    property int knownShownCount: 0
     readonly property real ringBleed: 2 + contract.focusRingWidth
     // The form is 400 px beside the start card, or the page width under it. It comes from the page, never from the
     // card: the duration wraps inside the card, and a width read back from the card would loop through the layout.
     readonly property real formWidth: compact ? width - 2 * ringBleed : 400
-    // The privacy notice and the per-person menu hold the keyboard while they are open.
-    blockingUiOpen: privacyDialog.visible || memberMenu.opened
+    // The privacy notice, the per-person menu and the host menu hold the keyboard while they are open.
+    blockingUiOpen: privacyDialog.visible || memberMenu.opened || hostMenu.visible
     // S11.2: a guest's view of the host's playlists visible to the room.
     readonly property var catalog: available && role === 2 ? room.catalog : null
     readonly property bool hasCatalog: !!catalog && catalog.count > 0
@@ -59,6 +66,8 @@ PageSurface {
     }
     onRoleChanged: {
         linkCopied = false;
+        if (role !== 1)
+            hostMenu.close();
         if (role === 0)
             step = startStep;
         if (visible)
@@ -123,6 +132,36 @@ PageSurface {
         if (available && !busy && linkField.text.trim().length > 0)
             room.join(linkField.text.trim());
     }
+    function copyLink() {
+        if (available && role === 1)
+            linkCopied = room.copyLink();
+    }
+    // The host menu hangs from its button; from the keyboard its first item takes the focus.
+    function openHostMenu(keyboard) {
+        if (!available || role !== 1)
+            return;
+        hostMenu.openFrom(hostMoreButton, hostMoreButton, hostMoreButton.width - hostMenu.implicitWidth, hostMoreButton.height, keyboard);
+    }
+    function knownShown(present, blocked) {
+        return !present || blocked;
+    }
+    function rememberKnownPeople() {
+        Qt.callLater(root.rebuildKnownPeople);
+    }
+    function rebuildKnownPeople() {
+        const names = {};
+        let shown = 0;
+        for (let index = 0; index < knownPeopleWatch.count; ++index) {
+            const person = knownPeopleWatch.objectAt(index) as KnownPerson;
+            if (!person)
+                continue;
+            names[person.fingerprint] = person.roleName;
+            if (knownShown(person.present, person.blocked))
+                ++shown;
+        }
+        roleNamesByFingerprint = names;
+        knownShownCount = shown;
+    }
     function guestStatus() {
         if (!available)
             return "";
@@ -155,6 +194,43 @@ PageSurface {
             title: navigationLabels.listenTogether
             description: navigationLabels.listenTogetherDescription
             titleOnly: root.compact
+
+            AuroraButton {
+                id: copyButton
+                contract: root.contract
+                controlId: "room-copy-link"
+                kind: AuroraButton.Primary
+                iconName: "copy"
+                visible: root.available && root.role === 1
+                text: roomText.copyLink
+                onClicked: root.copyLink()
+            }
+            AuroraIconButton {
+                id: hostMoreButton
+                // Enter and Space open the menu from the keyboard; a click does not.
+                property bool pointerPress: false
+                property bool spacePress: false
+                contract: root.contract
+                controlId: "room-host-more"
+                iconName: "more"
+                drawnSize: 40
+                visible: root.available && root.role === 1
+                text: controlsText.moreActions
+                Keys.onPressed: event => {
+                    hostMoreButton.spacePress = event.key === Qt.Key_Space;
+                }
+                onPressed: pointerPress = !spacePress
+                onCanceled: {
+                    pointerPress = false;
+                    spacePress = false;
+                }
+                onClicked: {
+                    const keyboard = !pointerPress;
+                    pointerPress = false;
+                    spacePress = false;
+                    root.openHostMenu(keyboard);
+                }
+            }
         }
 
         AuroraEmptyState {
@@ -386,186 +462,232 @@ PageSurface {
             }
         }
 
-        // Hosting: the invite, who is in and who asks to come in.
-        ColumnLayout {
+        // Hosting, in two columns (one in a narrow window): who asks to come in and who is in, then the invite,
+        // the people the host knows and the roles.
+        GridLayout {
             Layout.fillWidth: true
+            Layout.fillHeight: false
+            Layout.leftMargin: root.ringBleed
+            Layout.rightMargin: root.ringBleed
             visible: root.available && root.role === 1
-            spacing: root.contract.spacingUnit * 2
-            Text {
-                text: roomText.inviteTitle
-                textFormat: Text.PlainText
-                font.family: root.contract.headingFontFamily
-                font.pixelSize: root.contract.typeSection
-                color: root.contract.textPrimaryColor
-            }
-            Text {
-                objectName: "room-invite-link"
+            columns: root.compact ? 1 : 2
+            columnSpacing: root.contract.spacingUnit * 2
+            rowSpacing: root.contract.spacingUnit * 2
+
+            ColumnLayout {
                 Layout.fillWidth: true
-                text: root.available ? root.room.inviteLink : ""
-                textFormat: Text.PlainText
-                wrapMode: Text.WrapAnywhere
-                font.family: root.contract.bodyFontFamily
-                font.pixelSize: root.contract.typeBody
-                color: root.contract.textPrimaryColor
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
-            }
-            Text {
-                Layout.fillWidth: true
-                text: root.available ? roomText.hostCapacity.arg(root.room.maxListeners) : ""
-                textFormat: Text.PlainText
-                font.family: root.contract.bodyFontFamily
-                font.pixelSize: root.contract.typeCaption
-                color: root.contract.textSecondaryColor
-            }
-            RowLayout {
-                spacing: root.contract.spacingUnit
-                AccessibleTransportButton {
-                    id: copyButton
-                    objectName: "room-copy-link"
-                    contract: root.contract
-                    primary: true
-                    text: roomText.copyLink
-                    onClicked: root.linkCopied = root.room.copyLink()
-                }
-                AccessibleTransportButton {
-                    objectName: "room-revoke"
-                    contract: root.contract
-                    visible: root.available && root.room.untilRevoked
-                    text: roomText.revoke
-                    onClicked: root.room.revoke()
-                }
-                // Until the host menu arrives, this button carries the id of the menu item that replaces it.
-                AccessibleTransportButton {
-                    objectName: "room-host-menu-close"
-                    contract: root.contract
-                    flat: true
-                    iconName: "close"
-                    iconWithText: true
-                    text: roomText.close
-                    onClicked: root.room.closeRoom()
-                }
-            }
-            Text {
-                objectName: "room-link-copied"
-                visible: root.linkCopied
-                text: roomText.linkCopied
-                textFormat: Text.PlainText
-                font.family: root.contract.bodyFontFamily
-                font.pixelSize: root.contract.typeCaption
-                color: root.contract.textSecondaryColor
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
-            }
-            Text {
-                visible: root.available && root.room.pendingRequests.count > 0
-                text: roomText.requestsTitle
-                textFormat: Text.PlainText
-                font.family: root.contract.headingFontFamily
-                font.pixelSize: root.contract.typeSection
-                color: root.contract.textPrimaryColor
-            }
-            Repeater {
-                model: root.available ? root.room.pendingRequests : null
-                delegate: RowLayout {
-                    id: request
-                    required property string fingerprint
-                    required property string nickname
-                    required property url avatarSource
+                Layout.alignment: Qt.AlignTop
+                spacing: root.contract.spacingUnit * 2
+
+                RoomCard {
+                    id: requestsCard
                     Layout.fillWidth: true
-                    spacing: root.contract.spacingUnit
-                    ListenerAvatar {
-                        source: request.avatarSource
-                        size: 32
+                    visible: root.available && root.role === 1 && root.room.pendingRequests.count > 0
+                    contract: root.contract
+                    controlId: "room-requests"
+                    title: roomText.requestsTitle
+                    // A request stands out: the selection color, or a 2 px accent outline in high contrast.
+                    color: root.contract.highContrast ? root.contract.surfaceColor : root.contract.selectionColor
+                    border.color: root.contract.highContrast ? root.contract.accentColor : root.contract.textPrimaryColor
+
+                    Repeater {
+                        model: root.available && root.role === 1 ? root.room.pendingRequests : null
+                        delegate: RowLayout {
+                            id: request
+                            required property string fingerprint
+                            required property string nickname
+                            required property url avatarSource
+                            Layout.fillWidth: true
+                            spacing: root.contract.spacingUnit
+                            AuroraAvatar {
+                                contract: root.contract
+                                source: request.avatarSource
+                                size: 36
+                                backgroundColor: requestsCard.color
+                            }
+                            Text {
+                                objectName: "room-request-name"
+                                Layout.fillWidth: true
+                                text: roomText.requestName.arg(request.nickname)
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                font.family: root.contract.bodyFontFamily
+                                font.pixelSize: root.contract.typeBody
+                                color: root.contract.textPrimaryColor
+                            }
+                            AuroraButton {
+                                contract: root.contract
+                                controlId: "room-reject"
+                                kind: AuroraButton.Quiet
+                                compact: true
+                                text: roomText.reject
+                                Accessible.name: roomText.rejectName.arg(request.nickname)
+                                onClicked: root.room.reject(request.fingerprint)
+                            }
+                            AuroraButton {
+                                contract: root.contract
+                                controlId: "room-approve"
+                                kind: AuroraButton.Primary
+                                compact: true
+                                iconName: "check"
+                                text: roomText.approve
+                                Accessible.name: roomText.approveName.arg(request.nickname)
+                                onClicked: root.room.approve(request.fingerprint)
+                            }
+                        }
                     }
-                    Text {
-                        objectName: "room-request-name"
-                        Layout.fillWidth: true
-                        text: roomText.requestName.arg(request.nickname)
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        font.family: root.contract.bodyFontFamily
-                        font.pixelSize: root.contract.typeBody
-                        color: root.contract.textPrimaryColor
-                    }
-                    AccessibleTransportButton {
-                        objectName: "room-approve"
-                        contract: root.contract
-                        primary: true
-                        text: roomText.approve
-                        accessibleName: roomText.approveName.arg(request.nickname)
-                        onClicked: root.room.approve(request.fingerprint)
-                    }
-                    AccessibleTransportButton {
-                        objectName: "room-reject"
-                        contract: root.contract
-                        text: roomText.reject
-                        accessibleName: roomText.rejectName.arg(request.nickname)
-                        onClicked: root.room.reject(request.fingerprint)
-                    }
+                }
+
+                Loader {
+                    Layout.fillWidth: true
+                    active: root.available && root.role === 1
+                    visible: active && root.room.members.count > 0
+                    sourceComponent: membersCard
                 }
             }
 
-            // S10.1: roles, then everyone the host knows (blocked people can be let back in).
-            RoomRolesEditor {
-                objectName: "room-roles-editor"
-                Layout.fillWidth: true
-                contract: root.contract
-                room: root.room
-            }
-            Text {
-                visible: root.available && root.room.knownPeople.count > 0
-                text: roomText.knownTitle
-                textFormat: Text.PlainText
-                font.family: root.contract.headingFontFamily
-                font.pixelSize: root.contract.typeSection
-                color: root.contract.textPrimaryColor
-            }
-            Repeater {
-                model: root.available && root.role === 1 ? root.room.knownPeople : null
-                delegate: RowLayout {
-                    id: known
-                    required property string fingerprint
-                    required property string nickname
-                    required property url avatarSource
-                    required property string roleName
-                    required property bool blocked
+            ColumnLayout {
+                Layout.fillWidth: root.compact
+                Layout.preferredWidth: root.compact ? -1 : 330
+                Layout.maximumWidth: root.compact ? Number.POSITIVE_INFINITY : 330
+                Layout.alignment: Qt.AlignTop
+                spacing: root.contract.spacingUnit * 2
+
+                RoomCard {
                     Layout.fillWidth: true
-                    spacing: root.contract.spacingUnit
-                    Accessible.role: Accessible.ListItem
-                    Accessible.name: knownName.text
-                    Accessible.description: roomText.knownRole.arg(known.roleName)
-                    ListenerAvatar {
-                        source: known.avatarSource
-                        size: 32
-                    }
-                    Text {
-                        id: knownName
-                        objectName: "room-known-name"
+                    contract: root.contract
+                    controlId: "room-invite"
+                    title: roomText.inviteTitle
+
+                    RowLayout {
                         Layout.fillWidth: true
-                        text: known.nickname + (known.blocked ? " · " + roomText.blockedTag : "")
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        font.family: root.contract.bodyFontFamily
-                        font.pixelSize: root.contract.typeBody
-                        color: root.contract.textPrimaryColor
+                        spacing: root.contract.spacingUnit
+                        AuroraTextField {
+                            id: inviteLinkField
+                            Layout.fillWidth: true
+                            contract: root.contract
+                            controlId: "room-invite-link"
+                            label: roomText.linkField
+                            readOnly: true
+                            text: root.available ? root.room.inviteLink : ""
+                            // The link reads from its start.
+                            onTextChanged: inviteLinkField.input.cursorPosition = 0
+                        }
+                        AuroraIconButton {
+                            contract: root.contract
+                            controlId: "room-invite-copy"
+                            iconName: "copy"
+                            text: roomText.copyLink
+                            onClicked: root.copyLink()
+                        }
                     }
                     Text {
-                        text: roomText.knownRole.arg(known.roleName)
+                        objectName: "room-invite-capacity"
+                        Layout.fillWidth: true
+                        text: root.available && root.role === 1 ? roomText.hostCapacity(root.room.maxListeners) : ""
                         textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
                         font.family: root.contract.bodyFontFamily
                         font.pixelSize: root.contract.typeCaption
                         color: root.contract.textSecondaryColor
                     }
-                    AccessibleTransportButton {
-                        objectName: "room-unblock"
-                        visible: known.blocked
+                    Text {
+                        objectName: "room-invite-duration"
+                        Layout.fillWidth: true
+                        text: root.available && root.room.untilRevoked ? roomText.untilRevoked : roomText.untilAppCloses
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        font.family: root.contract.bodyFontFamily
+                        font.pixelSize: root.contract.typeCaption
+                        color: root.contract.textSecondaryColor
+                    }
+                    AuroraButton {
                         contract: root.contract
-                        text: roomText.unblock
-                        accessibleName: roomText.unblockName.arg(known.nickname)
-                        onClicked: root.room.unblock(known.fingerprint)
+                        controlId: "room-revoke"
+                        kind: AuroraButton.Quiet
+                        iconName: "prohibit"
+                        visible: root.available && root.room.untilRevoked
+                        text: roomText.revoke
+                        onClicked: root.room.revoke()
+                    }
+                    AuroraFeedback {
+                        objectName: "room-link-copied"
+                        contract: root.contract
+                        tone: AuroraFeedback.Success
+                        visible: root.linkCopied
+                        text: roomText.linkCopied
                     }
                 }
+
+                // S10.1: everyone the host knows who is out of the room or blocked (blocked people can be let back in).
+                RoomCard {
+                    Layout.fillWidth: true
+                    visible: root.available && root.role === 1 && root.knownShownCount > 0
+                    contract: root.contract
+                    controlId: "room-known"
+                    title: roomText.knownTitle
+
+                    Repeater {
+                        model: root.available && root.role === 1 ? root.room.knownPeople : null
+                        delegate: RowLayout {
+                            id: known
+                            required property string fingerprint
+                            required property string nickname
+                            required property url avatarSource
+                            required property bool blocked
+                            required property bool present
+                            Layout.fillWidth: true
+                            visible: root.knownShown(known.present, known.blocked)
+                            spacing: root.contract.spacingUnit
+                            Accessible.role: Accessible.ListItem
+                            Accessible.name: [known.nickname, known.blocked ? roomText.blockedTag : ""].filter(part => part.length > 0).join(" · ")
+                            AuroraAvatar {
+                                objectName: "room-known-avatar"
+                                contract: root.contract
+                                source: known.avatarSource
+                                size: 32
+                            }
+                            Text {
+                                objectName: "room-known-name"
+                                Layout.fillWidth: true
+                                text: known.nickname
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                font.family: root.contract.bodyFontFamily
+                                font.pixelSize: root.contract.typeBody
+                                color: root.contract.textPrimaryColor
+                                Accessible.ignored: true
+                            }
+                            AuroraChip {
+                                objectName: "room-known-blocked"
+                                visible: known.blocked
+                                contract: root.contract
+                                tone: AuroraChip.Error
+                                text: roomText.blockedTag
+                                Accessible.ignored: true
+                            }
+                            AuroraButton {
+                                contract: root.contract
+                                controlId: "room-unblock"
+                                kind: AuroraButton.Quiet
+                                compact: true
+                                visible: known.blocked
+                                text: roomText.unblock
+                                Accessible.name: roomText.unblockName.arg(known.nickname)
+                                onClicked: root.room.unblock(known.fingerprint)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // S10.1: the roles, under both columns: the editor needs the width until its own dialog replaces it.
+            RoomRolesEditor {
+                objectName: "room-roles-editor"
+                Layout.fillWidth: true
+                Layout.columnSpan: root.compact ? 1 : 2
+                contract: root.contract
+                room: root.room
             }
         }
 
@@ -632,68 +754,11 @@ PageSurface {
                 maximum: root.presenter !== null ? root.presenter.roomOutputOffsetMaximumMs : 0
                 onValueEdited: value => root.presenter.setRoomOutputOffsetMs(value)
             }
-        }
-
-        // Everyone in the room, host first as the room sends it.
-        Text {
-            visible: root.available && root.role !== 0 && root.room.members.count > 0
-            text: roomText.membersTitle
-            textFormat: Text.PlainText
-            font.family: root.contract.headingFontFamily
-            font.pixelSize: root.contract.typeSection
-            color: root.contract.textPrimaryColor
-        }
-        Repeater {
-            model: root.available && root.role !== 0 ? root.room.members : null
-            delegate: RowLayout {
-                id: member
-                required property string fingerprint
-                required property string nickname
-                required property url avatarSource
-                required property bool isHost
-                required property bool isSelf
-                required property bool hasSyncDrift
-                required property int syncDriftMs
+            Loader {
                 Layout.fillWidth: true
-                spacing: root.contract.spacingUnit
-                Accessible.role: Accessible.ListItem
-                Accessible.name: memberName.text
-                Accessible.description: member.hasSyncDrift ? memberDrift.text : ""
-                ListenerAvatar {
-                    source: member.avatarSource
-                    size: 32
-                }
-                Text {
-                    id: memberName
-                    objectName: "room-member-name"
-                    Layout.fillWidth: true
-                    text: member.nickname + (member.isHost ? " · " + roomText.hostTag : "") + (member.isSelf ? " · " + roomText.selfTag : "")
-                    textFormat: Text.PlainText
-                    elide: Text.ElideRight
-                    font.family: root.contract.bodyFontFamily
-                    font.pixelSize: root.contract.typeBody
-                    color: root.contract.textPrimaryColor
-                }
-                Text {
-                    id: memberDrift
-                    objectName: "room-member-sync-drift"
-                    visible: member.hasSyncDrift
-                    text: roomText.syncDrift.arg(member.syncDriftMs > 0 ? "+" + member.syncDriftMs : member.syncDriftMs)
-                    textFormat: Text.PlainText
-                    font.family: root.contract.bodyFontFamily
-                    font.pixelSize: root.contract.typeBody
-                    color: root.contract.textSecondaryColor
-                }
-                AccessibleTransportButton {
-                    id: memberActions
-                    objectName: "room-member-actions"
-                    visible: root.role === 1 && !member.isHost && !member.isSelf
-                    contract: root.contract
-                    flat: true
-                    text: roomText.memberActions
-                    accessibleName: roomText.memberActionsName.arg(member.nickname)
-                    onClicked: memberMenu.openFor(member.fingerprint, member.nickname, memberActions)
-                }
+                active: root.available && root.role === 2
+                visible: active && root.room.members.count > 0
+                sourceComponent: membersCard
             }
         }
 
@@ -816,6 +881,50 @@ PageSurface {
         }
     }
 
+    // Everyone in the room, host first as the room sends it. Only the host sees the role chips and the menus.
+    Component {
+        id: membersCard
+        RoomCard {
+            contract: root.contract
+            controlId: "room-members"
+            title: roomText.membersTitle
+
+            Repeater {
+                model: root.available && root.role !== 0 ? root.room.members : null
+                delegate: RoomMemberRow {
+                    id: member
+                    Layout.fillWidth: true
+                    contract: root.contract
+                    roleName: root.role === 1 ? (root.roleNamesByFingerprint[member.fingerprint] || "") : ""
+                    actionsShown: root.role === 1 && !member.isHost && !member.isSelf
+                    onActionsRequested: opener => memberMenu.openFor(member.fingerprint, member.nickname, opener)
+                }
+            }
+        }
+    }
+
+    // S10.1: the known people of the host, watched for the role chips and for what Pessoas conhecidas shows.
+    Instantiator {
+        id: knownPeopleWatch
+        model: root.available && root.role === 1 ? root.room.knownPeople : null
+        delegate: KnownPerson {
+            onFingerprintChanged: root.rememberKnownPeople()
+            onRoleNameChanged: root.rememberKnownPeople()
+            onPresentChanged: root.rememberKnownPeople()
+            onBlockedChanged: root.rememberKnownPeople()
+        }
+        onObjectAdded: root.rememberKnownPeople()
+        onObjectRemoved: root.rememberKnownPeople()
+    }
+
+    // One known person, as the role chips and Pessoas conhecidas read it.
+    component KnownPerson: QtObject {
+        required property string fingerprint
+        required property string roleName
+        required property bool present
+        required property bool blocked
+    }
+
     // Visible name above a field: it repeats the accessible name, so readers skip it.
     component FieldLabel: Text {
         Layout.fillWidth: true
@@ -872,6 +981,50 @@ PageSurface {
                 onClicked: root.acknowledgeNotice()
             }
         ]
+    }
+
+    // More actions of the host: cancel the invite (when it lasts until cancelled) and close the room.
+    AuroraMenu {
+        id: hostMenu
+        objectName: "room-host-menu"
+        contract: root.contract
+        // Closing the room from the menu: the start card takes the keyboard once the menu is gone.
+        onClosed: {
+            if (root.role !== 1)
+                Qt.callLater(root.focusFirst);
+        }
+
+        AuroraMenuItem {
+            id: revokeItem
+            contract: root.contract
+            controlId: "room-host-menu-revoke"
+            iconName: "prohibit"
+            text: roomText.revoke
+            visible: root.available && root.role === 1 && root.room.untilRevoked
+            enabled: visible
+            height: visible ? implicitHeight : 0
+            onTriggered: {
+                if (root.available && root.role === 1)
+                    root.room.revoke();
+            }
+        }
+        AuroraMenuSeparator {
+            objectName: "room-host-menu-separator"
+            contract: root.contract
+            visible: revokeItem.visible
+            height: visible ? implicitHeight : 0
+        }
+        AuroraMenuItem {
+            contract: root.contract
+            controlId: "room-host-menu-close"
+            iconName: "close"
+            danger: true
+            text: roomText.close
+            onTriggered: {
+                if (root.available && root.role === 1)
+                    root.room.closeRoom();
+            }
+        }
     }
 
     RoomMemberMenu {

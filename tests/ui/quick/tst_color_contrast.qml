@@ -1481,6 +1481,28 @@ TestCase {
         verifyContrast(Qt.color(findChild(locate, "button-icon").color), fill, 3, "Localizar icon on the missing current row, " + data.tag);
     }
 
+    // Ouvir junto: the inks of the room cards, measured on the product tokens. The chips (anfitrião, bloqueada) on the
+    // card and on their own selection-colored ground, the sync difference on the card, and a request on its card.
+    function test_roomInksKeepContrast_data() {
+        return themes();
+    }
+    function test_roomInksKeepContrast(data) {
+        driver.setSystemAppearance(data.dark, true);
+        const aurora = testProductUiContract; // qmllint disable unqualified
+        tryCompare(aurora, "darkTheme", data.dark);
+        compare(aurora.highContrast, false);
+        const canvas = Qt.darker(aurora.canvasColor, 1);
+        const card = composite(Qt.color(aurora.surfaceColor), canvas, 1);
+        const chipGround = composite(Qt.color(aurora.selectionColor), card, 1);
+        for (const name of ["accentColor", "errorColor"]) {
+            verifyContrast(Qt.color(aurora[name]), card, 4.5, name + " chip on the card, " + data.tag);
+            verifyContrast(Qt.color(aurora[name]), chipGround, 4.5, name + " chip on its ground, " + data.tag);
+        }
+        verifyContrast(Qt.color(aurora.textSecondaryColor), card, 4.5, "sync difference on the card, " + data.tag);
+        const request = composite(Qt.color(aurora.selectionColor), canvas, 1);
+        verifyContrast(Qt.color(aurora.textPrimaryColor), request, 4.5, "a request on its card, " + data.tag);
+    }
+
     function test_activityCardInksKeepContrast_data() {
         return themes();
     }

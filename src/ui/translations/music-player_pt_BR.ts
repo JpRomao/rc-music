@@ -65,6 +65,25 @@
         </message>
     </context>
     <context>
+        <name>RoomText</name>
+        <message numerus="yes">
+            <source>Até %n pessoas além de você</source>
+            <comment>Pessoas que cabem na sala além do anfitrião</comment>
+            <translation>
+                <numerusform>Até %n pessoa além de você</numerusform>
+                <numerusform>Até %n pessoas além de você</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n pessoas com este cargo</source>
+            <comment>Pessoas com um cargo da sala</comment>
+            <translation>
+                <numerusform>%n pessoa com este cargo</numerusform>
+                <numerusform>%n pessoas com este cargo</numerusform>
+            </translation>
+        </message>
+    </context>
+    <context>
         <name>DownloadText</name>
         <message>
             <location filename="../qml/DownloadText.qml" line="4"/>
