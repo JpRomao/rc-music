@@ -974,11 +974,13 @@ TestCase {
         const close = menuItem(menu, "room-host-menu-close");
         verify(revoke && roles && separator && close);
         compare(menu.count, 4);
-        verify(menu.itemAt(0) === revoke && menu.itemAt(1) === roles && menu.itemAt(2) === separator && menu.itemAt(3) === close, "Cancelar convite, Editar cargos…, a separator, then Fechar sala");
-        tryVerify(() => revoke.activeFocus, 1000, "the keyboard starts on the first item");
+        verify(menu.itemAt(0) === roles && menu.itemAt(1) === separator && menu.itemAt(2) === revoke && menu.itemAt(3) === close, "Editar cargos…, a separator, then Cancelar convite and Fechar sala");
+        // Both items that end the room sit after the separator: the keyboard never starts on one of them.
+        tryVerify(() => roles.activeFocus, 1000, "the keyboard starts on Editar cargos…");
+        verify(!revoke.activeFocus);
         compare(revoke.text, "Cancelar convite");
         compare(revoke.iconName, "prohibit");
-        verify(!revoke.danger);
+        verify(revoke.danger, "cancelling the invite ends the room too");
         compare(roles.text, "Editar cargos…");
         compare(roles.iconName, "pencil");
         verify(!roles.danger);
@@ -997,7 +999,7 @@ TestCase {
         verify(shell.inlinePageClosingAllowed);
         compare(fakeRoom.calls, ["copy"]);
 
-        // Without a revocable invite the keyboard starts on Editar cargos…; the separator stays before Fechar sala.
+        // Without a revocable invite the keyboard starts on Editar cargos… too; the separator stays before Fechar sala.
         fakeRoom.untilRevoked = false;
         keyClick(Qt.Key_Space);
         tryCompare(menu, "opened", true);

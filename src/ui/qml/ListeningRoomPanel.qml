@@ -153,7 +153,7 @@ PageSurface {
         if (available && role === 1)
             linkCopied = room.copyLink();
     }
-    // The host menu hangs from its button; from the keyboard its first item takes the focus.
+    // The host menu hangs from its button; from the keyboard its first item, Editar cargos…, takes the focus.
     function openHostMenu(keyboard) {
         if (!available || role !== 1)
             return;
@@ -1361,7 +1361,8 @@ PageSurface {
         ]
     }
 
-    // More actions of the host: cancel the invite (when it lasts until cancelled), edit the roles and close the room.
+    // More actions of the host: edit the roles and, after the separator, cancel the invite (when it lasts until
+    // cancelled) and close the room.
     AuroraMenu {
         id: hostMenu
         objectName: "room-host-menu"
@@ -1381,19 +1382,6 @@ PageSurface {
 
         AuroraMenuItem {
             contract: root.contract
-            controlId: "room-host-menu-revoke"
-            iconName: "prohibit"
-            text: roomText.revoke
-            visible: root.available && root.role === 1 && root.room.untilRevoked
-            enabled: visible
-            height: visible ? implicitHeight : 0
-            onTriggered: {
-                if (root.available && root.role === 1)
-                    root.room.revoke();
-            }
-        }
-        AuroraMenuItem {
-            contract: root.contract
             controlId: "room-host-menu-roles"
             iconName: "pencil"
             text: roomText.editRoles
@@ -1402,6 +1390,22 @@ PageSurface {
         AuroraMenuSeparator {
             objectName: "room-host-menu-separator"
             contract: root.contract
+        }
+        // Cancelling the invite ends the room without asking: it sits with Fechar sala… in the danger group, never
+        // where the keyboard starts.
+        AuroraMenuItem {
+            contract: root.contract
+            controlId: "room-host-menu-revoke"
+            iconName: "prohibit"
+            danger: true
+            text: roomText.revoke
+            visible: root.available && root.role === 1 && root.room.untilRevoked
+            enabled: visible
+            height: visible ? implicitHeight : 0
+            onTriggered: {
+                if (root.available && root.role === 1)
+                    root.room.revoke();
+            }
         }
         AuroraMenuItem {
             contract: root.contract
