@@ -494,229 +494,235 @@ ColumnLayout {
             }
         }
     }
-    Dialog {
-        id: nameDialog
-        objectName: "playlist-name-dialog"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(480, parent ? parent.width - root.panel.contract.spacingUnit * 8 : 480)
-        modal: true
-        focus: true
-        popupType: Popup.Item
-        closePolicy: Popup.CloseOnEscape
-        padding: root.panel.contract.spacingUnit * 3
-        onOpened: {
-            nameField.forceActiveFocus(Qt.TabFocusReason);
-            nameField.selectAll();
-        }
-        onClosed: {
-            root.panel.nameTarget = null;
-            root.panel.nameOwner = null;
-            root.panel.nameMode = "";
-        }
-        contentItem: ColumnLayout {
-            spacing: root.panel.contract.spacingUnit * 2
-            Accessible.role: Accessible.Dialog
-            Accessible.name: root.panel.nameDialogTitle
-            Text {
-                Layout.fillWidth: true
-                text: root.panel.nameDialogTitle
-                textFormat: Text.PlainText
-                color: root.panel.contract.textPrimaryColor
-                font.bold: true
+    // Popups are not laid out; the host keeps them out of the layout.
+    Item {
+        Layout.preferredWidth: 0
+        Layout.preferredHeight: 0
+        visible: false
+        Dialog {
+            id: nameDialog
+            objectName: "playlist-name-dialog"
+            parent: Overlay.overlay
+            anchors.centerIn: parent
+            width: Math.min(480, parent ? parent.width - root.panel.contract.spacingUnit * 8 : 480)
+            modal: true
+            focus: true
+            popupType: Popup.Item
+            closePolicy: Popup.CloseOnEscape
+            padding: root.panel.contract.spacingUnit * 3
+            onOpened: {
+                nameField.forceActiveFocus(Qt.TabFocusReason);
+                nameField.selectAll();
             }
-            TextField {
-                id: nameField
-                objectName: "playlist-name"
-                Layout.fillWidth: true
-                implicitHeight: root.panel.contract.controlTargetPreferred
-                placeholderText: playlistsText.name
-                maximumLength: 256
-                selectByMouse: true
-                Accessible.name: placeholderText
-                onAccepted: nameSubmit.clicked()
+            onClosed: {
+                root.panel.nameTarget = null;
+                root.panel.nameOwner = null;
+                root.panel.nameMode = "";
             }
-            Text {
-                Layout.fillWidth: true
-                visible: root.panel.nameRejected || !root.panel.nameTargetCurrent
-                text: !root.panel.nameTargetCurrent ? playlistsText.selectionChanged : playlistsText.editRejected
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
-                color: root.panel.contract.textPrimaryColor
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Item {
+            contentItem: ColumnLayout {
+                spacing: root.panel.contract.spacingUnit * 2
+                Accessible.role: Accessible.Dialog
+                Accessible.name: root.panel.nameDialogTitle
+                Text {
                     Layout.fillWidth: true
+                    text: root.panel.nameDialogTitle
+                    textFormat: Text.PlainText
+                    color: root.panel.contract.textPrimaryColor
+                    font.bold: true
                 }
-                AccessibleTransportButton {
-                    contract: root.panel.contract
-                    text: playlistsText.cancel
-                    onClicked: nameDialog.reject()
+                TextField {
+                    id: nameField
+                    objectName: "playlist-name"
+                    Layout.fillWidth: true
+                    implicitHeight: root.panel.contract.controlTargetPreferred
+                    placeholderText: playlistsText.name
+                    maximumLength: 256
+                    selectByMouse: true
+                    Accessible.name: placeholderText
+                    onAccepted: nameSubmit.clicked()
                 }
-                AccessibleActionButton {
-                    id: nameSubmit
-                    controlId: "playlist-name-submit"
-                    contract: root.panel.contract
-                    text: playlistsText.save
-                    enabled: root.panel.nameTargetCurrent && nameField.text.trim().length > 0
-                    onClicked: {
-                        if (!enabled || root.panel.nameOwner === null)
-                            return;
-                        const owner = root.panel.nameOwner;
-                        const name = nameField.text.trim();
-                        const accepted = root.panel.nameMode === "rename" ? owner.renamePlaylist(root.panel.nameTarget.id, name) : (root.panel.nameMode === "saveQueue" ? owner.saveQueueAsPlaylist(name) : owner.createPlaylist(name));
-                        if (accepted)
-                            nameDialog.accept();
-                        else
-                            root.panel.nameRejected = true;
+                Text {
+                    Layout.fillWidth: true
+                    visible: root.panel.nameRejected || !root.panel.nameTargetCurrent
+                    text: !root.panel.nameTargetCurrent ? playlistsText.selectionChanged : playlistsText.editRejected
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    color: root.panel.contract.textPrimaryColor
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Item {
+                        Layout.fillWidth: true
+                    }
+                    AccessibleTransportButton {
+                        contract: root.panel.contract
+                        text: playlistsText.cancel
+                        onClicked: nameDialog.reject()
+                    }
+                    AccessibleActionButton {
+                        id: nameSubmit
+                        controlId: "playlist-name-submit"
+                        contract: root.panel.contract
+                        text: playlistsText.save
+                        enabled: root.panel.nameTargetCurrent && nameField.text.trim().length > 0
+                        onClicked: {
+                            if (!enabled || root.panel.nameOwner === null)
+                                return;
+                            const owner = root.panel.nameOwner;
+                            const name = nameField.text.trim();
+                            const accepted = root.panel.nameMode === "rename" ? owner.renamePlaylist(root.panel.nameTarget.id, name) : (root.panel.nameMode === "saveQueue" ? owner.saveQueueAsPlaylist(name) : owner.createPlaylist(name));
+                            if (accepted)
+                                nameDialog.accept();
+                            else
+                                root.panel.nameRejected = true;
+                        }
                     }
                 }
             }
         }
-    }
-    Dialog {
-        id: deleteDialog
-        objectName: "playlist-delete-dialog"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(480, parent ? parent.width - root.panel.contract.spacingUnit * 8 : 480)
-        modal: true
-        focus: true
-        popupType: Popup.Item
-        closePolicy: Popup.CloseOnEscape
-        padding: root.panel.contract.spacingUnit * 3
-        onClosed: {
-            root.panel.deleteTarget = null;
-            root.panel.deleteOwner = null;
-        }
-        contentItem: ColumnLayout {
-            spacing: root.panel.contract.spacingUnit * 2
-            Accessible.role: Accessible.Dialog
-            Accessible.name: playlistsText.deletePlaylist
-            Text {
-                Layout.fillWidth: true
-                text: playlistsText.confirmDelete
-                textFormat: Text.PlainText
-                color: root.panel.contract.textPrimaryColor
-                font.bold: true
+        Dialog {
+            id: deleteDialog
+            objectName: "playlist-delete-dialog"
+            parent: Overlay.overlay
+            anchors.centerIn: parent
+            width: Math.min(480, parent ? parent.width - root.panel.contract.spacingUnit * 8 : 480)
+            modal: true
+            focus: true
+            popupType: Popup.Item
+            closePolicy: Popup.CloseOnEscape
+            padding: root.panel.contract.spacingUnit * 3
+            onClosed: {
+                root.panel.deleteTarget = null;
+                root.panel.deleteOwner = null;
             }
-            Text {
-                objectName: "playlist-delete-name"
-                Layout.fillWidth: true
-                text: root.panel.deleteTarget !== null ? root.panel.deleteTarget.name : ""
-                textFormat: Text.PlainText
-                maximumLineCount: 2
-                wrapMode: Text.WordWrap
-                elide: Text.ElideRight
-                color: root.panel.contract.textPrimaryColor
-            }
-            Text {
-                Layout.fillWidth: true
-                text: playlistsText.deleteAdvice
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
-                color: root.panel.contract.textSecondaryColor
-            }
-            Text {
-                Layout.fillWidth: true
-                visible: root.panel.deleteRejected || !root.panel.deleteTargetCurrent
-                text: !root.panel.deleteTargetCurrent ? playlistsText.selectionChanged : playlistsText.deleteRejected
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
-                color: root.panel.contract.textPrimaryColor
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Item {
+            contentItem: ColumnLayout {
+                spacing: root.panel.contract.spacingUnit * 2
+                Accessible.role: Accessible.Dialog
+                Accessible.name: playlistsText.deletePlaylist
+                Text {
                     Layout.fillWidth: true
+                    text: playlistsText.confirmDelete
+                    textFormat: Text.PlainText
+                    color: root.panel.contract.textPrimaryColor
+                    font.bold: true
                 }
-                AccessibleTransportButton {
-                    contract: root.panel.contract
-                    text: playlistsText.cancel
-                    onClicked: deleteDialog.reject()
+                Text {
+                    objectName: "playlist-delete-name"
+                    Layout.fillWidth: true
+                    text: root.panel.deleteTarget !== null ? root.panel.deleteTarget.name : ""
+                    textFormat: Text.PlainText
+                    maximumLineCount: 2
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideRight
+                    color: root.panel.contract.textPrimaryColor
                 }
-                AccessibleActionButton {
-                    id: deleteSubmit
-                    controlId: "playlist-delete-submit"
-                    contract: root.panel.contract
-                    text: playlistsText.deletePlaylist
-                    enabled: root.panel.deleteTargetCurrent
-                    onClicked: {
-                        if (!enabled || root.panel.deleteOwner === null)
-                            return;
-                        if (root.panel.deleteOwner.deletePlaylist(root.panel.deleteTarget.id))
-                            deleteDialog.accept();
-                        else
-                            root.panel.deleteRejected = true;
+                Text {
+                    Layout.fillWidth: true
+                    text: playlistsText.deleteAdvice
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    color: root.panel.contract.textSecondaryColor
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: root.panel.deleteRejected || !root.panel.deleteTargetCurrent
+                    text: !root.panel.deleteTargetCurrent ? playlistsText.selectionChanged : playlistsText.deleteRejected
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    color: root.panel.contract.textPrimaryColor
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Item {
+                        Layout.fillWidth: true
+                    }
+                    AccessibleTransportButton {
+                        contract: root.panel.contract
+                        text: playlistsText.cancel
+                        onClicked: deleteDialog.reject()
+                    }
+                    AccessibleActionButton {
+                        id: deleteSubmit
+                        controlId: "playlist-delete-submit"
+                        contract: root.panel.contract
+                        text: playlistsText.deletePlaylist
+                        enabled: root.panel.deleteTargetCurrent
+                        onClicked: {
+                            if (!enabled || root.panel.deleteOwner === null)
+                                return;
+                            if (root.panel.deleteOwner.deletePlaylist(root.panel.deleteTarget.id))
+                                deleteDialog.accept();
+                            else
+                                root.panel.deleteRejected = true;
+                        }
                     }
                 }
             }
         }
-    }
-    Dialog {
-        id: abandonDialog
-        objectName: "playlist-abandon-dialog"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(480, parent ? parent.width - root.panel.contract.spacingUnit * 8 : 480)
-        modal: true
-        focus: true
-        popupType: Popup.Item
-        closePolicy: Popup.CloseOnEscape
-        padding: root.panel.contract.spacingUnit * 3
-        onOpened: abandonCancel.forceActiveFocus(Qt.TabFocusReason)
-        onClosed: {
-            Qt.callLater(function () {
-                if (abandonDialog.visible)
-                    return;
-                root.panel.abandonOwner = null;
-                if (!root.panel.opened || !root.panel.interactionAllowed)
-                    return;
-                if (abandonButton.visible && abandonButton.enabled)
-                    abandonButton.forceActiveFocus(Qt.TabFocusReason);
-                else if (retryLoadButton.visible && retryLoadButton.enabled)
-                    retryLoadButton.forceActiveFocus(Qt.TabFocusReason);
-            });
-        }
-        contentItem: ColumnLayout {
-            spacing: root.panel.contract.spacingUnit * 2
-            Accessible.role: Accessible.Dialog
-            Accessible.name: playlistsText.discardTitle
-            Text {
-                Layout.fillWidth: true
-                text: playlistsText.confirmDiscard
-                textFormat: Text.PlainText
-                color: root.panel.contract.textPrimaryColor
-                font.bold: true
+        Dialog {
+            id: abandonDialog
+            objectName: "playlist-abandon-dialog"
+            parent: Overlay.overlay
+            anchors.centerIn: parent
+            width: Math.min(480, parent ? parent.width - root.panel.contract.spacingUnit * 8 : 480)
+            modal: true
+            focus: true
+            popupType: Popup.Item
+            closePolicy: Popup.CloseOnEscape
+            padding: root.panel.contract.spacingUnit * 3
+            onOpened: abandonCancel.forceActiveFocus(Qt.TabFocusReason)
+            onClosed: {
+                Qt.callLater(function () {
+                    if (abandonDialog.visible)
+                        return;
+                    root.panel.abandonOwner = null;
+                    if (!root.panel.opened || !root.panel.interactionAllowed)
+                        return;
+                    if (abandonButton.visible && abandonButton.enabled)
+                        abandonButton.forceActiveFocus(Qt.TabFocusReason);
+                    else if (retryLoadButton.visible && retryLoadButton.enabled)
+                        retryLoadButton.forceActiveFocus(Qt.TabFocusReason);
+                });
             }
-            Text {
-                Layout.fillWidth: true
-                text: playlistsText.discardAdvice
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
-                color: root.panel.contract.textSecondaryColor
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Item {
+            contentItem: ColumnLayout {
+                spacing: root.panel.contract.spacingUnit * 2
+                Accessible.role: Accessible.Dialog
+                Accessible.name: playlistsText.discardTitle
+                Text {
                     Layout.fillWidth: true
+                    text: playlistsText.confirmDiscard
+                    textFormat: Text.PlainText
+                    color: root.panel.contract.textPrimaryColor
+                    font.bold: true
                 }
-                AccessibleTransportButton {
-                    id: abandonCancel
-                    objectName: "playlist-abandon-cancel"
-                    contract: root.panel.contract
-                    text: playlistsText.cancel
-                    onClicked: abandonDialog.reject()
+                Text {
+                    Layout.fillWidth: true
+                    text: playlistsText.discardAdvice
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    color: root.panel.contract.textSecondaryColor
                 }
-                AccessibleTransportButton {
-                    objectName: "playlist-abandon-confirm"
-                    contract: root.panel.contract
-                    text: playlistsText.confirmDiscardAction
-                    enabled: root.panel.abandonTargetCurrent
-                    onClicked: {
-                        if (abandonDialog.opened && root.panel.abandonTargetCurrent)
-                            root.panel.abandonOwner.discardUnsavedChange();
+                RowLayout {
+                    Layout.fillWidth: true
+                    Item {
+                        Layout.fillWidth: true
+                    }
+                    AccessibleTransportButton {
+                        id: abandonCancel
+                        objectName: "playlist-abandon-cancel"
+                        contract: root.panel.contract
+                        text: playlistsText.cancel
+                        onClicked: abandonDialog.reject()
+                    }
+                    AccessibleTransportButton {
+                        objectName: "playlist-abandon-confirm"
+                        contract: root.panel.contract
+                        text: playlistsText.confirmDiscardAction
+                        enabled: root.panel.abandonTargetCurrent
+                        onClicked: {
+                            if (abandonDialog.opened && root.panel.abandonTargetCurrent)
+                                root.panel.abandonOwner.discardUnsavedChange();
+                        }
                     }
                 }
             }
