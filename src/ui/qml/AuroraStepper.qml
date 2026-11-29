@@ -60,8 +60,9 @@ SpinBox {
         // Not typed into, the text is no Tab stop of its own: the stepper is one stop either way.
         activeFocusOnTab: control.editable
         inputMethodHints: Qt.ImhFormattedNumbersOnly
+        // Um número só, com sinal opcional, cercado do texto sem dígitos do catálogo: o texto mostrado volta a ser aceito.
         validator: RegularExpressionValidator {
-            regularExpression: /^[+\-−]?[0-9]*( \S*)?$/
+            regularExpression: /^[^0-9+\-−]*[+\-−]?[0-9]*[^0-9]*$/
         }
         Accessible.ignored: true
     }

@@ -552,6 +552,71 @@ TestCase {
         keyClick(Qt.Key_Return);
         compare(st.value, -20);
     }
+    // Clears the field, then types one character at a time, as a person does; letters outside ASCII go in through
+    // the field's own insert, which the validator checks the same way.
+    function typeInto(field, text) {
+        field.selectAll();
+        keyClick(Qt.Key_Backspace);
+        compare(field.text, "");
+        for (const letter of text) {
+            if (letter.charCodeAt(0) < 128)
+                keyClick(letter);
+            else
+                field.insert(field.cursorPosition, letter);
+        }
+    }
+    // The text a stepper shows can be typed back: free text around one number, as its own catalog writes it.
+    function test_editableStepperAcceptsItsOwnFormattedText() {
+        const people = hostStepper({
+            label: "Pessoas",
+            from: 1,
+            to: 10,
+            value: 3,
+            formatValue: n => "Até " + n + " pessoas além de você"
+        });
+        compare(people.displayText, "Até 3 pessoas além de você");
+        const field = child(people, "stepper-input");
+        people.forceActiveFocus(Qt.TabFocusReason);
+        typeInto(field, "Até 7 pessoas além de você");
+        compare(field.text, "Até 7 pessoas além de você");
+        verify(field.acceptableInput, "o validador aceita o texto do próprio passo");
+        keyClick(Qt.Key_Return);
+        compare(people.value, 7);
+        compare(people.displayText, "Até 7 pessoas além de você");
+
+        const offset = hostStepper({
+            label: "Ajuste",
+            from: -500,
+            to: 500,
+            stepSize: 10,
+            value: 20,
+            formatValue: v => v > 0 ? "+" + v + " ms" : v < 0 ? "−" + (-v) + " ms" : v + " ms"
+        });
+        compare(offset.displayText, "+20 ms");
+        const offsetField = child(offset, "stepper-input");
+        offset.forceActiveFocus(Qt.TabFocusReason);
+        typeInto(offsetField, "−30 ms");
+        compare(offsetField.text, "−30 ms");
+        verify(offsetField.acceptableInput, "o sinal de menos tipográfico com a unidade");
+        keyClick(Qt.Key_Return);
+        compare(offset.value, -30);
+
+        const plain = hostStepper({
+            from: 1,
+            to: 60,
+            value: 5
+        });
+        const plainField = child(plain, "stepper-input");
+        plain.forceActiveFocus(Qt.TabFocusReason);
+        typeInto(plainField, "12");
+        compare(plainField.text, "12");
+        verify(plainField.acceptableInput);
+        keyClick(Qt.Key_Return);
+        compare(plain.value, 12);
+        // Two numbers are never one value.
+        plainField.text = "1a2";
+        verify(!plainField.acceptableInput, "dois números separados não são um valor");
+    }
     function test_stepperCenterRestsOnSurface_data() {
         return themes();
     }

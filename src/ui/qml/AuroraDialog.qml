@@ -4,8 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MusicPlayer.M0
 
-// Dialogo modal Aurora: veu na janela inteira, superficie elevada, titulo,
-// conteudo rolavel e acoes alinhadas a direita. Devolve o foco a quem abriu.
+// Dialogo modal Aurora: veu na janela inteira, superficie elevada, titulo
+// (com sobretitulo, subtitulo e item a esquerda opcionais), conteudo rolavel
+// e acoes alinhadas a direita. Devolve o foco a quem abriu.
 // Cabecalho, corpo e rodape ficam numa so coluna, na ordem visual: e essa a
 // ordem de Tab e de leitura.
 Dialog {
@@ -15,6 +16,20 @@ Dialog {
     required property string controlId
     property bool closable: true
     property int preferredWidth: 480
+    // Altura que o diálogo não passa, além da janela; sem teto, só a janela limita.
+    property real maximumHeight: Infinity
+    // Linha curta acima do título e frase abaixo dele, ambas do catálogo de quem usa; vazias, somem.
+    property string eyebrow: ""
+    property string subtitle: ""
+    property int titleSize: contract.typeSection
+    // Item à esquerda do bloco de título, como um avatar; vazio, não ocupa espaço.
+    property alias headerLeading: leadingSlot.data
+    property string closeText: controlsText.close
+    property string closeObjectName: controlId + "-close"
+    property string scrollObjectName: "dialog-scroll"
+    readonly property alias closeItem: closeButton
+    // Falso quando quem usa devolve o foco por conta própria ao fechar.
+    property bool restoresFocus: true
     // Conteudo do corpo, que rola quando passa da altura disponivel.
     default property alias content: bodyColumn.data
     // Botoes do rodape, alinhados a direita.
@@ -41,7 +56,7 @@ Dialog {
     closePolicy: Popup.CloseOnEscape
     padding: 0
     width: Math.min(preferredWidth, parent ? parent.width - 2 * margin : preferredWidth)
-    height: Math.min(implicitHeight, parent ? parent.height - 2 * margin : implicitHeight)
+    height: Math.min(implicitHeight, parent ? parent.height - 2 * margin : implicitHeight, maximumHeight)
 
     onAboutToShow: previousFocus = parent ? parent.Window.activeFocusItem : null
     onOpened: {
@@ -50,7 +65,7 @@ Dialog {
             target.forceActiveFocus(Qt.OtherFocusReason);
     }
     onClosed: {
-        if (previousFocus)
+        if (restoresFocus && previousFocus)
             previousFocus.forceActiveFocus();
         previousFocus = null;
     }
@@ -139,34 +154,75 @@ Dialog {
             spacing: 8
             Layout.fillWidth: true
 
-            // O título quebra linha: a pergunta da confirmação nomeia o que some.
-            // Três linhas com reticências são só uma guarda.
-            Text {
-                objectName: "dialog-title"
-                text: dialog.title
-                // Titles name what they act on (a playlist, a track): those names stay literal.
-                textFormat: Text.PlainText
-                color: dialog.contract.textPrimaryColor
-                font.family: dialog.contract.headingFontFamily
-                font.pixelSize: dialog.contract.typeSection
-                wrapMode: Text.Wrap
-                maximumLineCount: 3
-                elide: Text.ElideRight
-                Accessible.role: Accessible.Heading
-                Accessible.name: text
-                Layout.fillWidth: true
+            Item {
+                id: leadingSlot
+                visible: children.length > 0
+                implicitWidth: childrenRect.width
+                implicitHeight: childrenRect.height
+                Layout.alignment: Qt.AlignTop
                 Layout.leftMargin: dialog.margin
                 Layout.topMargin: 20
                 Layout.bottomMargin: 8
+                Layout.rightMargin: 8
+            }
+
+            ColumnLayout {
+                spacing: 4
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
+                Layout.leftMargin: leadingSlot.visible ? 0 : dialog.margin
+                Layout.topMargin: 20
+                Layout.bottomMargin: 8
                 Layout.rightMargin: dialog.closable ? 0 : dialog.margin
+
+                Text {
+                    objectName: "dialog-eyebrow"
+                    visible: text.length > 0
+                    text: dialog.eyebrow
+                    textFormat: Text.PlainText
+                    color: dialog.contract.accentColor
+                    font.family: dialog.contract.bodyFontFamily
+                    font.pixelSize: dialog.contract.typeEyebrow
+                    font.letterSpacing: 1.2
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+                // O título quebra linha: a pergunta da confirmação nomeia o que some.
+                // Três linhas com reticências são só uma guarda.
+                Text {
+                    objectName: "dialog-title"
+                    text: dialog.title
+                    // Titles name what they act on (a playlist, a track): those names stay literal.
+                    textFormat: Text.PlainText
+                    color: dialog.contract.textPrimaryColor
+                    font.family: dialog.contract.headingFontFamily
+                    font.pixelSize: dialog.titleSize
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
+                    Accessible.role: Accessible.Heading
+                    Accessible.name: text
+                    Layout.fillWidth: true
+                }
+                Text {
+                    objectName: "dialog-subtitle"
+                    visible: text.length > 0
+                    text: dialog.subtitle
+                    textFormat: Text.PlainText
+                    color: dialog.contract.textSecondaryColor
+                    font.family: dialog.contract.bodyFontFamily
+                    font.pixelSize: dialog.contract.typeBody
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
             }
             AuroraIconButton {
                 id: closeButton
                 visible: dialog.closable
                 contract: dialog.contract
-                controlId: dialog.controlId + "-close"
+                controlId: dialog.closeObjectName
                 iconName: "close"
-                text: controlsText.close
+                text: dialog.closeText
                 Layout.alignment: Qt.AlignTop
                 Layout.topMargin: 12
                 Layout.rightMargin: 12
@@ -176,7 +232,7 @@ Dialog {
 
         ScrollView {
             id: scroll
-            objectName: "dialog-scroll"
+            objectName: dialog.scrollObjectName
             // O Tab num diálogo alto leva o controle com foco para dentro da vista.
             readonly property Item focusedItem: Window.activeFocusItem
             onFocusedItemChanged: dialog.reveal(focusedItem)
@@ -190,6 +246,16 @@ Dialog {
             bottomPadding: 16 - dialog.ringRoom
             Layout.fillWidth: true
             Layout.fillHeight: true
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            // A barra corre na margem direita, fora do corpo, como a do estilo.
+            ScrollBar.vertical: AccessibleScrollBar {
+                objectName: "dialog-scrollbar"
+                contract: dialog.contract
+                parent: scroll
+                x: scroll.mirrored ? 0 : scroll.width - width
+                y: scroll.topPadding
+                height: scroll.availableHeight
+            }
 
             // A rolagem recorta no seu interior: o corpo fica recuado o bastante
             // para o anel de foco dos controles caber dentro do recorte.

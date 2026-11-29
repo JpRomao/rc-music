@@ -36,6 +36,8 @@ TestCase {
             id: host
             property alias dialog: hosted
             property alias opener: button
+            // Holds focus outside the dialog, as another modal would.
+            property alias elsewhere: elsewhereItem
             property string controlId: "dialog"
             property int preferredWidth: 480
             property bool tallContent: false
@@ -52,6 +54,9 @@ TestCase {
                 y: 20
                 onClicked: hosted.open()
             }
+            Item {
+                id: elsewhereItem
+            }
             AuroraDialog {
                 id: hosted
                 contract: testCase.contract
@@ -59,6 +64,7 @@ TestCase {
                 title: "Detalhes"
                 preferredWidth: host.preferredWidth
                 Rectangle {
+                    objectName: "body-block"
                     implicitWidth: 100
                     implicitHeight: host.tallContent ? 2000 : 40
                     color: testCase.contract.surfaceColor
@@ -72,6 +78,16 @@ TestCase {
                     }
                 ]
             }
+        }
+    }
+    // A picture or avatar that a dialog shows beside its title.
+    Component {
+        id: leadingComponent
+        Rectangle {
+            objectName: "leading-art"
+            implicitWidth: 96
+            implicitHeight: 96
+            color: testCase.contract.accentColor
         }
     }
     Component {
@@ -252,6 +268,142 @@ TestCase {
             controlId: "track-details"
         });
         compare(child(h.dialog, "track-details-close").Accessible.name, "Fechar");
+    }
+    // Today's header: one title line beside the close button, nothing above or below it.
+    function verifyPlainHeader(h, context) {
+        verify(!child(h.dialog, "dialog-eyebrow").visible, context + ": sobretítulo oculto");
+        verify(!child(h.dialog, "dialog-subtitle").visible, context + ": subtítulo oculto");
+        const title = child(h.dialog, "dialog-title");
+        const close = child(h.dialog, "dialog-close");
+        compare(title.font.pixelSize, contract.typeSection);
+        compare(child(h.dialog, "dialog-header").height, Math.max(20 + title.height + 8, 12 + close.height), context + ": altura do cabeçalho");
+        compare(title.mapToItem(h.dialog.contentItem, 0, 0).x, h.dialog.margin, context + ": título na margem");
+    }
+    function test_dialogHeaderCarriesEyebrowSubtitleAndLeadingItem() {
+        const plain = openDialog();
+        compare(plain.dialog.titleSize, contract.typeSection);
+        verifyPlainHeader(plain, "sem cabeçalho novo");
+        plain.dialog.close();
+        tryVerify(() => !plain.dialog.visible);
+
+        const h = createTemporaryObject(hostComponent, testCase);
+        verify(h);
+        verify(waitForRendering(h.contentItem));
+        const art = createTemporaryObject(leadingComponent, testCase);
+        verify(art);
+        h.dialog.eyebrow = "Primeiro uso";
+        h.dialog.subtitle = "Escolha como os outros veem você na sala de escuta e nas filas.";
+        h.dialog.titleSize = contract.typeHeading;
+        h.dialog.headerLeading = [art];
+        h.dialog.open();
+        tryVerify(() => h.dialog.opened);
+        const eyebrow = child(h.dialog, "dialog-eyebrow");
+        const title = child(h.dialog, "dialog-title");
+        const subtitle = child(h.dialog, "dialog-subtitle");
+        verify(eyebrow.visible);
+        compare(eyebrow.text, "Primeiro uso");
+        compare(eyebrow.font.pixelSize, contract.typeEyebrow);
+        sameColor(eyebrow.color, contract.accentColor, "sobretítulo");
+        verify(subtitle.visible);
+        compare(subtitle.text, "Escolha como os outros veem você na sala de escuta e nas filas.");
+        compare(subtitle.font.pixelSize, contract.typeBody);
+        compare(subtitle.font.family, contract.bodyFontFamily);
+        compare(subtitle.wrapMode, Text.Wrap);
+        sameColor(subtitle.color, contract.textSecondaryColor, "subtítulo");
+        compare(title.font.pixelSize, contract.typeHeading);
+        compare(title.font.family, contract.headingFontFamily);
+        // Eyebrow, title and subtitle stack in reading order.
+        verify(eyebrow.mapToItem(title, 0, 0).y + eyebrow.height <= 0, "sobretítulo acima do título");
+        verify(subtitle.mapToItem(title, 0, 0).y >= title.height, "subtítulo abaixo do título");
+        // The leading item sits left of the text block, top-aligned with it, and above the body.
+        compare(art.width, 96);
+        compare(art.height, 96);
+        verify(art.mapToItem(title, art.width, 0).x <= 0, "item à esquerda do título");
+        compare(art.mapToItem(eyebrow, 0, 0).y, 0, "item alinhado ao topo do bloco de título");
+        verify(art.mapToItem(h.dialog.contentItem, 0, 0).x >= h.dialog.margin, "item dentro da margem");
+        const body = child(h.dialog, "body-block");
+        verify(body.mapToItem(art, 0, 0).y >= art.height, "item acima do corpo");
+        verify(body.mapToItem(subtitle, 0, 0).y >= subtitle.height, "subtítulo acima do corpo");
+
+        // Cleared again, the header is today's.
+        h.dialog.eyebrow = "";
+        h.dialog.subtitle = "";
+        h.dialog.titleSize = contract.typeSection;
+        h.dialog.headerLeading = [];
+        waitForPolish(h.dialog.contentItem);
+        verifyPlainHeader(h, "limpo de novo");
+    }
+    function test_dialogNamesItsCloseAndScrollAndCapsItsHeight() {
+        const h = createTemporaryObject(hostComponent, testCase, {
+            controlId: "x",
+            tallContent: true
+        });
+        verify(h);
+        verify(waitForRendering(h.contentItem));
+        h.dialog.closeObjectName = "x-close";
+        h.dialog.closeText = "Fechar os detalhes";
+        h.dialog.scrollObjectName = "x-scroll";
+        h.dialog.maximumHeight = 300;
+        h.dialog.open();
+        tryVerify(() => h.dialog.opened);
+        const close = child(h.dialog, "x-close");
+        compare(close.Accessible.id, "x-close");
+        compare(close.Accessible.name, "Fechar os detalhes");
+        verify(h.dialog.closeItem === close, "o × é alcançável por closeItem");
+        const scroll = child(h.dialog, "x-scroll");
+        compare(h.dialog.height, 300);
+        verify(scroll.contentHeight > scroll.availableHeight, "corpo alto rola");
+        const bar = child(h.dialog, "dialog-scrollbar");
+        verify(bar === scroll.ScrollBar.vertical, "barra vertical da rolagem do corpo");
+        compare(bar.contract, contract);
+        compare(bar.activeFocusOnTab, false);
+        compare(scroll.ScrollBar.horizontal.policy, ScrollBar.AlwaysOff);
+        verify(bar.size < 1);
+        const view = scroll.contentItem;
+        compare(view.contentY, 0);
+        bar.increase();
+        tryVerify(() => view.contentY > 0, 1000, "a barra rola o corpo");
+        // Without a cap, the dialog grows to the window as today.
+        const tall = createTemporaryObject(hostComponent, testCase, {
+            tallContent: true
+        });
+        verify(tall);
+        verify(waitForRendering(tall.contentItem));
+        tall.dialog.open();
+        tryVerify(() => tall.dialog.opened);
+        compare(tall.dialog.maximumHeight, Infinity);
+        compare(tall.dialog.height, 640 - 48);
+        verify(child(tall.dialog, "dialog-scroll"));
+        compare(child(tall.dialog, "dialog-close").Accessible.name, "Fechar");
+    }
+    // The close button is reachable from a derived dialog, which may also restore focus on its own.
+    function test_dialogCanLeaveFocusRestorationToItsOwner() {
+        const h = openDialogFromButton();
+        verify(h.dialog.restoresFocus);
+        verify(h.dialog.closeItem === child(h.dialog, "dialog-close"));
+        h.dialog.close();
+        tryVerify(() => !h.dialog.visible);
+        verify(h.opener.activeFocus, "o padrão devolve o foco a quem abriu");
+
+        // Focus has already left the dialog when it closes, as when another modal takes it: Qt gives nothing
+        // back then, so only the dialog's own restoration moves it.
+        function closeWithFocusElsewhere() {
+            h.opener.forceActiveFocus();
+            verify(h.opener.activeFocus);
+            h.dialog.open();
+            tryVerify(() => h.dialog.opened);
+            tryVerify(() => h.dialog.closeItem.activeFocus);
+            h.elsewhere.forceActiveFocus();
+            verify(h.elsewhere.activeFocus);
+            h.dialog.close();
+            tryVerify(() => !h.dialog.visible);
+        }
+        closeWithFocusElsewhere();
+        verify(h.opener.activeFocus, "com o padrão, o diálogo devolve o foco");
+        h.dialog.restoresFocus = false;
+        closeWithFocusElsewhere();
+        verify(!h.opener.activeFocus, "sem restoresFocus, fechar não devolve o foco");
+        verify(h.elsewhere.activeFocus, "o foco fica onde estava");
     }
     function test_confirmOpensOnCancelAndConfirms() {
         const h = openConfirm({
