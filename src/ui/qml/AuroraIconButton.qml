@@ -74,10 +74,9 @@ AbstractButton {
     implicitHeight: contract.controlTargetMinimum
     width: implicitWidth
     height: implicitHeight
-    // A dica nomeia o botão só de ícone também para quem usa o teclado.
-    ToolTip.text: controlsText.toolTip(text, description)
-    ToolTip.visible: (hovered || visualFocus) && text.length > 0
-    ToolTip.delay: 600
+    // A dica nomeia o botão só de ícone também para quem usa o teclado. É uma dica própria, em texto puro:
+    // o nome pode trazer um título da web, e a dica compartilhada leria marcação nele (e carregaria imagens).
+    readonly property ToolTip toolTip: tip
 
     Keys.onReturnPressed: event => {
         activate();
@@ -97,6 +96,18 @@ AbstractButton {
 
     ControlsText {
         id: controlsText
+    }
+    ToolTip {
+        id: tip
+
+        text: controlsText.toolTip(control.text, control.description)
+        visible: (control.hovered || control.visualFocus) && control.text.length > 0
+        delay: 600
+    }
+    Binding {
+        target: tip.contentItem
+        property: "textFormat"
+        value: Text.PlainText
     }
 
     background: Rectangle {

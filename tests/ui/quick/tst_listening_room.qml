@@ -526,7 +526,7 @@ TestCase {
         verify(!add.enabled);
         const reason = "Durante a sala você ouve a fila do anfitrião. A sua fila volta quando você sair.";
         compare(add.Accessible.description, reason);
-        verify(add.ToolTip.text.indexOf(reason) >= 0);
+        verify(add.toolTip.text.indexOf(reason) >= 0);
         keySequence("Ctrl+O");
         verify(!shell.audioSelectionPending);
         verify(!localPresenter.selectingAudioFiles);

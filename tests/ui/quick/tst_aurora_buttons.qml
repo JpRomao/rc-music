@@ -317,8 +317,8 @@ TestCase {
             text: "Fechar fila"
         });
         mouseMove(b);
-        tryVerify(() => b.ToolTip.toolTip.visible, 2000);
-        compare(b.ToolTip.text, "Fechar fila");
+        tryVerify(() => b.toolTip.visible, 2000);
+        compare(b.toolTip.text, "Fechar fila");
     }
 
     function test_keysActivateCheckableOnce_data() {
@@ -390,23 +390,56 @@ TestCase {
             description: "Só quem criou a sala muda"
         });
         compare(b.Accessible.description, "Só quem criou a sala muda");
-        verify(b.ToolTip.text.indexOf("Aleatório") === 0, "dica: " + b.ToolTip.text);
-        verify(b.ToolTip.text.indexOf("Só quem criou a sala muda") > 0, "dica: " + b.ToolTip.text);
+        verify(b.toolTip.text.indexOf("Aleatório") === 0, "dica: " + b.toolTip.text);
+        verify(b.toolTip.text.indexOf("Só quem criou a sala muda") > 0, "dica: " + b.toolTip.text);
         const plain = hostIcon({
             iconName: "close",
             text: "Fechar fila"
         });
-        compare(plain.ToolTip.text, "Fechar fila");
+        compare(plain.toolTip.text, "Fechar fila");
+    }
+    // The text item of the tip on screen: the one in the window that shows the given text.
+    function shownTipText(item, text) {
+        function find(node) {
+            if (!node || !node.visible)
+                return null;
+            if (node.text === text && node.textFormat !== undefined)
+                return node;
+            for (const next of node.children) {
+                const found = find(next);
+                if (found)
+                    return found;
+            }
+            return null;
+        }
+        return find(item.Window.window.contentItem);
+    }
+    // The name can carry a title from the web: the tip shows it as plain text, never as markup that loads an image.
+    function test_tooltipShowsTheNameAsPlainText() {
+        const name = "<b>WW</b><img src=\"https://example.invalid/x.png\" width=40 height=40>";
+        const b = hostIcon({
+            iconName: "more",
+            text: name
+        });
+        b.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => shownTipText(b, name) !== null, 2000, "the tip shows the name");
+        const shown = shownTipText(b, name);
+        compare(shown.textFormat, Text.PlainText);
+        const plain = createTemporaryQmlObject("import QtQuick; Text { textFormat: Text.PlainText }", testCase);
+        plain.font = shown.font;
+        plain.text = name;
+        compare(shown.implicitWidth, plain.implicitWidth, "the tip is as wide as the literal text");
+        compare(shown.implicitHeight, plain.implicitHeight, "no image box in the tip");
     }
     function test_tooltipShowsWithKeyboardFocus() {
         const b = hostIcon({
             iconName: "close",
             text: "Fechar fila"
         });
-        verify(!b.ToolTip.visible);
+        verify(!b.toolTip.visible);
         b.forceActiveFocus(Qt.TabFocusReason);
-        tryVerify(() => b.ToolTip.toolTip.visible, 2000);
-        compare(b.ToolTip.toolTip.text, "Fechar fila");
+        tryVerify(() => b.toolTip.visible, 2000);
+        compare(b.toolTip.text, "Fechar fila");
     }
     function test_pressActionIgnoredWhenDisabled() {
         const button = host(AuroraButton.Primary, {

@@ -366,12 +366,12 @@ TestCase {
         tryVerify(() => close.activeFocus);
         verify(!close.visualFocus, "abrir não deve marcar foco visual no fechar");
         wait(700);
-        verify(!close.ToolTip.visible, "a dica não aparece sozinha ao abrir");
+        verify(!close.toolTip.visible, "a dica não aparece sozinha ao abrir");
         keyClick(Qt.Key_Tab);
         keyClick(Qt.Key_Backtab);
         verify(close.activeFocus);
         verify(close.visualFocus, "Tab mostra o foco visual");
-        tryVerify(() => close.ToolTip.visible, 2000);
+        tryVerify(() => close.toolTip.visible, 2000);
     }
     function test_tabOrderFollowsHeaderBodyFooter() {
         const h = openForm();

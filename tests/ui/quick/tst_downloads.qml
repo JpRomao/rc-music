@@ -257,6 +257,26 @@ TestCase {
         compare(pending.tone, AuroraChip.Neutral);
         compare(pending.iconName, "clock");
     }
+    // The title comes from the website: the tip of the ⋯ names it as plain text, never as markup that loads an image.
+    function test_cardMoreTipShowsTheWebTitleAsPlainText() {
+        const title = "<b>WW</b><img src=\"https://example.invalid/x.png\" width=40 height=40>";
+        addJob("web", "completed", "Concluído", false, false, false, 1);
+        jobs.setProperty(0, "title", title);
+        openDownloads();
+        const more = findChild(rowAt(0), "download-more");
+        verify(more && more.visible);
+        more.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(more.toolTip, "visible", true);
+        const shown = more.toolTip.contentItem;
+        compare(shown.text, "Mais ações para " + title);
+        compare(shown.textFormat, Text.PlainText);
+        const plain = createTemporaryQmlObject("import QtQuick; Text { textFormat: Text.PlainText }", testCase);
+        plain.font = shown.font;
+        plain.width = shown.width;
+        plain.wrapMode = shown.wrapMode;
+        plain.text = shown.text;
+        compare(shown.implicitHeight, plain.implicitHeight, "no image box in the tip");
+    }
     function test_cardStateIconFollowsTheTable_data() {
         return [
             {
