@@ -389,6 +389,58 @@ TestCase {
         tryCompare(duration, "maximumWidth", hostForm.width - 40);
     }
 
+    // True when the item is whole inside the part of the page the viewport shows.
+    function shownInPage(panel, item) {
+        const viewport = findChild(panel, "page-viewport");
+        const top = item.mapToItem(viewport, 0, 0).y;
+        return item.visible && top >= 0 && top + item.height <= viewport.height;
+    }
+
+    // The minimum window scrolls the page: the form the start card opens comes into view with the keyboard on it,
+    // its main action follows the Tab, and the start card is still there above it.
+    function test_theMinimumWindowScrollsToTheChosenForm() {
+        createShell();
+        shell.width = 720;
+        shell.height = 520;
+        const panel = openPage();
+        tryVerify(() => panel.compact);
+        const create = visibleChild("room-create");
+        tryVerify(() => create.activeFocus);
+        tryVerify(() => testCase.shownInPage(panel, create), 1000, "Criar sala is in view");
+
+        mouseClick(create);
+        const capacity = visibleChild("room-capacity");
+        tryVerify(() => capacity.fieldFocused);
+        tryVerify(() => testCase.shownInPage(panel, capacity), 1000, "the focused capacity is in view");
+        keyClick(Qt.Key_Tab);
+        keyClick(Qt.Key_Tab);
+        const open = visibleChild("room-open");
+        tryVerify(() => open.activeFocus);
+        tryVerify(() => testCase.shownInPage(panel, open), 1000, "Abrir sala is in view");
+        // Back up the Tab order, the start card comes into view again.
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        const joinStart = visibleChild("room-join-start");
+        tryVerify(() => joinStart.activeFocus);
+        tryVerify(() => testCase.shownInPage(panel, joinStart), 1000, "the start card is still reachable");
+
+        mouseClick(joinStart);
+        const field = visibleChild("room-link-field");
+        tryVerify(() => field.activeFocus);
+        tryVerify(() => testCase.shownInPage(panel, field), 1000, "the focused link field is in view");
+        field.text = "https://sala.example/r#abc";
+        keyClick(Qt.Key_Tab);
+        const join = visibleChild("room-join");
+        tryVerify(() => join.activeFocus);
+        tryVerify(() => testCase.shownInPage(panel, join), 1000, "Entrar is in view");
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => findChild(testCase.shell, "room-join-back").activeFocus);
+        keyClick(Qt.Key_Return);
+        tryVerify(() => joinStart.activeFocus);
+        tryVerify(() => testCase.shownInPage(panel, joinStart), 1000, "Voltar brings the start card back into view");
+    }
+
     function test_openRoomDialogsBlockPageClosing() {
         fakeRoom.privacyNoticeRequired = true;
         createShell();
