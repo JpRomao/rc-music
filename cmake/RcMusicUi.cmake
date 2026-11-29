@@ -157,6 +157,7 @@ function(rc_music_add_ui target support qml_output)
             LyricsReader.qml
             LyricsVariantsPanel.qml
             PlaylistsText.qml
+            PlaylistsLegacyContent.qml
             PlaylistsPanel.qml
             LibraryText.qml
             LibraryTrackMenu.qml

@@ -56,7 +56,8 @@ FocusScope {
             root.revealFocusedItem(ownerWindow.activeFocusItem);
     }
     function revealFocusedItem(item) {
-        if (!embedded || !visible || !item)
+        // A content that is itself a focus scope (a Loader) holds the focus when its last focused child goes away; that is no place to scroll to.
+        if (!embedded || !visible || !item || item === contentItem)
             return;
         let ancestor = item;
         while (ancestor && ancestor !== contentItem)
