@@ -1176,15 +1176,17 @@ PageSurface {
                     }
                 }
 
-                // S12.1: one of the guest's own audio files to the room's queue, with the permission.
+                // S12.1: one of the guest's own audio files to the room's queue, with the permission. A track already
+                // going up keeps the card, and its progress, even if the permission goes away meanwhile.
                 RoomCard {
                     Layout.fillWidth: true
-                    visible: root.available && root.role === 2 && root.room.canUploadOwnTracks
+                    visible: root.available && root.role === 2 && (root.room.canUploadOwnTracks || root.room.uploading)
                     contract: root.contract
                     controlId: "room-own-music"
                     title: roomText.ownMusicTitle
 
                     AuroraButton {
+                        visible: root.room.canUploadOwnTracks
                         contract: root.contract
                         controlId: "room-upload-own"
                         kind: AuroraButton.Tonal

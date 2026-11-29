@@ -1519,6 +1519,13 @@ TestCase {
         compare(fakeRoom.calls, ["upload"]);
         compare(visibleChild("room-uploading").text, "Enviando sua faixa…");
         verify(inside(visibleChild("room-uploading"), ownMusic));
+        // Losing the permission while the track goes up hides the button, never the sign that it is going up.
+        fakeRoom.canUploadOwnTracks = false;
+        tryVerify(() => !upload.visible);
+        verify(ownMusic.visible, "Sua música stays while the track goes up");
+        compare(visibleChild("room-uploading").text, "Enviando sua faixa…");
+        fakeRoom.canUploadOwnTracks = true;
+        tryVerify(() => upload.visible);
         // A refused file says so.
         fakeRoom.uploading = false;
         fakeRoom.errorText = "Esse arquivo não é um áudio que o RC Music toca. Escolha outro.";
