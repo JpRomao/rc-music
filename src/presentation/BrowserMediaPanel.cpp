@@ -316,16 +316,16 @@ void BrowserMediaPanel::finishAdmission(const DownloadSubmissionResult& result) 
     impl_->forgetAdmission();
     if (result.error == DownloadSubmissionError::None && result.job_ids.size() == count &&
         std::ranges::none_of(result.job_ids, [](const auto& id) { return id.empty(); }))
-        impl_->hint = tr("Pedido aceito na fila de downloads. Acompanhe no painel Downloads.");
+        impl_->hint = tr("Pedido aceito. Acompanhe em Atividade.");
     else if (result.error == DownloadSubmissionError::Busy)
-        impl_->hint = tr("A fila de downloads está ocupada. Confira Downloads antes de tentar novamente.");
+        impl_->hint = tr("Os downloads estão ocupados agora. Confira a Atividade antes de tentar novamente.");
     else if (result.error == DownloadSubmissionError::InvalidRequest ||
              result.error == DownloadSubmissionError::UnsupportedSource)
-        impl_->hint = tr("A fila de downloads recusou a seleção. Confira as fontes e selecione novamente.");
+        impl_->hint = tr("Não foi possível aceitar a seleção. Confira as mídias e selecione novamente.");
     else if (result.error == DownloadSubmissionError::LimitExceeded)
-        impl_->hint = tr("O pedido ultrapassou o limite da fila. Confira Downloads antes de tentar novamente.");
+        impl_->hint = tr("O pedido passou do limite de downloads. Confira a Atividade antes de tentar novamente.");
     else
-        impl_->hint = tr("Não foi possível confirmar o pedido. Confira Downloads antes de tentar novamente.");
+        impl_->hint = tr("Não foi possível confirmar o pedido. Confira a Atividade antes de tentar novamente.");
     refresh();
 }
 
@@ -368,7 +368,7 @@ void BrowserMediaPanel::refresh() {
     impl_->detect->setEnabled(available && impl_->selection.canDetect());
     impl_->confirm->setEnabled(available && impl_->selection.canConfirm());
     impl_->download->setEnabled(available && impl_->submission && impl_->selection.canConfirm());
-    impl_->download->setToolTip(impl_->submission ? tr("Conferir novamente e enviar a seleção à fila de downloads.")
+    impl_->download->setToolTip(impl_->submission ? tr("Conferir novamente e enviar a seleção para download.")
                                                   : impl_->unavailable->text());
     impl_->unavailable->setVisible(!impl_->submission);
     impl_->list->setEnabled(available && snapshot.has_value());

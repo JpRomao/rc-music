@@ -388,13 +388,13 @@ class DownloadRecoveryReviewCompositionTests final : public QObject {
         QVERIFY(click(*window, review_button));
         QTRY_VERIFY_WITH_TIMEOUT(model->data(index, DownloadJobsModel::ReviewTextRole)
                                      .toString()
-                                     .contains(QStringLiteral("Arquivo final reconhecido")),
+                                     .contains(QStringLiteral("Arquivo final encontrado")),
                                  5'000);
         QVERIFY(std::ranges::find(observed_busy, true) != observed_busy.end());
         QVERIFY(!model->data(index, DownloadJobsModel::ReviewBusyRole).toBool());
         auto* review_status = visualControl(window->contentItem(), QStringLiteral("download-review-status"));
         QVERIFY(review_status != nullptr);
-        QVERIFY(review_status->property("text").toString().contains(QStringLiteral("Arquivo final reconhecido")));
+        QVERIFY(review_status->property("text").toString().contains(QStringLiteral("Arquivo final encontrado")));
         QCOMPARE(review_button->property("text").toString(), QStringLiteral("Reverificar arquivos"));
         QCOMPARE(readOwnedFile(final_path), original);
         QCOMPARE(readOwnedFile(checkpoint_path), checkpoint_before);
@@ -411,9 +411,11 @@ class DownloadRecoveryReviewCompositionTests final : public QObject {
         QVERIFY(click(*window, review_button));
         QTRY_VERIFY_WITH_TIMEOUT(model->data(index, DownloadJobsModel::ReviewTextRole)
                                      .toString()
-                                     .contains(QStringLiteral("conflito"), Qt::CaseInsensitive),
+                                     .contains(QStringLiteral("não batem com o histórico"), Qt::CaseInsensitive),
                                  5'000);
-        QVERIFY(review_status->property("text").toString().contains(QStringLiteral("conflito"), Qt::CaseInsensitive));
+        QVERIFY(review_status->property("text")
+                 .toString()
+                 .contains(QStringLiteral("não batem com o histórico"), Qt::CaseInsensitive));
         QCOMPARE(readOwnedFile(final_path), changed);
         QCOMPARE(readOwnedFile(checkpoint_path), checkpoint_before);
         QCOMPARE(readOwnedFile(ownership_path), ownership_before);
@@ -619,7 +621,7 @@ class DownloadRecoveryReviewCompositionTests final : public QObject {
             if (change == Interference::ReplaceInput) {
                 QVERIFY(model->data(index, DownloadJobsModel::ReviewTextRole)
                             .toString()
-                            .contains(QStringLiteral("conflito"), Qt::CaseInsensitive));
+                            .contains(QStringLiteral("não batem com o histórico"), Qt::CaseInsensitive));
                 QCOMPARE(readOwnedFile(output), output_bytes);
             }
             if (change == Interference::CreateFinal) {

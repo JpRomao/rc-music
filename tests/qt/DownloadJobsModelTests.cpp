@@ -224,7 +224,9 @@ class DownloadJobsModelTests final : public QObject {
         QVERIFY(!h.model.beginRecoveredImportHandoff(id));
         QVERIFY(h.model.finishRecoveredImport(id, DownloadImportState::Pending));
         QVERIFY(value(h.model, DownloadJobsModel::ValidationBusyRole).toBool());
-        QVERIFY(value(h.model, DownloadJobsModel::ValidationTextRole).toString().contains(QStringLiteral("gravação")));
+        QVERIFY(value(h.model, DownloadJobsModel::ValidationTextRole)
+                    .toString()
+                    .contains(QStringLiteral("Adicionando à fila")));
         QVERIFY(!h.model.beginValidationRelease(id));
         QCOMPARE(h.service.snapshot()[0].state, DownloadJobState::Interrupted);
         QCOMPARE(h.importer.calls, 0);
@@ -328,7 +330,7 @@ class DownloadJobsModelTests final : public QObject {
         QVERIFY(value(h.model, DownloadJobsModel::CanReleaseValidationRole).toBool());
         const auto text = value(h.model, DownloadJobsModel::ValidationTextRole).toString();
         QVERIFY(text.contains(QStringLiteral("MP3 validado")));
-        QVERIFY(text.contains(QStringLiteral("não foi importado")));
+        QVERIFY(text.contains(QStringLiteral("ainda fora da fila")));
         QVERIFY(value(h.model, DownloadJobsModel::OutputPathRole).toString().isEmpty());
         QVERIFY(!h.model.beginReview(QStringLiteral("previous-1")));
         QVERIFY(!h.model.beginValidationRelease(QStringLiteral("previous-2")));
@@ -503,9 +505,9 @@ class DownloadJobsModelTests final : public QObject {
         QTest::newRow("confirmed") << int(DownloadRecoveryReviewOutcome::Discarded)
                                    << QStringLiteral("confirmada no registro");
         QTest::newRow("incomplete") << int(DownloadRecoveryReviewOutcome::DiscardIncomplete)
-                                    << QStringLiteral("não foi concluído");
+                                    << QStringLiteral("Nem todos os temporários foram apagados");
         QTest::newRow("unconfirmed") << int(DownloadRecoveryReviewOutcome::DiscardUnconfirmed)
-                                     << QStringLiteral("não foi confirmado");
+                                     << QStringLiteral("não foi registrado no histórico");
     }
     void discardOutcomesDoNotConflateDeletionAndDurability() {
         QFETCH(int, outcome);
@@ -557,7 +559,7 @@ class DownloadJobsModelTests final : public QObject {
         QVERIFY(model.finishReview(QStringLiteral("previous-1"), DownloadRecoveryReviewOutcome::OwnedFinalCandidate));
         QVERIFY(value(model, DownloadJobsModel::ReviewTextRole)
                     .toString()
-                    .contains(QStringLiteral("Arquivo final reconhecido")));
+                    .contains(QStringLiteral("Arquivo final encontrado")));
         QVERIFY(value(model, DownloadJobsModel::CanReviewFilesRole, 1).toBool());
         QVERIFY(value(model, DownloadJobsModel::OutputPathRole).toString().isEmpty());
         QCOMPARE(service.snapshot()[0].state, DownloadJobState::Interrupted);
@@ -648,7 +650,7 @@ class DownloadJobsModelTests final : public QObject {
         QCOMPARE(value(model, DownloadJobsModel::TitleRole).toString(), QString::fromStdString(title));
         QCOMPARE(value(model, Qt::DisplayRole).toString(), QString::fromStdString(title));
         QCOMPARE(value(model, DownloadJobsModel::StateRole).toString(), QStringLiteral("imported"));
-        QCOMPARE(value(model, DownloadJobsModel::StatusTextRole).toString(), QStringLiteral("Já importado na fila"));
+        QCOMPARE(value(model, DownloadJobsModel::StatusTextRole).toString(), QStringLiteral("Adicionado à fila"));
         QCOMPARE(value(model, DownloadJobsModel::CompletedUnitsRole).toULongLong(), qulonglong{2});
         if (known_total)
             QCOMPARE(value(model, DownloadJobsModel::TotalUnitsRole).toULongLong(), qulonglong{9});
@@ -699,7 +701,7 @@ class DownloadJobsModelTests final : public QObject {
         QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
         QCOMPARE(value(model, DownloadJobsModel::StateRole).toString(), QStringLiteral("interrupted"));
         QCOMPARE(value(model, DownloadJobsModel::StatusTextRole).toString(),
-                 QStringLiteral("Interrompido; revisão necessária"));
+                 QStringLiteral("Interrompido · precisa de revisão"));
         QVERIFY(value(model, DownloadJobsModel::OutputPathRole).toString().isEmpty());
         QVERIFY(!value(model, DownloadJobsModel::CanCancelRole).toBool());
         QVERIFY(!value(model, DownloadJobsModel::CanRetryImportRole).toBool());
@@ -732,7 +734,7 @@ class DownloadJobsModelTests final : public QObject {
         model.refresh();
         QCOMPARE(value(model, DownloadJobsModel::StateRole).toString(), QStringLiteral("importing"));
         QCOMPARE(value(model, DownloadJobsModel::StatusTextRole).toString(),
-                 QStringLiteral("Confirmando importação na fila"));
+                 QStringLiteral("Adicionando à fila…"));
         QCOMPARE(model.activeCount(), 1);
         QCOMPARE(model.completedCount(), 0);
         QCOMPARE(value(model, DownloadJobsModel::ProgressRatioRole).toDouble(), 1.0);
@@ -778,7 +780,7 @@ class DownloadJobsModelTests final : public QObject {
         QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
         QCOMPARE(value(model, DownloadJobsModel::StateRole).toString(), QStringLiteral("interrupted"));
         QCOMPARE(value(model, DownloadJobsModel::StatusTextRole).toString(),
-                 QStringLiteral("Interrompido; revisão necessária"));
+                 QStringLiteral("Interrompido · precisa de revisão"));
         QVERIFY(value(model, DownloadJobsModel::OutputPathRole).toString().isEmpty());
         QVERIFY(!value(model, DownloadJobsModel::CanCancelRole).toBool());
         QVERIFY(!value(model, DownloadJobsModel::CanRetryImportRole).toBool());
@@ -848,7 +850,7 @@ class DownloadJobsModelTests final : public QObject {
         QCOMPARE(value(model, DownloadJobsModel::JobIdRole).toString(), QString::fromStdString(receipt.job_ids[0]));
         QCOMPARE(value(model, DownloadJobsModel::TitleRole).toString(), QStringLiteral("Audio"));
         QCOMPARE(value(model, DownloadJobsModel::StateRole).toString(), QStringLiteral("queued"));
-        QCOMPARE(value(model, DownloadJobsModel::StatusTextRole).toString(), QStringLiteral("Na fila"));
+        QCOMPARE(value(model, DownloadJobsModel::StatusTextRole).toString(), QStringLiteral("Aguardando"));
         QVERIFY(value(model, DownloadJobsModel::CanCancelRole).toBool());
         QVERIFY(!value(model, DownloadJobsModel::CanRetryImportRole).toBool());
         QVERIFY(value(model, DownloadJobsModel::OutputPathRole).toString().isEmpty());
@@ -1044,7 +1046,7 @@ class DownloadJobsModelTests final : public QObject {
         model.refresh();
         QCOMPARE(value(model, DownloadJobsModel::StateRole).toString(), QStringLiteral("import_failed"));
         QCOMPARE(value(model, DownloadJobsModel::StatusTextRole).toString(),
-                 QStringLiteral("Arquivo pronto; importação pendente"));
+                 QStringLiteral("Baixado · falta adicionar à fila"));
         QCOMPARE(value(model, DownloadJobsModel::OutputPathRole).toString(),
                  QString::fromStdWString(finalPath().wstring()));
         QVERIFY(!value(model, DownloadJobsModel::ErrorTextRole).toString().isEmpty());
@@ -1128,10 +1130,240 @@ class DownloadJobsModelTests final : public QObject {
         const auto invalid = failureText(DownloadFailure::InvalidResult);
         QVERIFY(!refused.isEmpty());
         QVERIFY2(refused.contains(QStringLiteral("recusou")), qPrintable(refused));
-        QVERIFY2(restricted.contains(QStringLiteral("verificações")), qPrintable(restricted));
+        QVERIFY2(restricted.contains(QStringLiteral("por segurança")), qPrintable(restricted));
         QVERIFY(refused != restricted);
         // The service must keep the new failure instead of collapsing it into an invalid result.
         QVERIFY(refused != invalid);
+    }
+
+    void failureTextsSayWhatToDo_data() {
+        QTest::addColumn<int>("error");
+        QTest::addColumn<QString>("expected");
+        const auto row = [](const char* name, DownloadFailure error, const char16_t* text) {
+            QTest::newRow(name) << static_cast<int>(error) << QString::fromUtf16(text);
+        };
+        row("unavailable", DownloadFailure::Unavailable,
+            u"Os downloads não estão disponíveis agora. Tente novamente mais tarde.");
+        row("network", DownloadFailure::Network, u"A conexão caiu. Confira a internet e escolha a mídia novamente.");
+        row("expired", DownloadFailure::Expired, u"O link expirou. Atualize a página e escolha a mídia novamente.");
+        row("restricted", DownloadFailure::Restricted,
+            u"O RC Music bloqueou este download por segurança. Escolha outra mídia.");
+        row("source rejected", DownloadFailure::SourceRejected,
+            u"O site recusou o acesso ao áudio. O link pode ter expirado ou estar restrito; tente baixar novamente.");
+        row("unsupported", DownloadFailure::UnsupportedMedia,
+            u"Formato não compatível. Selecione outro áudio ou vídeo.");
+        row("no audio", DownloadFailure::NoAudio, u"Este arquivo não contém áudio. Selecione outra mídia.");
+        row("limit", DownloadFailure::LimitExceeded,
+            u"O download passou de um limite. Confira o tamanho da mídia ou arquive downloads encerrados.");
+        row("conversion", DownloadFailure::Conversion,
+            u"Não foi possível converter o áudio em MP3. Selecione outra mídia.");
+        row("publication", DownloadFailure::Publication,
+            u"Não foi possível salvar o arquivo. Confira o espaço livre e a permissão da pasta de downloads.");
+        row("import", DownloadFailure::Import,
+            u"O MP3 está pronto, mas não entrou na fila. Tente adicionar novamente.");
+        row("timeout", DownloadFailure::Timeout,
+            u"O download excedeu o tempo limite. Verifique a rede e tente novamente.");
+        row("invalid result", DownloadFailure::InvalidResult,
+            u"O arquivo baixado não passou na verificação. Escolha outra mídia.");
+    }
+
+    void failureTextsSayWhatToDo() {
+        QFETCH(int, error);
+        QFETCH(QString, expected);
+        Execution execution;
+        Importer importer;
+        DownloadService service(execution, importer, "model");
+        QCOMPARE(service.submit(request()).error, DownloadSubmissionError::None);
+        DownloadJobsModel model(service);
+        service.tick(0);
+        execution.update.state = DownloadExecutionState::Failed;
+        execution.update.error = static_cast<DownloadFailure>(error);
+        service.tick(1);
+        model.refresh();
+        QCOMPARE(value(model, DownloadJobsModel::ErrorTextRole).toString(), expected);
+    }
+
+    void retryReasonsSayWhatToDo_data() {
+        QTest::addColumn<int>("status");
+        QTest::addColumn<QString>("expected");
+        const auto row = [](const char* name, DownloadRetryStatus status, const char16_t* text) {
+            QTest::newRow(name) << static_cast<int>(status) << QString::fromUtf16(text);
+        };
+        row("source unavailable", DownloadRetryStatus::SourceUnavailable,
+            u"O link da mídia não foi guardado depois que o RC Music reiniciou. Envie o item novamente pelo "
+            u"navegador.");
+        row("recovery required", DownloadRetryStatus::RecoveryRequired,
+            u"Revise os arquivos deste download antes de baixar novamente. Depois, se precisar, envie o item "
+            u"novamente pelo navegador.");
+        row("limit exceeded", DownloadRetryStatus::LimitExceeded,
+            u"O histórico chegou a um limite. Arquive downloads encerrados antes de tentar novamente.");
+        row("unavailable", DownloadRetryStatus::Unavailable,
+            u"Espere as tarefas pendentes deste download terminarem para tentar novamente.");
+    }
+
+    void retryReasonsSayWhatToDo() {
+        QFETCH(int, status);
+        QFETCH(QString, expected);
+        Execution execution;
+        Importer importer;
+        DownloadService service(execution, importer, "model");
+        const auto receipt = service.submit(request());
+        QCOMPARE(receipt.error, DownloadSubmissionError::None);
+        DownloadJobsModel model(service);
+        model.setDownloadRetryStatuses(
+            {{QString::fromStdString(receipt.job_ids[0]), static_cast<DownloadRetryStatus>(status)}});
+        QCOMPARE(value(model, DownloadJobsModel::RetryDownloadReasonRole).toString(), expected);
+    }
+
+    void importFailedRetryReasonPointsToTheQueueRetry() {
+        Execution execution;
+        Importer importer;
+        importer.accepted = false;
+        DownloadService service(execution, importer, "model");
+        const auto receipt = service.submit(request());
+        const auto id = QString::fromStdString(receipt.job_ids[0]);
+        DownloadJobsModel model(service);
+        service.tick(0);
+        execution.update.state = DownloadExecutionState::Published;
+        execution.update.phase = DownloadPhase::Publishing;
+        execution.update.completed_units = 1;
+        execution.update.total_units = 1;
+        execution.update.published_mp3 = finalPath();
+        service.tick(1);
+        model.refresh();
+        QCOMPARE(value(model, DownloadJobsModel::StateRole).toString(), QStringLiteral("import_failed"));
+        model.setDownloadRetryStatuses({{id, DownloadRetryStatus::NotFailed}});
+        QCOMPARE(value(model, DownloadJobsModel::RetryDownloadReasonRole).toString(),
+                 QStringLiteral("O MP3 já está pronto. Use “Tentar adicionar à fila novamente”; não é preciso "
+                                "baixar outra vez."));
+        const auto role = model.roleNames().key("downloadInformation", -1);
+        QVERIFY(
+            value(model, role).toString().contains(QStringLiteral("Recuperação: tentar adicionar à fila novamente")));
+    }
+
+    void reviewAndValidationTextsNeverSayImport() {
+        const auto saysImport = [](const QString& text) {
+            return text.contains(QStringLiteral("importad")) || text.contains(QStringLiteral("preservad"));
+        };
+        for (const auto outcome :
+             {DownloadRecoveryReviewOutcome::Unverified, DownloadRecoveryReviewOutcome::OwnedPartial,
+              DownloadRecoveryReviewOutcome::CleanupCandidate, DownloadRecoveryReviewOutcome::PlannedWithoutFiles,
+              DownloadRecoveryReviewOutcome::OwnedFinalCandidate, DownloadRecoveryReviewOutcome::Missing,
+              DownloadRecoveryReviewOutcome::Conflict, DownloadRecoveryReviewOutcome::Unreadable,
+              DownloadRecoveryReviewOutcome::HistoryMissing, DownloadRecoveryReviewOutcome::HistoryInvalid,
+              DownloadRecoveryReviewOutcome::HistoryFuture, DownloadRecoveryReviewOutcome::Discarded,
+              DownloadRecoveryReviewOutcome::DiscardIncomplete, DownloadRecoveryReviewOutcome::DiscardUnconfirmed,
+              DownloadRecoveryReviewOutcome::PlannedClosureUnconfirmed}) {
+            RecoveryModelHarness h;
+            QVERIFY(h.restored);
+            QVERIFY(h.reviewed(QStringLiteral("previous-1"), outcome));
+            const auto text = value(h.model, DownloadJobsModel::ReviewTextRole).toString();
+            QVERIFY2(!text.isEmpty() && !saysImport(text), qPrintable(text));
+        }
+        for (const auto outcome :
+             {DownloadRecoveryValidationOutcome::Validated, DownloadRecoveryValidationOutcome::Unverified,
+              DownloadRecoveryValidationOutcome::OwnedPartial, DownloadRecoveryValidationOutcome::Missing,
+              DownloadRecoveryValidationOutcome::Conflict, DownloadRecoveryValidationOutcome::Unreadable,
+              DownloadRecoveryValidationOutcome::HistoryMissing, DownloadRecoveryValidationOutcome::HistoryInvalid,
+              DownloadRecoveryValidationOutcome::HistoryFuture, DownloadRecoveryValidationOutcome::InvalidMedia,
+              DownloadRecoveryValidationOutcome::Timeout, DownloadRecoveryValidationOutcome::PublicationUnconfirmed}) {
+            RecoveryModelHarness h;
+            QVERIFY(h.restored);
+            h.model.setValidationAvailable(true);
+            QVERIFY(h.reviewed(QStringLiteral("previous-1"), DownloadRecoveryReviewOutcome::OwnedFinalCandidate));
+            QVERIFY(h.model.beginValidation(QStringLiteral("previous-1")));
+            QVERIFY(h.model.finishValidation(QStringLiteral("previous-1"), outcome));
+            const auto text = value(h.model, DownloadJobsModel::ValidationTextRole).toString();
+            QVERIFY2(!text.isEmpty() && !saysImport(text), qPrintable(text));
+        }
+    }
+
+    void reviewAndValidationTextsGiveTheExactNewGuidance() {
+        const auto id = QStringLiteral("previous-1");
+        const auto validated = [&](RecoveryModelHarness& h) {
+            h.model.setValidationAvailable(true);
+            h.model.setRecoveredImportAvailable(true);
+            QVERIFY(h.reviewed(id, DownloadRecoveryReviewOutcome::OwnedFinalCandidate));
+            QVERIFY(h.model.beginValidation(id));
+            QVERIFY(h.model.finishValidation(id, DownloadRecoveryValidationOutcome::Validated));
+        };
+        const auto validationText = [](RecoveryModelHarness& h) {
+            return value(h.model, DownloadJobsModel::ValidationTextRole).toString();
+        };
+        const auto reviewText = [](RecoveryModelHarness& h) {
+            return value(h.model, DownloadJobsModel::ReviewTextRole).toString();
+        };
+        {
+            RecoveryModelHarness h;
+            QVERIFY(h.restored);
+            validated(h);
+            QCOMPARE(validationText(h),
+                     QStringLiteral("MP3 validado, mas ainda fora da fila. Quando terminar, use Liberar validação; "
+                                    "isso não adiciona nem apaga o arquivo."));
+            QVERIFY(h.model.beginValidationRelease(id));
+            QCOMPARE(validationText(h), QStringLiteral("Liberando a validação e os arquivos…"));
+            QVERIFY(h.model.finishValidation(id, DownloadRecoveryValidationOutcome::Released));
+            QCOMPARE(validationText(h),
+                     QStringLiteral("Validação liberada. O arquivo não foi adicionado à fila nem apagado."));
+        }
+        {
+            RecoveryModelHarness h;
+            QVERIFY(h.restored);
+            validated(h);
+            QVERIFY(h.model.beginRecoveredImportPreparation(id));
+            QVERIFY(h.model.beginRecoveredImportHandoff(id));
+            QVERIFY(h.model.finishRecoveredImport(id, DownloadImportState::Pending));
+            QCOMPARE(validationText(h), QStringLiteral("Adicionando à fila…"));
+        }
+        {
+            RecoveryModelHarness h;
+            QVERIFY(h.restored);
+            validated(h);
+            QVERIFY(h.model.beginRecoveredImportPreparation(id));
+            QVERIFY(h.model.beginRecoveredImportHandoff(id));
+            QVERIFY(h.model.finishRecoveredImport(id, DownloadImportState::Failed));
+            QCOMPARE(validationText(h),
+                     QStringLiteral("Não foi possível confirmar que a faixa entrou na fila. Tente adicionar "
+                                    "novamente; ela não será duplicada."));
+        }
+        {
+            RecoveryModelHarness h;
+            QVERIFY(h.restored);
+            h.model.setDiscardSupported(true);
+            QVERIFY(h.reviewed(id, DownloadRecoveryReviewOutcome::OwnedPartial));
+            QCOMPARE(reviewText(h),
+                     QStringLiteral("Arquivos parciais encontrados e mantidos. Não há áudio pronto para adicionar; "
+                                    "escolha a mídia novamente se precisar."));
+            QVERIFY(h.model.beginReview(id, DownloadRecoveryReviewAction::DiscardPartials));
+            QCOMPARE(reviewText(h),
+                     QStringLiteral("Encerrando a recuperação. Os temporários deste download que ainda existirem "
+                                    "podem ser apagados."));
+        }
+        {
+            RecoveryModelHarness h;
+            QVERIFY(h.restored);
+            QVERIFY(h.reviewed(id, DownloadRecoveryReviewOutcome::OwnedFinalCandidate));
+            QCOMPARE(reviewText(h),
+                     QStringLiteral("Arquivo final encontrado, ainda não validado nem adicionado à fila. Nada foi "
+                                    "alterado."));
+        }
+        {
+            RecoveryModelHarness h;
+            QVERIFY(h.restored);
+            QVERIFY(h.reviewed(id, DownloadRecoveryReviewOutcome::DiscardIncomplete));
+            QCOMPARE(reviewText(h),
+                     QStringLiteral("Nem todos os temporários foram apagados; parte pode ter sido removida. O MP3 "
+                                    "final não é apagado. Verifique novamente antes de outra tentativa."));
+        }
+        {
+            RecoveryModelHarness h;
+            QVERIFY(h.restored);
+            QVERIFY(h.reviewed(id, DownloadRecoveryReviewOutcome::DiscardUnconfirmed));
+            QCOMPARE(reviewText(h),
+                     QStringLiteral("O descarte não foi registrado no histórico. Alguns temporários podem ter sido "
+                                    "apagados; o MP3 final não é apagado. Não dá para garantir que o histórico foi "
+                                    "salvo."));
+        }
     }
 
     void safeBoundsLiteralTitlesAndNoReadSideEffects() {

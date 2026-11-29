@@ -89,7 +89,7 @@ struct Submission final : AsyncDownloadSubmission {
 };
 
 bool showsAccepted(Harness& harness) {
-    return harness.status()->text().contains(QStringLiteral("fila de downloads"), Qt::CaseInsensitive);
+    return harness.status()->text().contains(QStringLiteral("Acompanhe em Atividade"), Qt::CaseInsensitive);
 }
 } // namespace
 
@@ -354,6 +354,42 @@ class BrowserMediaPanelTests final : public QObject {
         QCOMPARE(submission.requests.size(), std::size_t{1});
         QVERIFY(!showsAccepted(h));
     }
+    void submissionHintsNameTheActivity_data() {
+        QTest::addColumn<int>("error");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("busy") << static_cast<int>(DownloadSubmissionError::Busy)
+                              << QStringLiteral("Os downloads estão ocupados agora. Confira a Atividade antes de "
+                                                "tentar novamente.");
+        QTest::newRow("refused") << static_cast<int>(DownloadSubmissionError::InvalidRequest)
+                                 << QStringLiteral(
+                                        "Não foi possível aceitar a seleção. Confira as mídias e selecione novamente.");
+        QTest::newRow("limit") << static_cast<int>(DownloadSubmissionError::LimitExceeded)
+                               << QStringLiteral("O pedido passou do limite de downloads. Confira a Atividade antes de "
+                                                 "tentar novamente.");
+        QTest::newRow("unconfirmed") << static_cast<int>(DownloadSubmissionError::NotAvailable)
+                                     << QStringLiteral("Não foi possível confirmar o pedido. Confira a Atividade antes "
+                                                       "de tentar novamente.");
+    }
+
+    void submissionHintsNameTheActivity() {
+        QFETCH(int, error);
+        QFETCH(QString, expected);
+        Submission submission;
+        Harness h{false};
+        h.panel.setDownloadSubmission(&submission);
+        QVERIFY(h.load());
+        h.select(0);
+        h.download()->click();
+        QVERIFY(h.panel.pendingProbe());
+        const auto fresh = *h.panel.pendingProbe();
+        h.panel.completeProbe(fresh, snapshot());
+        QCOMPARE(submission.requests.size(), std::size_t{1});
+        submission.completion = {.error = static_cast<DownloadSubmissionError>(error)};
+        QTRY_VERIFY(h.status()->text().contains(expected));
+        QVERIFY(!h.status()->text().contains(QStringLiteral("fila de downloads")));
+        QVERIFY(!h.status()->text().contains(QStringLiteral("painel Downloads")));
+    }
+
     void samePageNavigationInvalidatesDataButKeepsThePhysicalProbeSlotUntilItsCallback() {
         Harness h;
         QVERIFY(h.detect());

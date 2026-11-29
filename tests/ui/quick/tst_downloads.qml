@@ -464,8 +464,8 @@ TestCase {
     }
     function test_finishedDownloadsSayWhereTheMp3Went() {
         addJob("in-library", "completed", "Concluído", false, false, false, 1);
-        addJob("pending", "imported", "Já importado na fila", false, false, false, 1);
-        addJob("not-queued", "import_failed", "Arquivo pronto; importação pendente", false, true, false, 1);
+        addJob("pending", "imported", "Adicionado à fila", false, false, false, 1);
+        addJob("not-queued", "import_failed", "Baixado · falta adicionar à fila", false, true, false, 1);
         addJob("running", "downloading", "Baixando", true, false, false, 0.3);
         shell.library = libraryLedger;
         openDownloads();
@@ -489,11 +489,11 @@ TestCase {
     function test_activityFiltersByErrorsCompletedQueuedAndDownloading() {
         addJob("failed", "failed", "Falhou", false, false, false, 0);
         addJob("done", "completed", "Concluído", false, false, false, 1);
-        addJob("waiting", "queued", "Na fila", true, false, true, 0);
+        addJob("waiting", "queued", "Aguardando", true, false, true, 0);
         addJob("running", "downloading", "Baixando", true, false, false, 0.3);
-        addJob("imported", "imported", "Já importado na fila", false, false, false, 1);
-        addJob("stuck", "interrupted", "Interrompido; revisão necessária", false, false, false, 0);
-        addJob("broken-import", "import_failed", "Arquivo pronto; importação pendente", false, true, false, 1);
+        addJob("imported", "imported", "Adicionado à fila", false, false, false, 1);
+        addJob("stuck", "interrupted", "Interrompido · precisa de revisão", false, false, false, 0);
+        addJob("broken-import", "import_failed", "Baixado · falta adicionar à fila", false, true, false, 1);
         addJob("converting", "converting", "Convertendo", true, false, true, 0);
         openDownloads();
         const all = findChild(shell, "downloads-filter-all");
@@ -570,10 +570,10 @@ TestCase {
         tryCompare(errors, "activeFocus", true);
     }
     function test_importedHistoryIsFinalWithoutActionsOrFileCapability() {
-        addJob("history", "imported", "Já importado na fila", false, false, false, 1);
+        addJob("history", "imported", "Adicionado à fila", false, false, false, 1);
         openDownloads();
         const row = rowAt(0);
-        compare(findChild(row, "download-status").text, "Já importado na fila");
+        compare(findChild(row, "download-status").text, "Adicionado à fila");
         compare(findChild(row, "download-progress").value, 1);
         verify(!findChild(row, "download-progress").indeterminate);
         const cancel = findChild(row, "download-cancel");
@@ -585,7 +585,7 @@ TestCase {
         compare(jobs.retriedIds.length, 0);
     }
     function test_interruptedFilesReviewUsesOnlyStableJobIdAndIsKeyboardAccessible() {
-        addJob("interrupted-a", "interrupted", "Interrompido; revisão necessária", false, false, false, 0.3);
+        addJob("interrupted-a", "interrupted", "Interrompido · precisa de revisão", false, false, false, 0.3);
         jobs.setProperty(0, "canReviewFiles", true);
         openDownloads();
         const row = rowAt(0);
@@ -617,7 +617,7 @@ TestCase {
         });
     }
     function test_partialDiscardRequiresSeparateConsentAndPreservesFinalAdvice() {
-        addJob("partials-a", "interrupted", "Interrompido; revisão necessária", false, false, false, 0.3);
+        addJob("partials-a", "interrupted", "Interrompido · precisa de revisão", false, false, false, 0.3);
         jobs.setProperty(0, "canReviewFiles", true);
         jobs.setProperty(0, "canDiscardPartials", true);
         jobs.setProperty(0, "reviewText", "Arquivos parciais reconhecidos.");
@@ -756,8 +756,8 @@ TestCase {
         compare(replacement.discardedIds.length, 0);
     }
     function test_jobActionsUseCurrentStableIdsAndCapabilities() {
-        addJob("cancel-a", "queued", "Na fila", true, false, true, 0);
-        addJob("retry-b", "import_failed", "Arquivo pronto; importação pendente", false, true, false, 1);
+        addJob("cancel-a", "queued", "Aguardando", true, false, true, 0);
+        addJob("retry-b", "import_failed", "Baixado · falta adicionar à fila", false, true, false, 1);
         openDownloads();
         const first = rowAt(0);
         const cancel = findChild(first, "download-cancel");
@@ -844,7 +844,7 @@ TestCase {
         verify(shell.windowShortcutsEnabled);
     }
     function test_keyboardShowsWhichVisibleDownloadOwnsItsActions() {
-        addJob("cancel-first", "queued", "Na fila", true, false, true, 0);
+        addJob("cancel-first", "queued", "Aguardando", true, false, true, 0);
         addJob("retry-second", "import_failed", "Importação pendente", false, true, false, 1);
         openDownloads();
         const list = findChild(shell, "downloads-list");
@@ -884,7 +884,7 @@ TestCase {
     function test_keyboardHomeAndEndReachDownloadsOutsideTheVisibleRows() {
         const count = 40;
         for (let index = 0; index < count; ++index)
-            addJob("job-" + index, "queued", "Na fila", true, false, true, 0);
+            addJob("job-" + index, "queued", "Aguardando", true, false, true, 0);
         openDownloads();
         const list = findChild(shell, "downloads-list");
         keyClick(Qt.Key_Tab);
@@ -1101,7 +1101,7 @@ TestCase {
         ];
     }
     function test_recoveredMediaValidationIsExplicitAndDoesNotImportTheJob() {
-        addJob("final-a", "interrupted", "Interrompido; revisão necessária", false, false, false, 0.3);
+        addJob("final-a", "interrupted", "Interrompido · precisa de revisão", false, false, false, 0.3);
         jobs.setProperty(0, "canValidateMedia", true);
         jobs.setProperty(0, "reviewText", "Arquivo final reconhecido; conteúdo ainda não validado.");
         openDownloads();
@@ -1140,7 +1140,7 @@ TestCase {
         compare(status.Accessible.name, message);
         verify(!visibleText(row).includes("conteúdo ainda não validado"));
         compare(jobs.get(0).state, "interrupted", "Validated is not Imported");
-        compare(findChild(row, "download-status").text, "Interrompido; revisão necessária");
+        compare(findChild(row, "download-status").text, "Interrompido · precisa de revisão");
         verify(!visibleText(row).includes("never-show-me"));
         verify(!visibleText(row).includes("token=secret"));
         clickVisible(release);
@@ -1416,7 +1416,7 @@ TestCase {
         compare(downloads.importedIds.length, 0);
         compare(downloads.releasedIds.length, 0);
         verify(visibleText(row).includes("Aguardando a confirmação da fila"));
-        verify(!visibleText(row).includes("Já importado"));
+        verify(!visibleText(row).includes("Adicionado à fila"));
         compare(presenter.playbackState, PlayerPresenter.Unloaded);
     }
     function test_recoveredImportConsentDoesNotStackWithOtherDialogs() {

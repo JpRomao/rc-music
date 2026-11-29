@@ -620,7 +620,7 @@ class DownloadApplicationBindingTests final : public QObject {
         QVERIFY(!h.reviewValue(DownloadJobsModel::CanRetryDownloadRole).toBool());
         const auto reason = h.reviewValue(DownloadJobsModel::RetryDownloadReasonRole).toString();
         QVERIFY(reason.contains("navegador"));
-        QVERIFY(reason.contains("reiniciar"));
+        QVERIFY(reason.contains("reiniciou"));
         QVERIFY(!h.binding.retryDownload(QStringLiteral("old-1")));
         const auto text = h.binding.downloadInformation(QStringLiteral("old-1"));
         QVERIFY(text.contains("9007199254740993"));
@@ -818,9 +818,9 @@ class DownloadApplicationBindingTests final : public QObject {
         QTest::addColumn<int>("requests");
         QTest::addColumn<bool>("exact_bytes");
         QTest::addColumn<QString>("reason");
-        QTest::newRow("requests") << 4 << 1 << false << QStringLiteral("limite de pedidos");
+        QTest::newRow("requests") << 4 << 1 << false << QStringLiteral("limite de downloads");
         QTest::newRow("jobs") << 1 << 3 << false << QStringLiteral("limite de itens");
-        QTest::newRow("bytes") << 4 << 3 << true << QStringLiteral("limite de dados dos pedidos");
+        QTest::newRow("bytes") << 4 << 3 << true << QStringLiteral("limite de dados");
     }
     void historyCapacityWarningsIdentifyTheExhaustedQuota() {
         QFETCH(int, jobs);
@@ -1727,18 +1727,19 @@ class DownloadApplicationBindingTests final : public QObject {
             h.binding.poll();
         }
         const auto text = h.reviewValue(DownloadJobsModel::ReviewTextRole).toString();
-        QVERIFY(text.contains(QStringLiteral("não foi confirmado")));
+        QVERIFY(text.contains(QStringLiteral("não foi registrado no histórico")));
         QVERIFY(text.contains(QStringLiteral("Reinicie")));
-        QVERIFY(!text.contains(QStringLiteral("Tudo foi preservado")));
-        QVERIFY(!h.binding.warningText().contains(QStringLiteral("dados foram preservados")));
+        QVERIFY(!text.contains(QStringLiteral("preservad")));
+        QVERIFY(!h.binding.warningText().contains(QStringLiteral("preservad")));
         QVERIFY(!h.reviewValue(DownloadJobsModel::CanReviewFilesRole).toBool());
         QVERIFY(!h.reviewValue(DownloadJobsModel::CanDiscardPartialsRole).toBool());
         h.review.throw_start = false;
         h.review.throw_poll = false;
         h.review.complete(DownloadRecoveryReviewOutcome::Discarded);
         h.binding.poll();
-        QVERIFY(
-            h.reviewValue(DownloadJobsModel::ReviewTextRole).toString().contains(QStringLiteral("não foi confirmado")));
+        QVERIFY(h.reviewValue(DownloadJobsModel::ReviewTextRole)
+                    .toString()
+                    .contains(QStringLiteral("não foi registrado no histórico")));
         QVERIFY(!h.binding.requestDiscardPartials(QStringLiteral("old-1")));
         QCOMPARE(h.service.snapshot()[0].state, DownloadJobState::Interrupted);
         QCOMPARE(h.importer.calls, 0);
@@ -1831,7 +1832,7 @@ class DownloadApplicationBindingTests final : public QObject {
         QVERIFY(h.reviewValue(DownloadJobsModel::CanReviewFilesRole).toBool());
         QVERIFY(h.reviewValue(DownloadJobsModel::ReviewTextRole)
                     .toString()
-                    .contains(QStringLiteral("Arquivo final reconhecido")));
+                    .contains(QStringLiteral("Arquivo final encontrado")));
         QCOMPARE(h.service.snapshot()[0].state, DownloadJobState::Interrupted);
         QVERIFY(h.reviewValue(DownloadJobsModel::OutputPathRole).toString().isEmpty());
         QCOMPARE(h.execution.starts, 0);
@@ -1962,7 +1963,7 @@ class DownloadApplicationBindingTests final : public QObject {
         QVERIFY(h.reviewValue(DownloadJobsModel::ReviewTextRole).toString().contains(QStringLiteral("Reinicie")));
         QVERIFY(!h.reviewValue(DownloadJobsModel::ReviewTextRole)
                      .toString()
-                     .contains(QStringLiteral("Arquivo final reconhecido")));
+                     .contains(QStringLiteral("Arquivo final encontrado")));
         QCOMPARE(h.review.polled_ids.back(), h.review.requests[0].first);
         QVERIFY(!h.review.active_operation.has_value());
         QVERIFY(!h.binding.reviewFiles(QStringLiteral("old-1")));
@@ -2064,7 +2065,7 @@ class DownloadApplicationBindingTests final : public QObject {
         h.io.loaded();
         h.binding.poll();
         QCOMPARE(h.controller.state(), DownloadAdmissionControllerState::Blocked);
-        QVERIFY(h.binding.warningText().contains(QStringLiteral("sessão")));
+        QVERIFY(h.binding.warningText().contains(QStringLiteral("conferir a fila")));
         QVERIFY(!h.binding.canRetryStartup());
         const auto loads = h.io.loads.size();
         QVERIFY(!h.binding.retryStartup());
@@ -2117,7 +2118,7 @@ class DownloadApplicationBindingTests final : public QObject {
         QCOMPARE(h.controller.recoveryReport().status, DownloadRecoveryStatus::NamespaceConflict);
         QVERIFY(h.binding.canRenewNamespace());
         QVERIFY(!h.binding.canRetryStartup());
-        QVERIFY(h.binding.warningText().contains(QStringLiteral("preservad")));
+        QVERIFY(h.binding.warningText().contains(QStringLiteral("Nada será apagado")));
         QVERIFY(!h.binding.warningText().contains(QStringLiteral("fresh")));
         QVERIFY(!h.binding.warningText().contains(QStringLiteral("namespace"), Qt::CaseInsensitive));
         QVERIFY(!h.binding.warningText().contains(QStringLiteral("rc-music-synthetic")));
@@ -2194,7 +2195,7 @@ class DownloadApplicationBindingTests final : public QObject {
         h.io.loaded({.checkpoint = checkpoint, .status = DownloadCheckpointLoadStatus::Loaded});
         h.binding.poll();
         QCOMPARE(h.controller.recoveryReport().status, DownloadRecoveryStatus::ReceiptConflict);
-        QVERIFY(h.binding.warningText().contains(QStringLiteral("diverge")));
+        QVERIFY(h.binding.warningText().contains(QStringLiteral("não bate")));
         QVERIFY(h.binding.warningText().contains(QStringLiteral("revis")));
         QVERIFY(!h.binding.warningText().contains(QStringLiteral("never-display")));
         QVERIFY(!h.binding.warningText().contains(QStringLiteral("rc-music-synthetic")));
@@ -2231,7 +2232,7 @@ class DownloadApplicationBindingTests final : public QObject {
         QCOMPARE(h.controller.recoveryReport().status, DownloadRecoveryStatus::ReceiptConflict);
         QVERIFY(!h.binding.canRenewNamespace());
         QVERIFY(!h.binding.canRetryStartup());
-        QVERIFY(h.binding.warningText().contains(QStringLiteral("diverge")));
+        QVERIFY(h.binding.warningText().contains(QStringLiteral("não bate")));
         QCOMPARE(h.io.loads.size(), std::size_t{1});
         QVERIFY(h.io.saves.empty());
         QVERIFY(h.service.snapshot().empty());
@@ -2257,6 +2258,77 @@ class DownloadApplicationBindingTests final : public QObject {
         QVERIFY(!h.binding.warningText().contains(QStringLiteral("never-display")));
         QCOMPARE(h.binding.jobsModel()->rowCount(), 1);
     }
+    void bindingNoticeSaysWhatToDoWhenTheRequestIsNotSaved() {
+        Harness h;
+        QVERIFY(h.ready());
+        QVERIFY(h.controller.begin(input()).state == DownloadAdmissionState::Pending);
+        h.io.saved(DownloadCheckpointSaveStatus::Failed);
+        h.binding.poll();
+        QCOMPARE(h.controller.state(), DownloadAdmissionControllerState::AdmissionFailed);
+        QCOMPARE(h.binding.warningText(),
+                 QStringLiteral("Não foi possível salvar o pedido. O download só começa depois que ele for "
+                                "salvo."));
+    }
+    void bindingNoticeSaysWhatToDoWhenTheResumeIsNotConfirmed() {
+        Harness h({}, true);
+        QVERIFY(h.binding.start());
+        const DownloadCheckpoint checkpoint{
+            .receipts = {{.request_id = request_id,
+                          .fingerprint = std::string(64, 'a'),
+                          .job_ids = {"old-1"},
+                          .retained_request_bytes = 128}},
+            .jobs = {{.job_id = "old-1", .title = "Queued first", .state = DownloadJobState::Queued}},
+            .resumable_jobs = {{.job_id = "old-1",
+                                .item = {.url = "https://media.example.test/audio.mp3", .title = "Queued first"}}}};
+        h.io.loaded({.checkpoint = checkpoint, .status = DownloadCheckpointLoadStatus::Loaded});
+        h.binding.poll();
+        h.io.saved(DownloadCheckpointSaveStatus::Failed);
+        h.binding.poll();
+        QCOMPARE(h.controller.state(), DownloadAdmissionControllerState::AdmissionFailed);
+        QCOMPARE(h.binding.warningText(),
+                 QStringLiteral("Não foi possível confirmar a retomada. Tente novamente."));
+    }
+    void bindingNoticeSaysWhatToDoWhenTheArchiveIsNotConfirmed() {
+        Harness h;
+        QVERIFY(h.binding.start());
+        const DownloadCheckpoint checkpoint{
+            .receipts = {{.request_id = request_id,
+                          .fingerprint = std::string(64, 'a'),
+                          .job_ids = {"old-1"},
+                          .retained_request_bytes = 128}},
+            .jobs = {{.job_id = "old-1", .title = "Cancelled first", .state = DownloadJobState::Cancelled}}};
+        h.io.loaded({.checkpoint = checkpoint, .status = DownloadCheckpointLoadStatus::Loaded});
+        h.binding.poll();
+        QVERIFY(h.binding.requestArchiveConfirmation());
+        QVERIFY(h.binding.confirmArchive(h.binding.archiveConsentToken()));
+        h.io.saved(DownloadCheckpointSaveStatus::Failed);
+        h.binding.poll();
+        QVERIFY(h.binding.canRetryArchive());
+        QCOMPARE(h.binding.warningText(),
+                 QStringLiteral("Não foi possível confirmar o arquivamento. A lista continua como estava."));
+    }
+    void bindingNoticeSaysWhatToDoWhenTheFinalSaveFails() {
+        Harness h;
+        QVERIFY(h.ready());
+        QVERIFY(h.presenter.requestExit());
+        h.io.saved(DownloadCheckpointSaveStatus::Failed);
+        h.binding.poll();
+        QVERIFY(h.binding.canRetryFinalSave());
+        QCOMPARE(h.binding.statusText(), QStringLiteral("Não foi possível salvar o histórico"));
+        QCOMPARE(h.binding.warningText(),
+                 QStringLiteral("Tente salvar novamente ou saia sem salvar o histórico."));
+    }
+    void bindingNoticeSaysWhatToDoWhenTheHistoryIsFull() {
+        const auto request = input();
+        Harness h({}, false, false, {.max_jobs = 4, .max_requests = 1, .max_retained_request_bytes = 1024});
+        QVERIFY(h.ready());
+        QCOMPARE(h.controller.begin(request).state, DownloadAdmissionState::Pending);
+        h.io.saved();
+        h.binding.poll();
+        QCOMPARE(h.binding.warningText(),
+                 QStringLiteral("O histórico chegou ao limite de downloads. Arquive os encerrados para pedir "
+                                "novos."));
+    }
     void restrictedDownloadReportsRefusedAccessWithoutAssumingTheMediaIsPrivate() {
         Harness h;
         QVERIFY(h.ready());
@@ -2272,7 +2344,7 @@ class DownloadApplicationBindingTests final : public QObject {
         QCOMPARE(h.reviewValue(DownloadJobsModel::StateRole).toString(), QStringLiteral("failed"));
         QCOMPARE(
             h.reviewValue(DownloadJobsModel::ErrorTextRole).toString(),
-            QStringLiteral("Bloqueado pelas verificações de segurança do RC Music. Selecione outra mídia autorizada."));
+            QStringLiteral("O RC Music bloqueou este download por segurança. Escolha outra mídia."));
         QCOMPARE(h.importer.calls, 0);
     }
     void beforeShutdownClosesIngressBeforeCancellationAndExecutionShutdown() {

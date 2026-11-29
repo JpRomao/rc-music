@@ -450,7 +450,7 @@ class DownloadRecoveryValidationCompositionTests final : public QObject {
         QVERIFY(validation_status != nullptr);
         QVERIFY(validation_status->isVisible());
         QCOMPARE(validation_status->property("textFormat").toInt(), int(Qt::PlainText));
-        QVERIFY(validation_status->property("text").toString().contains(QStringLiteral("não foi importado")));
+        QVERIFY(validation_status->property("text").toString().contains(QStringLiteral("ainda fora da fila")));
         QVERIFY(!validation_status->property("text").toString().contains(final_path));
         auto* review_status = visualControl(window->contentItem(), QStringLiteral("download-review-status"));
         QVERIFY(review_status != nullptr);

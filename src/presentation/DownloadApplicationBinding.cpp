@@ -206,7 +206,8 @@ DownloadApplicationBinding::DownloadApplicationBinding(PlayerPresenter& presente
         if (!value.directory_check.result()) {
             value.directory_status =
                 open ? tr("A pasta de downloads está indisponível.")
-                     : tr("Escolha uma pasta local gravável no mesmo drive da pasta de downloads do aplicativo.");
+                     : tr("Escolha uma pasta deste computador em que o RC Music possa gravar, na mesma unidade da "
+                          "pasta de downloads padrão.");
         } else if (open) {
             const bool opened = QDesktopServices::openUrl(QUrl::fromLocalFile(directory));
             if (!guard)
@@ -268,7 +269,8 @@ bool DownloadApplicationBinding::setDownloadDirectory(const QUrl& url) {
     if (!url.isLocalFile() || !url.host().isEmpty() || url.hasQuery() || url.hasFragment() ||
         !validDownloadDirectory(bytes) || QString::fromStdString(bytes) != directory) {
         value.directory_status =
-            tr("Escolha uma pasta local gravável no mesmo drive da pasta de downloads do aplicativo.");
+            tr("Escolha uma pasta deste computador em que o RC Music possa gravar, na mesma unidade da "
+               "pasta de downloads padrão.");
         emit downloadDirectoryChanged();
         return false;
     }
@@ -1477,8 +1479,8 @@ void DownloadApplicationBinding::refreshProjection() {
         if (retiring_imports && presenter->preferenceWarning() == PlayerPresenter::PreferenceWarning::SaveFailed &&
             (presenter->persistenceWarningScope() == PlayerPresenter::PersistenceWarningScope::SessionPersistence ||
              presenter->persistenceWarningScope() == PlayerPresenter::PersistenceWarningScope::CombinedPersistence))
-            next.warning = tr("As vagas de importação continuam reservadas. Feche Downloads e selecione Tentar "
-                              "novamente no aviso da sessão.");
+            next.warning = tr("As vagas para adicionar à fila continuam reservadas. Use Tentar salvar novamente "
+                              "no aviso sobre a sessão.");
         break;
     case DownloadAdmissionControllerState::AdmissionPending:
         next.status = impl_->download_service.hasUnconfirmedRestoredQueue() ? tr("Preparando a retomada dos downloads")
@@ -1487,10 +1489,10 @@ void DownloadApplicationBinding::refreshProjection() {
     case DownloadAdmissionControllerState::AdmissionFailed:
         if (impl_->download_service.hasUnconfirmedRestoredQueue()) {
             next.status = tr("Fila de downloads aguardando retomada");
-            next.warning = tr("Não foi possível confirmar a retomada. Selecione Tentar novamente.");
+            next.warning = tr("Não foi possível confirmar a retomada. Tente novamente.");
         } else {
             next.status = tr("A solicitação ainda não foi confirmada");
-            next.warning = tr("A gravação da solicitação falhou. O download não será iniciado sem confirmação.");
+            next.warning = tr("Não foi possível salvar o pedido. O download só começa depois que ele for salvo.");
         }
         break;
     case DownloadAdmissionControllerState::ArchivePending:
@@ -1499,22 +1501,21 @@ void DownloadApplicationBinding::refreshProjection() {
     case DownloadAdmissionControllerState::ArchiveFailed:
         next.status = tr("O arquivamento ainda não foi confirmado");
         next.warning =
-            tr("Não foi possível confirmar o salvamento do arquivamento. O histórico exibido foi preservado.");
+            tr("Não foi possível confirmar o arquivamento. A lista continua como estava.");
         break;
     case DownloadAdmissionControllerState::Blocked:
         next.status = tr("Downloads bloqueados para preservar o histórico");
         if (startup_action == DownloadStartupRecoveryAction::ReloadSession)
-            next.warning = tr("Reabra o RC Music para revisar a sessão da fila. Repetir a leitura de downloads não "
-                              "confirma essa sessão; os dados existentes foram preservados.");
+            next.warning = tr("Feche e abra o RC Music novamente para conferir a fila. Tentar carregar o histórico não "
+                              "resolve isso. Nada foi apagado.");
         else if (startup_action == DownloadStartupRecoveryAction::RenewNamespace)
-            next.warning = tr("Não foi possível reconciliar o histórico de downloads. Selecione Recuperar histórico "
-                              "para verificar novamente. Os dados e as confirmações de importação serão preservados.");
+            next.warning = tr("Não foi possível conferir o histórico de downloads. Use Recuperar histórico para "
+                              "verificar novamente. Nada será apagado.");
         else if (startup_action == DownloadStartupRecoveryAction::ReviewHistory)
-            next.warning = tr("O histórico de downloads diverge das confirmações de importação da fila. Os dados "
-                              "foram preservados. É necessária uma revisão desses históricos antes de liberar novos "
-                              "downloads.");
+            next.warning = tr("O histórico de downloads não bate com o que entrou na fila. Nada foi apagado, mas novos "
+                              "downloads ficam bloqueados até esses históricos serem revisados.");
         else
-            next.warning = tr("Não foi possível reconciliar o histórico. Os dados existentes foram preservados.");
+            next.warning = tr("Não foi possível conferir o histórico. Nada foi apagado.");
         break;
     case DownloadAdmissionControllerState::Stopping:
         next.status = tr("Encerrando downloads e salvando o histórico");
@@ -1525,8 +1526,8 @@ void DownloadApplicationBinding::refreshProjection() {
                           : tr("Finalizando encerramento dos downloads");
         break;
     case DownloadAdmissionControllerState::FinalSaveFailed:
-        next.status = tr("Falha ao salvar o histórico final");
-        next.warning = tr("A gravação final não foi confirmada. Tente novamente ou encerre sem confirmar o histórico.");
+        next.status = tr("Não foi possível salvar o histórico");
+        next.warning = tr("Tente salvar novamente ou saia sem salvar o histórico.");
         break;
     }
     const auto saved = impl_->controller.saveStatus();
@@ -1556,12 +1557,12 @@ void DownloadApplicationBinding::refreshProjection() {
             break;
         case DownloadRecoveryReviewAction::ReviewFiles:
             next.warning = tr("A verificação de arquivos foi interrompida. Reinicie o RC Music para tentar "
-                              "novamente; os dados foram preservados.");
+                              "novamente. Nada foi apagado.");
             break;
         }
     } else if (impl_->validation_unavailable)
         next.warning = tr("A validação do MP3 foi interrompida. Reinicie o RC Music para verificar novamente; "
-                          "não há confirmação de importação ou liberação do arquivo.");
+                          "não há confirmação de que a faixa entrou na fila nem de que o arquivo foi liberado.");
     next.capacity = impl_->projection.capacity;
     if (state == DownloadAdmissionControllerState::Ready ||
         state == DownloadAdmissionControllerState::AdmissionPending ||
@@ -1578,12 +1579,12 @@ void DownloadApplicationBinding::refreshProjection() {
                             .arg(static_cast<qulonglong>(capacity.max_retained_request_bytes));
         if (state == DownloadAdmissionControllerState::Ready && next.warning.isEmpty()) {
             if (capacity.requests >= capacity.max_requests)
-                next.warning = tr("O histórico atingiu o limite de pedidos. Novos pedidos estão indisponíveis.");
+                next.warning = tr("O histórico chegou ao limite de downloads. Arquive os encerrados para pedir novos.");
             else if (capacity.jobs >= capacity.max_jobs)
-                next.warning = tr("O histórico atingiu o limite de itens. Novos pedidos estão indisponíveis.");
+                next.warning = tr("O histórico chegou ao limite de itens. Arquive os encerrados para pedir novos.");
             else if (capacity.retained_request_bytes >= capacity.max_retained_request_bytes)
                 next.warning =
-                    tr("O histórico atingiu o limite de dados dos pedidos. Novos pedidos estão indisponíveis.");
+                    tr("O histórico chegou ao limite de dados. Arquive os encerrados para pedir novos.");
         }
     }
     next.retry_startup = !impl_->closing && startup_action == DownloadStartupRecoveryAction::RetryCheckpoint;

@@ -54,7 +54,7 @@ QString stateName(const DownloadJobState state) {
 QString statusText(const DownloadJobState state) {
     switch (state) {
     case DownloadJobState::Queued:
-        return DownloadJobsModel::tr("Na fila");
+        return DownloadJobsModel::tr("Aguardando");
     case DownloadJobState::Downloading:
         return DownloadJobsModel::tr("Baixando");
     case DownloadJobState::Converting:
@@ -70,13 +70,13 @@ QString statusText(const DownloadJobState state) {
     case DownloadJobState::Failed:
         return DownloadJobsModel::tr("Falhou");
     case DownloadJobState::ImportFailed:
-        return DownloadJobsModel::tr("Arquivo pronto; importação pendente");
+        return DownloadJobsModel::tr("Baixado · falta adicionar à fila");
     case DownloadJobState::Interrupted:
-        return DownloadJobsModel::tr("Interrompido; revisão necessária");
+        return DownloadJobsModel::tr("Interrompido · precisa de revisão");
     case DownloadJobState::Importing:
-        return DownloadJobsModel::tr("Confirmando importação na fila");
+        return DownloadJobsModel::tr("Adicionando à fila…");
     case DownloadJobState::Imported:
-        return DownloadJobsModel::tr("Já importado na fila");
+        return DownloadJobsModel::tr("Adicionado à fila");
     }
     return DownloadJobsModel::tr("Falhou");
 }
@@ -86,35 +86,34 @@ QString errorText(const DownloadFailure failure) {
     case DownloadFailure::None:
         return {};
     case DownloadFailure::Unavailable:
-        return DownloadJobsModel::tr("O serviço de download não está disponível. Tente novamente mais tarde.");
+        return DownloadJobsModel::tr("Os downloads não estão disponíveis agora. Tente novamente mais tarde.");
     case DownloadFailure::Network:
-        return DownloadJobsModel::tr("Falha na conexão. Verifique a rede e selecione a mídia novamente.");
+        return DownloadJobsModel::tr("A conexão caiu. Confira a internet e escolha a mídia novamente.");
     case DownloadFailure::Expired:
-        return DownloadJobsModel::tr("O endereço expirou. Atualize a página e selecione a mídia novamente.");
+        return DownloadJobsModel::tr("O link expirou. Atualize a página e escolha a mídia novamente.");
     case DownloadFailure::Restricted:
-        return DownloadJobsModel::tr(
-            "Bloqueado pelas verificações de segurança do RC Music. Selecione outra mídia autorizada.");
+        return DownloadJobsModel::tr("O RC Music bloqueou este download por segurança. Escolha outra mídia.");
     case DownloadFailure::SourceRejected:
-        return DownloadJobsModel::tr("A fonte recusou o acesso ao áudio. O link pode ter expirado ou exigir "
-                                     "outro acesso; tente baixar de novo.");
+        return DownloadJobsModel::tr("O site recusou o acesso ao áudio. O link pode ter expirado ou estar restrito; "
+                                     "tente baixar novamente.");
     case DownloadFailure::UnsupportedMedia:
         return DownloadJobsModel::tr("Formato não compatível. Selecione outro áudio ou vídeo.");
     case DownloadFailure::NoAudio:
         return DownloadJobsModel::tr("Este arquivo não contém áudio. Selecione outra mídia.");
     case DownloadFailure::LimitExceeded:
-        return DownloadJobsModel::tr("Um limite de download foi atingido. Confira o tamanho da mídia e se há "
-                                     "pedidos encerrados para arquivar.");
+        return DownloadJobsModel::tr(
+            "O download passou de um limite. Confira o tamanho da mídia ou arquive downloads encerrados.");
     case DownloadFailure::Conversion:
         return DownloadJobsModel::tr("Não foi possível converter o áudio em MP3. Selecione outra mídia.");
     case DownloadFailure::Publication:
         return DownloadJobsModel::tr(
-            "Não foi possível salvar o arquivo. Verifique espaço e permissões da pasta de downloads.");
+            "Não foi possível salvar o arquivo. Confira o espaço livre e a permissão da pasta de downloads.");
     case DownloadFailure::Import:
-        return DownloadJobsModel::tr("O MP3 está pronto, mas não entrou na fila. Tente importar novamente.");
+        return DownloadJobsModel::tr("O MP3 está pronto, mas não entrou na fila. Tente adicionar novamente.");
     case DownloadFailure::Timeout:
         return DownloadJobsModel::tr("O download excedeu o tempo limite. Verifique a rede e tente novamente.");
     case DownloadFailure::InvalidResult:
-        return DownloadJobsModel::tr("O resultado não pôde ser validado. Selecione outra mídia.");
+        return DownloadJobsModel::tr("O arquivo baixado não passou na verificação. Escolha outra mídia.");
     }
     return DownloadJobsModel::tr("Não foi possível concluir o download. Selecione outra mídia.");
 }
@@ -133,24 +132,25 @@ QString retryReason(const DownloadRetryStatus status, const DownloadJobState sta
         return DownloadJobsModel::tr("Uma nova tentativa será salva antes de iniciar o download.");
     case DownloadRetryStatus::SourceUnavailable:
         return DownloadJobsModel::tr(
-            "A origem não foi retida após reiniciar. Envie este item novamente pelo navegador.");
+            "O link da mídia não foi guardado depois que o RC Music reiniciou. Envie o item novamente pelo "
+            "navegador.");
     case DownloadRetryStatus::AlreadyRetried:
         return DownloadJobsModel::tr("Uma nova tentativa já foi criada. Acompanhe o novo item no histórico.");
     case DownloadRetryStatus::RecoveryRequired:
         return DownloadJobsModel::tr(
-            "É necessário revisar a recuperação dos arquivos antes de outro download. Após revisar, "
-            "envie o item novamente pelo navegador se necessário.");
+            "Revise os arquivos deste download antes de baixar novamente. Depois, se precisar, envie o item "
+            "novamente pelo navegador.");
     case DownloadRetryStatus::NotFailed:
         return state == DownloadJobState::ImportFailed
                    ? DownloadJobsModel::tr(
-                         "O MP3 já está pronto. Use Tentar importar novamente, sem baixar o áudio outra vez.")
+                         "O MP3 já está pronto. Use “Tentar adicionar à fila novamente”; não é preciso baixar outra "
+                         "vez.")
                    : DownloadJobsModel::tr("Somente downloads com falha podem criar uma nova tentativa.");
     case DownloadRetryStatus::LimitExceeded:
         return DownloadJobsModel::tr(
-            "O histórico atingiu um limite. Arquive pedidos encerrados antes de tentar novamente.");
+            "O histórico chegou a um limite. Arquive downloads encerrados antes de tentar novamente.");
     case DownloadRetryStatus::Unavailable:
-        return DownloadJobsModel::tr(
-            "Nova tentativa indisponível enquanto há confirmação, recuperação ou encerramento pendente.");
+        return DownloadJobsModel::tr("Espere as tarefas pendentes deste download terminarem para tentar novamente.");
     }
     return {};
 }
@@ -210,8 +210,8 @@ QString reviewText(const DownloadRecoveryReviewOutcome outcome) {
         return DownloadJobsModel::tr("A origem dos arquivos não pôde ser confirmada. Nada foi alterado; selecione a "
                                      "mídia novamente se necessário.");
     case DownloadRecoveryReviewOutcome::OwnedPartial:
-        return DownloadJobsModel::tr("Arquivos parciais reconhecidos e preservados. Não há áudio pronto para importar; "
-                                     "selecione a mídia novamente se necessário.");
+        return DownloadJobsModel::tr("Arquivos parciais encontrados e mantidos. Não há áudio pronto para adicionar; "
+                                     "escolha a mídia novamente se precisar.");
     case DownloadRecoveryReviewOutcome::CleanupCandidate:
         return DownloadJobsModel::tr(
             "O histórico registra a limpeza e a verificação confirmou que os arquivos deste download estão ausentes.");
@@ -220,36 +220,36 @@ QString reviewText(const DownloadRecoveryReviewOutcome outcome) {
             "A verificação confirmou a ausência dos arquivos esperados. Você pode encerrar a recuperação.");
     case DownloadRecoveryReviewOutcome::OwnedFinalCandidate:
         return DownloadJobsModel::tr(
-            "Arquivo final reconhecido; conteúdo ainda não validado ou importado. Nada foi alterado.");
+            "Arquivo final encontrado, ainda não validado nem adicionado à fila. Nada foi alterado.");
     case DownloadRecoveryReviewOutcome::Missing:
         return DownloadJobsModel::tr(
             "Nenhum arquivo deste download foi encontrado. Se necessário, selecione a mídia novamente na página.");
     case DownloadRecoveryReviewOutcome::Conflict:
         return DownloadJobsModel::tr(
-            "Conflito entre os arquivos e o histórico. Tudo foi preservado; não use este resultado "
+            "Os arquivos não batem com o histórico. Nada foi apagado; não use este resultado "
             "como um áudio validado. Você pode verificar novamente.");
     case DownloadRecoveryReviewOutcome::Unreadable:
-        return DownloadJobsModel::tr("Não foi possível verificar os arquivos. Tudo foi preservado; verifique o acesso "
+        return DownloadJobsModel::tr("Não foi possível verificar os arquivos. Nada foi apagado; verifique o acesso "
                                      "às pastas e tente novamente.");
     case DownloadRecoveryReviewOutcome::HistoryMissing:
         return DownloadJobsModel::tr("O histórico de arquivos deste download não foi encontrado. Não é possível "
                                      "confirmar sua origem; nada foi alterado.");
     case DownloadRecoveryReviewOutcome::HistoryInvalid:
-        return DownloadJobsModel::tr("O histórico de arquivos não pôde ser validado. Tudo foi preservado; não remova "
+        return DownloadJobsModel::tr("O histórico de arquivos não pôde ser validado. Nada foi apagado; não remova "
                                      "os dados para tentar recuperar este áudio.");
     case DownloadRecoveryReviewOutcome::HistoryFuture:
-        return DownloadJobsModel::tr("O histórico de arquivos pertence a uma versão mais nova. Tudo foi preservado; "
+        return DownloadJobsModel::tr("O histórico de arquivos pertence a uma versão mais nova. Nada foi apagado; "
                                      "use uma versão compatível do RC Music.");
     case DownloadRecoveryReviewOutcome::Discarded:
         return DownloadJobsModel::tr(
-            "Recuperação encerrada e confirmada no registro. O MP3 final, se existir, foi preservado.");
+            "Recuperação encerrada e confirmada no registro. O MP3 final, se existir, continua.");
     case DownloadRecoveryReviewOutcome::DiscardIncomplete:
-        return DownloadJobsModel::tr("O descarte dos temporários não foi concluído. Parte deles pode ter sido "
-                                     "removida; o MP3 final não é alvo. Verifique novamente antes de outra tentativa.");
+        return DownloadJobsModel::tr("Nem todos os temporários foram apagados; parte pode ter sido removida. "
+                                     "O MP3 final não é apagado. Verifique novamente antes de outra tentativa.");
     case DownloadRecoveryReviewOutcome::DiscardUnconfirmed:
         return DownloadJobsModel::tr(
-            "O descarte não foi confirmado no histórico. Temporários podem ter sido removidos; o MP3 final não é alvo. "
-            "Não é possível afirmar que o histórico foi salvo.");
+            "O descarte não foi registrado no histórico. Alguns temporários podem ter sido apagados; o MP3 final não "
+            "é apagado. Não dá para garantir que o histórico foi salvo.");
     case DownloadRecoveryReviewOutcome::PlannedClosureUnconfirmed:
         return DownloadJobsModel::tr(
             "O encerramento sem arquivos não foi confirmado no histórico. Verifique o item novamente.");
@@ -261,41 +261,43 @@ QString validationText(const DownloadRecoveryValidationOutcome outcome) {
     switch (outcome) {
     case DownloadRecoveryValidationOutcome::Validated:
     case DownloadRecoveryValidationOutcome::ImportReady:
-        return DownloadJobsModel::tr("MP3 validado; não foi importado na fila. Libere a validação quando terminar a "
-                                     "revisão; ela não publica nem importa o arquivo.");
+        return DownloadJobsModel::tr("MP3 validado, mas ainda fora da fila. Quando terminar, use Liberar validação; "
+                                     "isso não adiciona nem apaga o arquivo.");
     case DownloadRecoveryValidationOutcome::Released:
-        return DownloadJobsModel::tr("Validação liberada. O arquivo não foi importado nem removido.");
+        return DownloadJobsModel::tr("Validação liberada. O arquivo não foi adicionado à fila nem apagado.");
     case DownloadRecoveryValidationOutcome::Unverified:
-        return DownloadJobsModel::tr("A origem do arquivo não pôde ser confirmada. Nada foi importado; verifique "
-                                     "os arquivos novamente.");
+        return DownloadJobsModel::tr("A origem do arquivo não pôde ser confirmada. Nada foi adicionado à fila; "
+                                     "verifique os arquivos novamente.");
     case DownloadRecoveryValidationOutcome::OwnedPartial:
-        return DownloadJobsModel::tr("Há apenas arquivos parciais; nenhum MP3 final foi validado ou importado.");
+        return DownloadJobsModel::tr(
+            "Há apenas arquivos parciais; nenhum MP3 final foi validado ou adicionado à fila.");
     case DownloadRecoveryValidationOutcome::Missing:
         return DownloadJobsModel::tr("O arquivo final não foi encontrado. Se necessário, selecione a mídia "
                                      "novamente na página.");
     case DownloadRecoveryValidationOutcome::Conflict:
-        return DownloadJobsModel::tr("Conflito entre o arquivo e o histórico. Nada foi importado; verifique "
+        return DownloadJobsModel::tr("Conflito entre o arquivo e o histórico. Nada foi adicionado à fila; verifique "
                                      "os arquivos novamente antes de outra tentativa.");
     case DownloadRecoveryValidationOutcome::Unreadable:
         return DownloadJobsModel::tr("Não foi possível validar o arquivo. Verifique o acesso às pastas e "
-                                     "tente novamente; nada foi importado.");
+                                     "tente novamente; nada foi adicionado à fila.");
     case DownloadRecoveryValidationOutcome::HistoryMissing:
         return DownloadJobsModel::tr("O histórico de arquivos deste download não foi encontrado. A validação "
-                                     "não pode confirmar sua origem; nada foi importado.");
+                                     "não pode confirmar sua origem; nada foi adicionado à fila.");
     case DownloadRecoveryValidationOutcome::HistoryInvalid:
         return DownloadJobsModel::tr("O histórico de arquivos não pôde ser validado. Não remova os dados "
-                                     "para tentar recuperar este áudio; nada foi importado.");
+                                     "para tentar recuperar este áudio; nada foi adicionado à fila.");
     case DownloadRecoveryValidationOutcome::HistoryFuture:
         return DownloadJobsModel::tr("O histórico de arquivos pertence a uma versão mais nova. Use uma versão "
-                                     "compatível do RC Music; nada foi importado.");
+                                     "compatível do RC Music; nada foi adicionado à fila.");
     case DownloadRecoveryValidationOutcome::InvalidMedia:
-        return DownloadJobsModel::tr("Não foi possível validar este arquivo como MP3. Nada foi importado ou alterado.");
+        return DownloadJobsModel::tr(
+            "Não foi possível validar este arquivo como MP3. Nada foi adicionado à fila nem alterado.");
     case DownloadRecoveryValidationOutcome::Timeout:
         return DownloadJobsModel::tr("A validação de MP3 excedeu o tempo limite. Você pode tentar novamente; "
-                                     "nada foi importado.");
+                                     "nada foi adicionado à fila.");
     case DownloadRecoveryValidationOutcome::PublicationUnconfirmed:
         return DownloadJobsModel::tr("Não foi possível confirmar o arquivo no histórico. Verifique e valide o áudio "
-                                     "novamente antes de adicionar à fila. Nada foi importado.");
+                                     "novamente antes de adicionar à fila. Nada foi adicionado à fila.");
     }
     return validationText(DownloadRecoveryValidationOutcome::Unreadable);
 }
@@ -373,14 +375,15 @@ QVariant DownloadJobsModel::data(const QModelIndex& index, const int role) const
             case DownloadRecoveryReviewAction::ReviewFiles:
                 return tr("Verificando arquivos locais; nada será alterado.");
             case DownloadRecoveryReviewAction::DiscardPartials:
-                return tr("Encerrando a recuperação. Temporários próprios ainda presentes podem ser removidos.");
+                return tr(
+                    "Encerrando a recuperação. Os temporários deste download que ainda existirem podem ser apagados.");
             case DownloadRecoveryReviewAction::ConfirmPlannedWithoutFiles:
                 return tr("Confirmando a ausência dos arquivos antes de encerrar a recuperação.");
             }
         }
         if (review_unavailable_ && found != reviews_.cend() && *found == DownloadRecoveryReviewOutcome::Unreadable)
-            return tr("Não foi possível verificar os arquivos. Reinicie o RC Music antes de tentar novamente. Tudo foi "
-                      "preservado.");
+            return tr("Não foi possível verificar os arquivos. Reinicie o RC Music antes de tentar novamente. Nada foi "
+                      "apagado.");
         if (review_unavailable_ && found != reviews_.cend() &&
             (*found == DownloadRecoveryReviewOutcome::DiscardUnconfirmed ||
              *found == DownloadRecoveryReviewOutcome::PlannedClosureUnconfirmed))
@@ -414,18 +417,18 @@ QVariant DownloadJobsModel::data(const QModelIndex& index, const int role) const
         if (validation_job_id_ == job_id) {
             if (validation_unavailable_)
                 return tr("A validação foi interrompida. Não é possível confirmar a aprovação do áudio; "
-                          "reinicie o RC Music para verificar novamente. Nada foi importado.");
+                          "reinicie o RC Music para verificar novamente. Nada foi adicionado à fila.");
             if (validation_phase_ == ValidationPhase::Pending)
                 return tr("Validando o MP3 local; nada será importado ou alterado.");
             if (validation_phase_ == ValidationPhase::ReleasePending)
-                return tr("Liberando a validação; aguardando a parada e a liberação dos arquivos.");
+                return tr("Liberando a validação e os arquivos…");
             if (validation_phase_ == ValidationPhase::PreparingImport)
                 return tr("Preparando o áudio validado para adicionar à fila.");
             if (validation_phase_ == ValidationPhase::ImportPending)
-                return tr("Adicionando à fila; aguardando a confirmação da gravação.");
+                return tr("Adicionando à fila…");
             if (recovered_import_state_ == DownloadImportState::Failed)
-                return tr("Não foi possível confirmar a gravação da fila. Tente adicionar novamente; "
-                          "o áudio não será duplicado.");
+                return tr("Não foi possível confirmar que a faixa entrou na fila. Tente adicionar novamente; "
+                          "ela não será duplicada.");
         }
         const auto found = validations_.constFind(job_id);
         return found != validations_.cend() ? validationText(*found) : QString{};
@@ -497,7 +500,7 @@ QString DownloadJobsModel::downloadInformation(const QString& job_id) const {
     if (projected != items_.end() && projected->state == job.state) {
         const auto row = index(static_cast<int>(projected - items_.begin()), 0);
         if (retry != DownloadRetryStatus::Unavailable && data(row, CanRetryImportRole).toBool())
-            recovery.push_back(tr("tentar importar novamente"));
+            recovery.push_back(tr("tentar adicionar à fila novamente"));
         if (data(row, CanReviewFilesRole).toBool())
             recovery.push_back(tr("revisar arquivos"));
         if (data(row, CanDiscardPartialsRole).toBool())
