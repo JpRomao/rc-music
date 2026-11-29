@@ -39,6 +39,8 @@ TestCase {
         property var calls: []
         // Actions the fake refuses, as the binding does when the name or the state is not accepted.
         property var refuse: []
+        // What the player answers to a play or enqueue call: false is a refusal.
+        property bool accept: true
         function record(action, args) {
             calls = calls.concat([
                 {
@@ -84,6 +86,15 @@ TestCase {
         }
         function enqueuePlaylist(id) {
             return record("enqueue", [id]);
+        }
+        function playPlaylistNow(id) {
+            return record("playNow", [id]) && accept;
+        }
+        function playEntryNow(id, entry) {
+            return record("playEntry", [id, entry]) && accept;
+        }
+        function enqueueEntry(id, entry) {
+            return record("enqueueEntry", [id, entry]) && accept;
         }
         function retrySave() {
             return record("retrySave", []);
@@ -147,6 +158,41 @@ TestCase {
             return text.length > 0;
         }
     }
+    // A room where the player is a guest (role 2): only what the shell and its pages read, with no network.
+    QtObject {
+        id: guestRoom
+        property bool available: true
+        property int role: 2
+        property string state: "connected"
+        property bool busy: false
+        property string inviteLink: ""
+        property ListModel members: ListModel {}
+        property ListModel pendingRequests: ListModel {}
+        property ListModel queue: ListModel {}
+        property ListModel roles: ListModel {}
+        property ListModel knownPeople: ListModel {}
+        property ListModel catalog: ListModel {}
+        property int permissions: 0
+        property bool canSkip: false
+        property bool canPause: false
+        property bool canEditQueue: false
+        property bool canAddFromRoom: false
+        property bool canAddPlaylist: false
+        property bool canUploadOwnTracks: false
+        property bool uploading: false
+        property bool roomPlaying: false
+        property bool roomHasCurrent: false
+        property bool rosterUnsaved: false
+        readonly property int memberCount: members.count
+        property string hostNickname: "Bia"
+        property string errorText: ""
+        property bool privacyNoticeRequired: false
+        property int maxListeners: 5
+        property bool untilRevoked: false
+        readonly property int minimumListeners: 1
+        readonly property int maximumListeners: 10
+        readonly property int defaultListeners: 5
+    }
     Component {
         id: shellComponent
         Main {
@@ -168,6 +214,7 @@ TestCase {
         backend.canReplaceFile = true;
         backend.hasPendingChange = false;
         backend.refuse = [];
+        backend.accept = true;
         backend.statusText = "Playlists salvas";
         backend.selectedPlaylistId = "1";
         backend.playlists = [
@@ -457,8 +504,7 @@ TestCase {
         verify(more.tonal);
         compare(more.Accessible.name, "Mais ações para Favoritas 日本 %2");
         const play = findChild(card, "playlist-play");
-        verify(play, "Tocar agora exists for the next task");
-        verify(!play.visible);
+        verify(play && play.visible);
         compare(backend.calls.length, 0);
     }
     function test_playlistMenuOffersRenameAddQueueAndDelete() {
@@ -466,9 +512,9 @@ TestCase {
         openPanel();
         let menu = openPlaylistMenu();
         compare(menu.title, "Favoritas 日本 %2");
-        compare(shownItems(menu), ["playlist-menu-enqueue", "playlist-menu-separator-edit", "playlist-menu-add-queue", "playlist-menu-rename", "playlist-menu-separator-delete", "playlist-menu-delete"]);
-        verify(menuItem(menu, "playlist-menu-play") !== null);
-        verify(!menuItem(menu, "playlist-menu-play").visible);
+        compare(shownItems(menu), ["playlist-menu-play", "playlist-menu-enqueue", "playlist-menu-separator-edit", "playlist-menu-add-queue", "playlist-menu-rename", "playlist-menu-separator-delete", "playlist-menu-delete"]);
+        compare(menuItem(menu, "playlist-menu-play").text, "Tocar agora");
+        compare(menuItem(menu, "playlist-menu-play").iconName, "play");
         compare(menuItem(menu, "playlist-menu-enqueue").iconName, "plus");
         compare(menuItem(menu, "playlist-menu-add-queue").text, "Adicionar faixas da fila");
         compare(menuItem(menu, "playlist-menu-add-queue").iconName, "list-plus");
@@ -1238,11 +1284,7 @@ TestCase {
         let menu = openTrackMenuAt(2);
         compare(list.currentIndex, 2);
         compare(menu.title, "Outra faixa");
-        compare(shownItems(menu), ["playlist-track-menu-up", "playlist-track-menu-down", "playlist-track-menu-locate", "playlist-track-menu-separator-remove", "playlist-track-menu-remove"]);
-        for (const name of ["playlist-track-menu-play", "playlist-track-menu-enqueue", "playlist-track-menu-separator-play"]) {
-            const hidden = menuItem(menu, name);
-            verify(!hidden.visible, name + " waits for the next task");
-        }
+        compare(shownItems(menu), ["playlist-track-menu-play", "playlist-track-menu-enqueue", "playlist-track-menu-separator-play", "playlist-track-menu-up", "playlist-track-menu-down", "playlist-track-menu-locate", "playlist-track-menu-separator-remove", "playlist-track-menu-remove"]);
         compare(menuItem(menu, "playlist-track-menu-up").text, "Mover para cima");
         compare(menuItem(menu, "playlist-track-menu-up").iconName, "arrow-up");
         compare(menuItem(menu, "playlist-track-menu-down").text, "Mover para baixo");
@@ -1268,14 +1310,14 @@ TestCase {
         keyClick(Qt.Key_Menu);
         menu = openedMenu("playlist-track-menu");
         compare(menu.title, "<b>Faixa original</b>");
-        tryCompare(menuItem(menu, "playlist-track-menu-up"), "activeFocus", true);
+        tryCompare(menuItem(menu, "playlist-track-menu-play"), "activeFocus", true);
         keyClick(Qt.Key_Escape);
         closedMenu(menu);
         tryCompare(list, "activeFocus", true);
         verify(page().visible, "Esc closes only the menu");
         keyClick(Qt.Key_F10, Qt.ShiftModifier);
         menu = openedMenu("playlist-track-menu");
-        tryCompare(menuItem(menu, "playlist-track-menu-up"), "activeFocus", true);
+        tryCompare(menuItem(menu, "playlist-track-menu-play"), "activeFocus", true);
         keyClick(Qt.Key_Escape);
         closedMenu(menu);
         tryCompare(list, "activeFocus", true);
@@ -1408,7 +1450,7 @@ TestCase {
         tryCompare(backend, "selectedPlaylistId", "40");
         compare(lastCall("select").args[0], "40");
 
-        for (const name of ["playlist-room-visibility", "playlist-enqueue", "playlist-add-files", "playlist-more"]) {
+        for (const name of ["playlist-room-visibility", "playlist-play", "playlist-enqueue", "playlist-add-files", "playlist-more"]) {
             keyClick(Qt.Key_Tab);
             tryCompare(findChild(shell, name), "activeFocus", true);
         }
@@ -1423,6 +1465,10 @@ TestCase {
         tryCompare(entries, "activeFocus", true);
         keyClick(Qt.Key_Menu);
         const menu = openedMenu("playlist-track-menu");
+        // The menu opens on its first usable item, Tocar agora; two Downs reach Mover para cima.
+        tryCompare(menuItem(menu, "playlist-track-menu-play"), "activeFocus", true);
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Down);
         tryCompare(menuItem(menu, "playlist-track-menu-up"), "activeFocus", true);
         keyClick(Qt.Key_Return);
         compare(lastCall("moveEntry").args, ["40", "140", 1]);
@@ -1504,7 +1550,7 @@ TestCase {
         const list = findChild(shell, "playlists-list");
         compare(list.width, 200);
         const card = findChild(shell, "playlist-card");
-        const buttons = ["playlist-enqueue", "playlist-add-files", "playlist-more"].map(name => findChild(card, name));
+        const buttons = ["playlist-play", "playlist-enqueue", "playlist-add-files", "playlist-more"].map(name => findChild(card, name));
         const rects = buttons.map(button => {
             verify(button.visible);
             const p = button.mapToItem(card, 0, 0);
@@ -1530,7 +1576,7 @@ TestCase {
         const viewport = findChild(surface, "page-viewport");
         const footer = findChild(shell, "player-footer");
         const ring = contract.focusRingWidth + 2;
-        const stops = ["playlist-save-queue", "playlist-create", "playlists-list", "playlist-room-visibility", "playlist-enqueue", "playlist-add-files", "playlist-more", "playlist-entries"];
+        const stops = ["playlist-save-queue", "playlist-create", "playlists-list", "playlist-room-visibility", "playlist-play", "playlist-enqueue", "playlist-add-files", "playlist-more", "playlist-entries"];
         findChild(shell, stops[0]).forceActiveFocus(Qt.TabFocusReason);
         for (let index = 0; index < stops.length; ++index) {
             const item = findChild(shell, stops[index]);
@@ -1546,6 +1592,239 @@ TestCase {
         }
         // The page itself does not scroll: the two lists scroll side by side.
         verify(viewport.contentHeight <= viewport.height + 1, "page content " + viewport.contentHeight + " in " + viewport.height);
+        // The line of a refused play is in the card and one track still shows; the page may then scroll by that line.
+        backend.accept = false;
+        clickVisible(findChild(card, "playlist-play"));
+        tryCompare(feedbackLine(), "visible", true);
+        verify(waitForPolish(shell));
+        const line = feedbackLine().mapToItem(card, 0, 0);
+        verify(line.y >= 0 && line.y + feedbackLine().height <= card.height + 1, "feedback inside the card");
+        verify(findChild(card, "playlist-entries").height >= 52, "one track still shows");
+        verify(viewport.contentHeight <= viewport.height + feedbackLine().height + 1, "page content with feedback " + viewport.contentHeight + " in " + viewport.height);
+    }
+    function joinAsGuest() {
+        shell.room = guestRoom;
+        tryCompare(shell, "roomGuest", true);
+    }
+    function feedbackLine() {
+        return findChild(shell, "playlists-feedback");
+    }
+    function test_playNowPlaysTheWholePlaylist() {
+        useFavorites(3, false);
+        openPanel();
+        const play = findChild(shell, "playlist-play");
+        verify(play && play.visible && play.enabled);
+        compare(play.kind, AuroraButton.Primary);
+        compare(play.iconName, "play");
+        compare(play.text, "Tocar agora");
+        compare(play.Accessible.name, "Tocar a playlist Favoritas 日本 %2 agora");
+        clickVisible(play);
+        compare(lastCall("playNow").args, ["1"]);
+        compare(backend.calls.length, 1);
+        verify(!feedbackLine().visible, "a played list says nothing: the player says it");
+
+        backend.accept = false;
+        clickVisible(play);
+        compare(backend.calls.length, 2);
+        const feedback = feedbackLine();
+        tryCompare(feedback, "visible", true);
+        compare(findChild(feedback, "feedback-text").text, "Não foi possível tocar agora. Tente novamente.");
+        verify(Qt.colorEqual(findChild(feedback, "feedback-text").color, shell.uiContract.errorColor));
+
+        backend.accept = true;
+        clickVisible(play);
+        compare(backend.calls.length, 3);
+        tryCompare(feedback, "visible", false);
+
+        backend.playlists = [backend.playlists[0], {
+                id: "2",
+                name: "Vazia",
+                count: 0
+            }];
+        backend.selectedPlaylistId = "2";
+        tryCompare(findChild(shell, "playlist-detail-meta"), "text", "0 faixa");
+        verify(!findChild(shell, "playlist-play").enabled, "an empty playlist cannot play");
+    }
+    function test_enterAndDoubleClickPlayTheEntryNow() {
+        openPanel();
+        const list = findChild(shell, "playlist-entries");
+        list.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(list, "activeFocus", true);
+        keyClick(Qt.Key_Down);
+        compare(list.currentIndex, 1);
+        keyClick(Qt.Key_Return);
+        compare(lastCall("playEntry").args, ["1", "12"]);
+        compare(backend.calls.length, 1);
+        compare(list.currentIndex, 1);
+        verify(list.activeFocus);
+        const row = rowAt("playlist-entries", 2);
+        mouseDoubleClickSequence(row, row.width / 2, row.height / 2);
+        compare(lastCall("playEntry").args, ["1", "13"]);
+        compare(backend.calls.length, 2);
+        compare(list.currentIndex, 2);
+        verify(list.activeFocus);
+        verify(rowAt("playlist-entries", 1).Accessible.description.indexOf("Clique duas vezes para tocar.") >= 0);
+    }
+    function test_trackMenuPlaysOrEnqueuesTheEntry() {
+        backend.entries = [
+            {
+                id: "11",
+                title: "Primeira",
+                path: "C:/Music/first.mp3"
+            },
+            {
+                id: "12",
+                title: "Faixa",
+                path: "C:/Music/track.mp3"
+            }
+        ];
+        openPanel();
+        let menu = openTrackMenuAt(1);
+        const play = menuItem(menu, "playlist-track-menu-play");
+        const enqueue = menuItem(menu, "playlist-track-menu-enqueue");
+        compare(shownItems(menu).slice(0, 2), ["playlist-track-menu-play", "playlist-track-menu-enqueue"]);
+        compare(play.text, "Tocar agora");
+        compare(play.iconName, "play");
+        compare(play.Accessible.name, "Tocar Faixa agora");
+        compare(enqueue.text, "Adicionar à fila");
+        compare(enqueue.iconName, "plus");
+        compare(enqueue.Accessible.description, "Entra no fim da fila.");
+        choose(menu, "playlist-track-menu-enqueue");
+        compare(lastCall("enqueueEntry").args, ["1", "12"]);
+        closedMenu(menu);
+        const feedback = feedbackLine();
+        tryCompare(feedback, "visible", true);
+        compare(findChild(feedback, "feedback-text").text, "“Faixa” foi para o fim da fila.");
+        verify(Qt.colorEqual(findChild(feedback, "feedback-text").color, shell.uiContract.successColor));
+
+        menu = openTrackMenuAt(0);
+        choose(menu, "playlist-track-menu-play");
+        compare(lastCall("playEntry").args, ["1", "11"]);
+        closedMenu(menu);
+
+        backend.accept = false;
+        menu = openTrackMenuAt(1);
+        choose(menu, "playlist-track-menu-enqueue");
+        closedMenu(menu);
+        compare(findChild(feedback, "feedback-text").text, "Não foi possível adicionar à fila agora. Tente novamente.");
+        verify(Qt.colorEqual(findChild(feedback, "feedback-text").color, shell.uiContract.errorColor));
+    }
+    function test_missingEntryCannotPlay() {
+        openPanel();
+        useLibrary({
+            "C:/Music/other.mp3": {
+                recordId: "01.svg",
+                title: "Outra",
+                artist: "",
+                available: false
+            }
+        });
+        const list = findChild(shell, "playlist-entries");
+        tryCompare(rowAt("playlist-entries", 2), "available", false);
+        list.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_End);
+        compare(list.currentIndex, 2);
+        keyClick(Qt.Key_Return);
+        const row = rowAt("playlist-entries", 2);
+        mouseDoubleClickSequence(row, row.width / 4, row.height / 2);
+        compare(backend.calls.length, 0);
+        const menu = openTrackMenuAt(2);
+        for (const name of ["playlist-track-menu-play", "playlist-track-menu-enqueue"]) {
+            const item = menuItem(menu, name);
+            verify(!item.enabled, name);
+            compare(item.Accessible.description, "Arquivo não encontrado. Localize o arquivo para tocar a faixa.");
+        }
+        verify(menuItem(menu, "playlist-track-menu-locate").enabled);
+        compare(backend.calls.length, 0);
+    }
+    function test_playlistMenuPlaysToo() {
+        useFavorites(3, false);
+        openPanel();
+        let menu = openPlaylistMenu();
+        choose(menu, "playlist-menu-play");
+        compare(lastCall("playNow").args, ["1"]);
+        closedMenu(menu);
+        menu = openPlaylistMenu();
+        choose(menu, "playlist-menu-enqueue");
+        compare(lastCall("enqueue").args, ["1"]);
+        compare(backend.calls.length, 2);
+        closedMenu(menu);
+        verify(!feedbackLine().visible, "the binding's own notice answers the whole playlist: no second line");
+    }
+    function test_enqueueOfThePlaylistLeavesNoFeedbackOfItsOwn() {
+        useFavorites(3, false);
+        openPanel();
+        backend.accept = false;
+        clickVisible(findChild(shell, "playlist-play"));
+        tryCompare(feedbackLine(), "visible", true);
+        clickVisible(findChild(shell, "playlist-enqueue"));
+        lastCall("enqueue");
+        tryCompare(feedbackLine(), "visible", false);
+    }
+    function test_roomGuestCannotPlayOrEnqueue() {
+        useFavorites(3, false);
+        openPanel();
+        joinAsGuest();
+        const reason = "Durante a sala você ouve a fila do anfitrião. A sua fila volta quando você sair.";
+        for (const name of ["playlist-play", "playlist-enqueue"]) {
+            const button = findChild(shell, name);
+            verify(!button.enabled, name);
+            compare(button.Accessible.description, reason);
+        }
+        let menu = openPlaylistMenu();
+        for (const name of ["playlist-menu-play", "playlist-menu-enqueue"]) {
+            const item = menuItem(menu, name);
+            verify(!item.enabled, name);
+            compare(item.Accessible.description, reason);
+        }
+        verify(menuItem(menu, "playlist-menu-rename").enabled);
+        keyClick(Qt.Key_Escape);
+        closedMenu(menu);
+        const list = findChild(shell, "playlist-entries");
+        list.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        const row = rowAt("playlist-entries", 1);
+        mouseDoubleClickSequence(row, row.width / 2, row.height / 2);
+        compare(backend.calls.length, 0);
+        menu = openTrackMenuAt(1);
+        for (const name of ["playlist-track-menu-play", "playlist-track-menu-enqueue"]) {
+            const item = menuItem(menu, name);
+            verify(!item.enabled, name);
+            compare(item.Accessible.description, reason);
+        }
+        verify(menuItem(menu, "playlist-track-menu-remove").enabled);
+        compare(backend.calls.length, 0);
+    }
+    function test_feedbackLeavesWithTheSelection() {
+        useFavorites(3, false);
+        openPanel();
+        backend.accept = false;
+        clickVisible(findChild(shell, "playlist-play"));
+        tryCompare(feedbackLine(), "visible", true);
+        backend.selectedPlaylistId = "2";
+        tryCompare(feedbackLine(), "visible", false);
+        backend.selectedPlaylistId = "1";
+        clickVisible(findChild(shell, "playlist-play"));
+        tryCompare(feedbackLine(), "visible", true);
+        page().close();
+        tryCompare(page(), "visible", false);
+        compare(page().feedbackText, "");
+    }
+    function test_playNowWorksWhileASaveRuns() {
+        useFavorites(3, false);
+        openPanel();
+        backend.busy = true;
+        verify(!findChild(shell, "playlist-add-files").enabled);
+        const play = findChild(shell, "playlist-play");
+        verify(play.enabled);
+        clickVisible(play);
+        compare(lastCall("playNow").args, ["1"]);
+        const list = findChild(shell, "playlist-entries");
+        list.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Return);
+        compare(lastCall("playEntry").args, ["1", "12"]);
+        compare(backend.calls.length, 2);
     }
     function test_remainingOptionalNavigationActionsFitTogether() {
         shell.downloads = optionalDownloads;

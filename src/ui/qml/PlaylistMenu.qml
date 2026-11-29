@@ -46,10 +46,8 @@ AuroraMenu {
         controlId: "playlist-menu-play"
         iconName: "play"
         text: library.playNow
-        // Tocar agora arrives with the next task.
-        visible: false
-        height: visible ? implicitHeight : 0
         enabled: root.hasTracks && root.canPlay && root.openingEnabled && !root.roomGuest
+        Accessible.description: root.roomGuest ? queue.guestLocalQueueHeld : ""
         onTriggered: {
             if (enabled)
                 root.playRequested();

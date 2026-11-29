@@ -47,42 +47,36 @@ AuroraMenu {
         id: queue
     }
 
-    // The reason a queue action is off: the file is gone, or the queue is the host's.
-    function queueReason() {
+    // The description of a queue action: the reason it is off (the file is gone, or the queue is the host queue) or what it does.
+    function queueReason(works: string): string {
         if (!available)
             return library.unavailableReason;
         if (roomGuest)
             return queue.guestLocalQueueHeld;
-        return "";
+        return works;
     }
 
     AuroraMenuItem {
-        id: playItem
         contract: root.contract
         controlId: root.controlId + "-menu-play"
         iconName: "play"
         text: library.playNow
-        // Tocar agora arrives with the next task.
-        visible: false
-        height: visible ? implicitHeight : 0
+        shortcutText: library.playNowShortcut
         enabled: root.targetValid && root.available && root.canPlay && root.openingEnabled && !root.roomGuest
-        Accessible.description: root.queueReason()
+        Accessible.name: library.playNowName.arg(root.title)
+        Accessible.description: root.queueReason(library.playNowDescription)
         onTriggered: {
             if (enabled)
                 root.playRequested();
         }
     }
     AuroraMenuItem {
-        id: enqueueItem
         contract: root.contract
         controlId: root.controlId + "-menu-enqueue"
         iconName: "plus"
         text: library.enqueueAction
-        // Adicionar à fila of one track arrives with the next task.
-        visible: false
-        height: visible ? implicitHeight : 0
         enabled: root.targetValid && root.available && root.canPlay && !root.roomGuest
-        Accessible.description: root.queueReason()
+        Accessible.description: root.queueReason(library.enqueueDescription)
         onTriggered: {
             if (enabled)
                 root.enqueueRequested();
@@ -91,8 +85,6 @@ AuroraMenu {
     AuroraMenuSeparator {
         objectName: root.controlId + "-menu-separator-play"
         contract: root.contract
-        visible: playItem.visible || enqueueItem.visible
-        height: visible ? implicitHeight : 0
     }
     AuroraMenuItem {
         contract: root.contract

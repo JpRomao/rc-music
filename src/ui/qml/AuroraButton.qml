@@ -19,6 +19,8 @@ Button {
     property int kind: AuroraButton.Primary
     property string iconName
     property bool compact: false
+    // Only the icon is drawn, where the row is tight; the text stays the accessible name and the tooltip.
+    property bool iconOnly: false
     // Quiet with the error ink, for a discreet destructive action such as clearing the queue.
     property bool errorInk: false
     // Motivo do desabilitado ou atalho, lido pelo leitor de tela.
@@ -109,8 +111,12 @@ Button {
         border.color: control.hcDisabled ? control.contract.disabledTextColor : (control.contract.highContrast && control.hovered ? control.contract.accentColor : control.contract.textPrimaryColor)
     }
 
+    ToolTip.text: text
+    ToolTip.visible: iconOnly && (hovered || visualFocus) && text.length > 0
+    ToolTip.delay: 600
+
     contentItem: RowLayout {
-        spacing: 8
+        spacing: control.iconOnly ? 0 : 8
         ShellIcon {
             objectName: "button-icon"
             iconName: control.iconName
@@ -119,6 +125,7 @@ Button {
         }
         Text {
             objectName: "button-label"
+            visible: !control.iconOnly
             text: control.text
             font: control.font
             color: control.foregroundColor

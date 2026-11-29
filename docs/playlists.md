@@ -21,7 +21,7 @@ Cada lista é uma parada só do **Tab**. Use **↑** e **↓** para mover o foco
 
 Com o painel aberto, o leitor de tela anuncia mudanças de resultado, como a confirmação de ingresso, uma falha de gravação ou a confirmação após tentar salvar novamente. O foco fica no controle em uso. A suíte Qt Quick passou em 27 casos. Logs em `out/product/test-runs/playlist-announcements-20261111/`.
 
-Escolha a lista desejada e clique em **Adicionar à fila**, no cartão ou no ⋯ dela. Suas faixas são acrescentadas ao fim da fila atual, na ordem salva, com novas ocorrências de fila. A ação preserva a seleção e a reprodução correntes; para tocar, escolha explicitamente uma ocorrência no player.
+Escolha a lista desejada e clique em **Adicionar à fila**, no cartão ou no ⋯ dela. Suas faixas são acrescentadas ao fim da fila atual, na ordem salva, com novas ocorrências de fila. A ação preserva a seleção e a reprodução correntes. Para tocar, use **Tocar agora**: a playlist entra logo depois da faixa atual e começa pela primeira, com **Aleatório** sorteando as seguintes. Enter, o clique duplo e o menu de uma faixa tocam só ela, e **Adicionar à fila** da faixa continua indo para o fim da fila. Convidados de uma sala de escuta ficam sem essas ações.
 
 ### Tocar agora (camada de apresentação)
 

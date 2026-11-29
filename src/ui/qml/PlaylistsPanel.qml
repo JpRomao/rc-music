@@ -9,6 +9,9 @@ PageSurface {
     PlaylistsText {
         id: playlistsText
     }
+    LibraryText {
+        id: libraryText
+    }
     objectName: "playlists-panel"
     required property ShellUiContract contract
     required property bool queueHasTracks
@@ -50,6 +53,11 @@ PageSurface {
     readonly property bool nameTargetCurrent: nameOwner === playlists && canEdit && (nameMode === "create" || nameMode === "saveQueue" || (nameMode === "rename" && snapshotCurrent(nameTarget)))
     readonly property bool deleteTargetCurrent: deleteOwner === playlists && canEdit && snapshotCurrent(deleteTarget)
     readonly property bool abandonTargetCurrent: abandonOwner !== null && abandonOwner === playlists && canAbandonPending
+    // The open playlist can go to the player now: loaded, allowed, with tracks, and not the host's queue.
+    readonly property bool playEnabled: canPlay && openingEnabled && !roomGuest && selectedPlaylist !== null && Number(selectedPlaylist.count) > 0
+    // The line under the card's actions: what a play or an enqueue of one track answered. The binding says nothing of them.
+    property string feedbackText: ""
+    property bool feedbackProblem: false
     // The loaded content: the Aurora page or the frozen fixture. Both answer the same calls.
     readonly property var content: contentLoader.item
     readonly property string nameDialogTitle: nameMode === "rename" ? playlistsText.renameTitle : (nameMode === "saveQueue" ? playlistsText.saveQueueTitle : playlistsText.create)
@@ -84,6 +92,7 @@ PageSurface {
     Component.onDestruction: revokeFileSelection(fileSelectionOwner)
     onSelectedPlaylistIdChanged: {
         selectedEntryId = "";
+        clearFeedback();
         if (content !== null && typeof content.closeMenus === "function")
             content.closeMenus();
         Qt.callLater(syncEntries);
@@ -123,6 +132,7 @@ PageSurface {
             content.focusInitial();
     }
     onClosed: {
+        clearFeedback();
         if (content !== null)
             content.closeDialogs();
     }
@@ -318,7 +328,53 @@ PageSurface {
             return false;
         return playlists.setPlaylistVisibleToRoom(selectedPlaylistId, visible);
     }
+    function clearFeedback() {
+        feedbackText = "";
+        feedbackProblem = false;
+    }
+    function showFeedback(text: string, problem: bool) {
+        feedbackText = text;
+        feedbackProblem = problem;
+    }
+    // Plays the open playlist from its first track, right after the current one.
+    function playPlaylist(): bool {
+        clearFeedback();
+        if (!playEnabled)
+            return false;
+        const played = playlists.playPlaylistNow(selectedPlaylistId);
+        showFeedback(libraryText.playNowNotice(played), !played);
+        return played;
+    }
+    // The track at a row of entriesModel, when it can go to the player: still in the open playlist, its file there.
+    function playableEntry(index: int): var {
+        if (!canPlay || roomGuest || selectedPlaylist === null || index < 0 || index >= entriesModel.count)
+            return null;
+        const entry = entriesModel.get(index);
+        if (!entry.available || entryIndex(entry.entryId) < 0)
+            return null;
+        return entry;
+    }
+    function playEntry(index: int): bool {
+        clearFeedback();
+        const entry = playableEntry(index);
+        if (entry === null || !openingEnabled)
+            return false;
+        const played = playlists.playEntryNow(selectedPlaylistId, entry.entryId);
+        showFeedback(libraryText.playNowNotice(played), !played);
+        return played;
+    }
+    function enqueueEntryAt(index: int): bool {
+        clearFeedback();
+        const entry = playableEntry(index);
+        if (entry === null)
+            return false;
+        const queued = playlists.enqueueEntry(selectedPlaylistId, entry.entryId);
+        showFeedback(queued ? libraryText.enqueued.arg(entry.title) : libraryText.enqueueFailed, !queued);
+        return queued;
+    }
     function enqueueSelected() {
+        // The binding answers for the whole playlist with its own notice: the line under the card stays empty.
+        clearFeedback();
         if (!canPlay || roomGuest || selectedPlaylist === null || selectedPlaylist.count === 0)
             return false;
         return playlists.enqueuePlaylist(selectedPlaylistId);

@@ -25,6 +25,8 @@ Item {
     readonly property bool loadRecovery: playlists !== null && !panel.ready && !panel.busy
     readonly property bool recoveryShown: playlists !== null && (saveRecovery || playlists.hasPendingChange === true || loadRecovery)
     readonly property int trackMenuIndex: panel.entryIndex(trackMenu.entryId)
+    // The row of the menu track in the list the page draws.
+    readonly property int trackMenuRow: panel.entryRow(trackMenu.entryId)
     // A missing file can be pointed to its new place: the row button and the menu item follow the same rule.
     readonly property bool canLocate: panel.canEdit && playlists !== null && playlists.canReplaceFile === true
     readonly property bool blockingUiOpen: playlistMenu.visible || trackMenu.visible || recoveryMenu.visible || nameDialog.visible || deleteDialog.visible || discardDialog.visible
@@ -44,7 +46,7 @@ Item {
     // Room for the focus ring of the controls at the edges: the page viewport clips what passes it.
     readonly property real ringBleed: 2 + contract.focusRingWidth
     // The least height of the card: its padding, its header and one track.
-    readonly property real cardMinimum: 2 * cardPadding + detailHeader.implicitHeight + cardSpacing + rowHeight
+    readonly property real cardMinimum: 2 * cardPadding + detailHeader.implicitHeight + cardSpacing + rowHeight + (feedbackLine.visible ? feedbackLine.implicitHeight + cardSpacing : 0)
 
     implicitWidth: 600
     implicitHeight: ringBleed + header.implicitHeight + (status.visible ? status.implicitHeight + column.spacing : 0) + column.spacing + (recovery.visible ? recovery.implicitHeight + column.spacing : 0) + (card.visible ? cardMinimum : (emptyState.visible ? emptyState.implicitHeight : 0))
@@ -468,7 +470,7 @@ Item {
                                 Layout.alignment: Qt.AlignTop
                                 Layout.row: 0
                                 Layout.column: 1
-                                Layout.columnSpan: root.panel.compact ? 1 : 2
+                                Layout.columnSpan: 2
                                 Text {
                                     objectName: "playlist-detail-eyebrow"
                                     Layout.fillWidth: true
@@ -541,14 +543,14 @@ Item {
                                     }
                                 }
                             }
-                            // The actions sit in the text column; in the narrow window they take the whole card width, compact.
+                            // The actions sit in the text column; in the narrow window they take the width under the smaller mosaic.
                             Flow {
                                 id: actions
                                 objectName: "playlist-actions"
                                 spacing: 8
                                 Layout.row: 1
                                 Layout.column: root.panel.compact ? 0 : 1
-                                Layout.columnSpan: root.panel.compact ? 3 : 1
+                                Layout.columnSpan: root.panel.compact ? 2 : 1
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 Layout.preferredHeight: implicitHeight
@@ -562,14 +564,16 @@ Item {
                                     iconName: "play"
                                     text: libraryText.playNow
                                     Accessible.name: playlistsText.playName.arg(root.selectedName)
-                                    // Tocar agora arrives with the next task.
-                                    visible: false
-                                    enabled: root.panel.canPlay && root.panel.openingEnabled && root.selected !== null && Number(root.selected.count) > 0 && !root.panel.roomGuest
+                                    description: root.panel.roomGuest ? queueText.guestLocalQueueHeld : ""
+                                    enabled: root.panel.playEnabled
+                                    onClicked: root.panel.playPlaylist()
                                 }
                                 AuroraButton {
                                     contract: root.contract
                                     controlId: "playlist-enqueue"
                                     compact: root.panel.compact
+                                    // The narrow card keeps the four actions in one row: the secondary ones draw their icon only.
+                                    iconOnly: root.panel.compact
                                     kind: AuroraButton.Tonal
                                     iconName: "plus"
                                     text: playlistsText.addToQueue
@@ -582,6 +586,7 @@ Item {
                                     contract: root.contract
                                     controlId: "playlist-add-files"
                                     compact: root.panel.compact
+                                    iconOnly: root.panel.compact
                                     kind: AuroraButton.Tonal
                                     iconName: "file-audio"
                                     text: playlistsText.addFiles
@@ -591,8 +596,8 @@ Item {
                             }
                             AuroraIconButton {
                                 id: moreButton
-                                // Beside the actions; in the narrow window, at the top corner of the card, so the actions keep one line.
-                                Layout.row: root.panel.compact ? 0 : 1
+                                // Beside the actions, at the end of their row.
+                                Layout.row: 1
                                 Layout.column: 2
                                 Layout.alignment: Qt.AlignTop | Qt.AlignRight
                                 contract: root.contract
@@ -609,6 +614,15 @@ Item {
                                     root.openPlaylistMenu(moreButton, moreButton, moreButton.width - playlistMenu.implicitWidth, moreButton.height, keyboard);
                                 }
                             }
+                        }
+                        AuroraFeedback {
+                            id: feedbackLine
+                            objectName: "playlists-feedback"
+                            Layout.fillWidth: true
+                            contract: root.contract
+                            maximumWidth: detailHeader.width
+                            text: root.panel.feedbackText
+                            tone: root.panel.feedbackProblem ? AuroraFeedback.Error : AuroraFeedback.Success
                         }
                         ListView {
                             id: entryList
@@ -681,6 +695,11 @@ Item {
                                 case Qt.Key_Menu:
                                     openCurrentMenu();
                                     break;
+                                case Qt.Key_Return:
+                                case Qt.Key_Enter:
+                                    if (!event.isAutoRepeat && currentIndex >= 0)
+                                        root.panel.playEntry(currentIndex);
+                                    break;
                                 default:
                                     return;
                                 }
@@ -708,6 +727,7 @@ Item {
                                     entryList.currentIndex = index;
                                     entryList.forceActiveFocus(Qt.MouseFocusReason);
                                 }
+                                onActivated: root.panel.playEntry(index)
                                 onMoveUpRequested: root.panel.moveEntry(entryId, -1)
                                 onMoveDownRequested: root.panel.moveEntry(entryId, 1)
                                 onLocateRequested: root.panel.locateEntry(entryId)
@@ -745,6 +765,7 @@ Item {
         canPlay: root.panel.canPlay
         openingEnabled: root.panel.openingEnabled
         roomGuest: root.panel.roomGuest
+        onPlayRequested: root.panel.playPlaylist()
         onEnqueueRequested: root.panel.enqueueSelected()
         onAddQueueRequested: root.panel.addQueueToSelected()
         onRenameRequested: root.renamePending = true
@@ -771,6 +792,8 @@ Item {
         canPlay: root.panel.canPlay
         openingEnabled: root.panel.openingEnabled
         roomGuest: root.panel.roomGuest
+        onPlayRequested: root.panel.playEntry(root.trackMenuRow)
+        onEnqueueRequested: root.panel.enqueueEntryAt(root.trackMenuRow)
         onMoveRequested: offset => root.panel.moveEntry(trackMenu.entryId, offset)
         onRemoveRequested: root.panel.removeEntry(trackMenu.entryId)
         onLocateRequested: root.locatePendingId = trackMenu.entryId

@@ -283,6 +283,7 @@ TestCase {
         verify(findChild(header, "playlist-detail-eyebrow").text.length > 0);
         compare(findChild(header, "playlist-detail-meta").text, "1 faixa");
         compare(findChild(page, "playlist-create").kind, AuroraButton.Primary, "creating a list is the page's main action");
+        compare(findChild(page, "playlist-play").kind, AuroraButton.Primary, "playing the list is the card's main action");
         compare(findChild(page, "playlist-enqueue").kind, AuroraButton.Tonal, "adding to the queue is a second action of the card");
         // Quiet chooser: the selected list uses the Selection token, not a bordered card.
         findChild(page, "playlist-create").forceActiveFocus(Qt.TabFocusReason);

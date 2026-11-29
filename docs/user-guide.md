@@ -8,7 +8,7 @@ Abra **Playlists** e use, no cabeçalho, **Nova playlist** para criar uma lista 
 
 Cada lista é uma parada só do **Tab**. Na lista de playlists, **↑**, **↓**, **Home** e **End** movem o foco, e **Enter** ou **Espaço** abre a lista em foco. Na lista de faixas, **Page Up** e **Page Down** também movem o foco. Nas duas, a tecla **Menu** ou **Shift+F10** abre o ⋯ da linha em foco.
 
-Se o salvamento falhar, um aviso aparece acima do cartão com **Tentar salvar novamente**; o ⋯ do aviso oferece **Recarregar do disco**, para conferir o que foi gravado, e **Descartar alterações…**. **Adicionar à fila** acrescenta a playlist ao fim da fila, preservando a música atual e as duplicatas. Escolher a lista não inicia áudio; para tocar, use a fila do player. As playlists ficam salvas independentemente da restauração da sessão e funcionam offline. O [guia de playlists](playlists.md) explica backup, limites e recuperação.
+Se o salvamento falhar, um aviso aparece acima do cartão com **Tentar salvar novamente**; o ⋯ do aviso oferece **Recarregar do disco**, para conferir o que foi gravado, e **Descartar alterações…**. **Adicionar à fila** acrescenta a playlist ao fim da fila, preservando a música atual e as duplicatas. Escolher a lista não inicia áudio. **Tocar agora** põe a playlist logo depois da faixa atual e começa pela primeira; com **Aleatório**, as seguintes são sorteadas. Enter, o clique duplo e o menu de uma faixa tocam só ela, e **Adicionar à fila** da faixa a leva ao fim da fila. Na sala de escuta, quem é convidado ouve a fila do anfitrião e essas ações ficam desligadas. As playlists ficam salvas independentemente da restauração da sessão e funcionam offline. O [guia de playlists](playlists.md) explica backup, limites e recuperação.
 
 ## Letras das músicas
 
