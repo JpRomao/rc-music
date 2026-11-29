@@ -186,6 +186,22 @@ TestCase {
                         errorText: "Código inválido"
                         Layout.preferredWidth: 260
                     }
+                    AuroraTextField {
+                        contract: testCase.contract
+                        controlId: "g-field-large"
+                        label: "Buscar"
+                        large: true
+                        leadingIconName: "search"
+                        placeholderText: "Buscar"
+                        Layout.preferredWidth: 260
+                    }
+                    AuroraTextArea {
+                        contract: testCase.contract
+                        controlId: "g-textarea"
+                        label: "Links"
+                        placeholderText: "Links"
+                        Layout.preferredWidth: 260
+                    }
                     AuroraSelect {
                         contract: testCase.contract
                         controlId: "g-select"

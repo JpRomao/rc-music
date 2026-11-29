@@ -114,6 +114,77 @@ TestCase {
         }
     }
 
+    Component {
+        id: areaHostComponent
+        Window {
+            property var props: ({})
+            property alias area: hosted
+            width: 480
+            height: 420
+            visible: true
+            color: testCase.contract.canvasColor
+            AuroraTextArea {
+                id: hosted
+                contract: testCase.contract
+                controlId: "notes"
+                label: "Links"
+                x: 20
+                y: 20
+                width: 300
+            }
+            Component.onCompleted: {
+                for (const key in props)
+                    hosted[key] = props[key];
+            }
+        }
+    }
+    Component {
+        id: areaBetweenButtonsHostComponent
+        Window {
+            property alias before: beforeButton
+            property alias area: hosted
+            property alias after: afterButton
+            width: 480
+            height: 420
+            visible: true
+            color: testCase.contract.canvasColor
+            AuroraButton {
+                id: beforeButton
+                contract: testCase.contract
+                controlId: "before"
+                text: "Antes"
+                x: 20
+                y: 20
+            }
+            AuroraTextArea {
+                id: hosted
+                contract: testCase.contract
+                controlId: "notes"
+                label: "Links"
+                x: 20
+                y: 100
+                width: 300
+            }
+            AuroraButton {
+                id: afterButton
+                contract: testCase.contract
+                controlId: "after"
+                text: "Depois"
+                x: 20
+                y: 300
+            }
+        }
+    }
+
+    function hostArea(props) {
+        const window = createTemporaryObject(areaHostComponent, testCase, {
+            props: props || {}
+        });
+        verify(window);
+        verify(waitForRendering(window.contentItem));
+        return window.area;
+    }
+
     function hostField(props) {
         const window = createTemporaryObject(fieldHostComponent, testCase, {
             props: props || {}
@@ -326,5 +397,133 @@ TestCase {
         });
         compare(s.Accessible.description, "Vale para a próxima faixa");
         compare(s.Accessible.name, "Saída de áudio");
+    }
+    function test_largeSearchField() {
+        const normal = hostField({
+            label: "Buscar"
+        });
+        compare(normal.input.height, 40);
+        compare(normal.input.background.radius, contract.radiusControl);
+        const big = hostField({
+            label: "Buscar",
+            large: true
+        });
+        compare(big.input.height, 44);
+        compare(big.input.height, contract.controlTargetPreferred);
+        compare(big.input.background.radius, contract.radiusMedium);
+        compare(child(big, "focus-ring").radius, contract.radiusMedium + 5);
+    }
+    function test_maximumLengthCutsTyping() {
+        const f = hostField({
+            label: "Buscar",
+            maximumLength: 5
+        });
+        compare(f.maximumLength, 5);
+        f.input.forceActiveFocus(Qt.TabFocusReason);
+        for (let i = 0; i < 8; ++i)
+            keyClick(Qt.Key_A + i);
+        compare(f.text, "abcde");
+    }
+    function test_textAreaIsFilledWithALine_data() {
+        return themes();
+    }
+    function test_textAreaIsFilledWithALine(data) {
+        driver.setSystemAppearance(data.dark, false);
+        const a = hostArea({
+            label: "Links"
+        });
+        const bg = child(a, "field-background");
+        sameColor(bg.color, contract.surfaceColor, "fundo");
+        compare(bg.border.width, 0);
+        const line = child(a, "field-line");
+        compare(line.height, 1);
+        sameColor(line.color, contract.textSecondaryColor, "linha");
+        const ring = child(a, "focus-ring");
+        verify(!ring.visible);
+        a.input.forceActiveFocus(Qt.TabFocusReason);
+        compare(line.height, 2);
+        sameColor(line.color, contract.focusColor, "linha com foco");
+        verify(ring.visible);
+        compare(ring.border.width, contract.focusRingWidth);
+        sameColor(ring.border.color, contract.focusColor, "anel");
+    }
+    function test_textAreaControlIdAndName() {
+        const a = hostArea({
+            label: "Links",
+            placeholderText: "Um link por linha"
+        });
+        const input = child(a, "notes");
+        compare(input, a.input);
+        compare(input.Accessible.id, "notes");
+        compare(input.Accessible.name, "Links");
+        compare(input.placeholderText, "Um link por linha");
+        sameColor(input.placeholderTextColor, contract.textSecondaryColor, "placeholder");
+    }
+    function test_textAreaScrollsLongContent() {
+        const a = hostArea({
+            label: "Links"
+        });
+        const before = a.height;
+        const frame = child(a, "textarea-frame");
+        const frameHeight = frame.height;
+        verify(frameHeight > 0);
+        const lines = [];
+        for (let i = 0; i < 20; ++i)
+            lines.push("linha " + i);
+        a.input.forceActiveFocus(Qt.TabFocusReason);
+        a.text = lines.join("\n");
+        a.input.cursorPosition = a.text.length;
+        wait(50);
+        compare(a.height, before);
+        compare(frame.height, frameHeight);
+        verify(a.input.contentHeight > frameHeight);
+        verify(frame.contentItem.contentHeight > frame.height, "o conteudo e maior que o quadro");
+        tryVerify(() => frame.contentItem.contentY > 0);
+        // The ring marks the visible frame, not the height of the text.
+        const ring = child(a, "focus-ring");
+        verify(ring.visible);
+        const box = ring.mapToItem(frame, 0, 0);
+        compare(box.x, -5);
+        compare(box.y, -5);
+        compare(ring.width, frame.width + 10);
+        compare(ring.height, frame.height + 10);
+        compare(ring.radius, contract.radiusControl + 5);
+    }
+    function test_textAreaShowsVisibleLines() {
+        const a = hostArea({
+            label: "Links",
+            visibleLines: 6
+        });
+        const six = child(a, "textarea-frame").height;
+        const b = hostArea({
+            label: "Links"
+        });
+        verify(six > child(b, "textarea-frame").height);
+    }
+    function test_tabLeavesTheTextArea() {
+        const w = createTemporaryObject(areaBetweenButtonsHostComponent, testCase);
+        verify(w);
+        verify(waitForRendering(w.contentItem));
+        w.area.input.forceActiveFocus(Qt.MouseFocusReason);
+        w.area.text = "abc";
+        keyClick(Qt.Key_Tab);
+        verify(w.after.activeFocus, "Tab goes to the next button");
+        compare(w.area.text, "abc");
+        w.area.input.forceActiveFocus(Qt.MouseFocusReason);
+        keyClick(Qt.Key_Backtab, Qt.ShiftModifier);
+        verify(w.before.activeFocus, "Shift+Tab goes to the previous button");
+        compare(w.area.text, "abc");
+    }
+    function test_textAreaHighContrast() {
+        driver.setHighContrast(true, true);
+        const a = hostArea({
+            label: "Links"
+        });
+        verify(!child(a, "field-line").visible);
+        const bg = child(a, "field-background");
+        compare(bg.border.width, 2);
+        sameColor(bg.border.color, contract.textPrimaryColor, "contorno");
+        a.input.forceActiveFocus(Qt.TabFocusReason);
+        sameColor(bg.border.color, contract.accentColor, "contorno com foco");
     }
 }

@@ -14,10 +14,13 @@ ColumnLayout {
     property alias text: field.text
     property alias placeholderText: field.placeholderText
     property alias readOnly: field.readOnly
+    property alias maximumLength: field.maximumLength
+    property bool large: false
     property string errorText: ""
     property string leadingIconName: ""
     readonly property alias input: field
     readonly property bool hasError: errorText.length > 0
+    readonly property real fieldRadius: large ? contract.radiusMedium : contract.radiusControl
 
     signal accepted
 
@@ -28,7 +31,7 @@ ColumnLayout {
         id: field
         objectName: root.controlId
         Layout.fillWidth: true
-        implicitHeight: root.contract.controlTargetMinimum
+        implicitHeight: root.large ? root.contract.controlTargetPreferred : root.contract.controlTargetMinimum
         activeFocusOnTab: true
         hoverEnabled: true
         opacity: interaction.opacity
@@ -50,7 +53,7 @@ ColumnLayout {
 
         background: Rectangle {
             objectName: "field-background"
-            radius: root.contract.radiusControl
+            radius: root.fieldRadius
             color: root.contract.highContrast ? root.contract.canvasColor : interaction.tint(root.contract.surfaceColor)
             border.width: root.contract.highContrast ? 2 : 0
             border.color: interaction.inactive ? root.contract.disabledTextColor : (field.activeFocus || root.hasError) ? root.contract.accentColor : root.contract.textPrimaryColor
@@ -77,7 +80,7 @@ ColumnLayout {
         AuroraFocusRing {
             target: field
             contract: root.contract
-            targetRadius: root.contract.radiusControl
+            targetRadius: root.fieldRadius
         }
     }
 

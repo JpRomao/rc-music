@@ -202,6 +202,7 @@ function(rc_music_add_ui target support qml_output)
             AuroraInteraction.qml
             AuroraIconButton.qml
             AuroraTextField.qml
+            AuroraTextArea.qml
             AuroraSelect.qml
             AuroraSegmented.qml
             AuroraSwitch.qml
