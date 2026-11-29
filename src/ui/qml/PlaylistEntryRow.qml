@@ -20,6 +20,8 @@ ItemDelegate {
     property bool cursorFocused: false
     property bool canMoveUp: true
     property bool canMoveDown: true
+    // False while the file cannot be replaced (a save waits or a file chooser is open): Localizar stays in view, off.
+    property bool canLocate: true
     signal moveUpRequested
     signal moveDownRequested
     signal locateRequested
@@ -148,6 +150,7 @@ ItemDelegate {
             compact: true
             leftPadding: 8
             iconName: "folder-open"
+            enabled: root.canLocate
             activeFocusOnTab: false
             focusPolicy: Qt.NoFocus
             text: library.locateShort

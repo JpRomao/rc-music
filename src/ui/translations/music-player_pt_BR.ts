@@ -54,6 +54,17 @@
         </message>
     </context>
     <context>
+        <name>PlaylistsText</name>
+        <message numerus="yes">
+            <source>%n faixa</source>
+            <comment>Quantidade de faixas da playlist</comment>
+            <translation>
+                <numerusform>%n faixa</numerusform>
+                <numerusform>%n faixas</numerusform>
+            </translation>
+        </message>
+    </context>
+    <context>
         <name>DownloadText</name>
         <message>
             <location filename="../qml/DownloadText.qml" line="4"/>

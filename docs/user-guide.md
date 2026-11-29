@@ -4,11 +4,11 @@ Este guia descreve o aplicativo Windows atual para uso local privado e experimen
 
 ## Playlists
 
-Abra **Playlists** para criar uma lista vazia com **Nova playlist**, ou copie a fila atual com **Salvar fila como…**. Selecione uma lista e use **Adicionar arquivos…** para escolher músicas locais ou **Adicionar fila atual** para copiar a fila. Selecione uma faixa da lista para mover, remover ou usar **Localizar arquivo…** quando ela mudar de lugar. Excluir uma lista conserva os arquivos de áudio. A alteração aparece depois da confirmação de salvamento. Em caso de falha, escolha **Tentar salvar** ou **Recarregar do disco** para conferir o que foi gravado.
+Abra **Playlists** e use, no cabeçalho, **Nova playlist** para criar uma lista vazia ou **Salvar fila como playlist…** para copiar a fila atual. Escolha uma lista à esquerda para abrir o cartão dela. No cartão, **Adicionar arquivos…** escolhe músicas locais, e o ⋯ reúne **Adicionar faixas da fila**, **Renomear…** e **Excluir playlist…**. Excluir uma lista conserva os arquivos de áudio. Em cada faixa, **↑** e **↓** mudam a ordem, e o ⋯ oferece também **Localizar arquivo…** e **Remover da playlist**. A faixa cujo arquivo sumiu mostra **Localizar**. A alteração aparece depois da confirmação de salvamento.
 
-No painel, **↑**, **↓**, **Home** e **End** movem o foco nas listas. **Enter** ou **Espaço** seleciona a linha em foco e **Tab** leva aos controles seguintes.
+Cada lista é uma parada só do **Tab**. Na lista de playlists, **↑**, **↓**, **Home** e **End** movem o foco, e **Enter** ou **Espaço** abre a lista em foco. Na lista de faixas, **Page Up** e **Page Down** também movem o foco. Nas duas, a tecla **Menu** ou **Shift+F10** abre o ⋯ da linha em foco.
 
-**Adicionar à fila** acrescenta a playlist ao fim da fila, preservando a música atual e as duplicatas. Escolher a lista não inicia áudio; para tocar, use a fila do player. As playlists ficam salvas independentemente da restauração da sessão e funcionam offline. O [guia de playlists](playlists.md) explica backup, limites e recuperação.
+Se o salvamento falhar, um aviso aparece acima do cartão com **Tentar salvar novamente**; o ⋯ do aviso oferece **Recarregar do disco**, para conferir o que foi gravado, e **Descartar alterações…**. **Adicionar à fila** acrescenta a playlist ao fim da fila, preservando a música atual e as duplicatas. Escolher a lista não inicia áudio; para tocar, use a fila do player. As playlists ficam salvas independentemente da restauração da sessão e funcionam offline. O [guia de playlists](playlists.md) explica backup, limites e recuperação.
 
 ## Letras das músicas
 

@@ -11,23 +11,18 @@ ColumnLayout {
     id: root
     objectName: "playlists-legacy-content"
     required property var panel
-    NavigationText {
-        id: navigationLabels
-    }
     PlaylistsText {
         id: playlistsText
     }
     readonly property bool blockingUiOpen: nameDialog.visible || deleteDialog.visible || abandonDialog.visible
     spacing: root.panel.contract.spacingUnit * 2
-    Accessible.role: root.panel.embedded ? Accessible.Pane : Accessible.Dialog
+    Accessible.role: Accessible.Dialog
     Accessible.name: playlistsText.title
     PageHeader {
         Layout.fillWidth: true
         contract: root.panel.contract
-        editorial: root.panel.embedded
-        eyebrow: root.panel.embedded ? navigationLabels.playlistsEyebrow : ""
+        editorial: false
         title: playlistsText.title
-        description: root.panel.embedded ? navigationLabels.playlistsDescription : ""
         legacyTitleSize: root.panel.contract.typeSection
     }
     RowLayout {
@@ -35,7 +30,6 @@ ColumnLayout {
         AccessibleTransportButton {
             id: createButton
             objectName: "playlist-create"
-            primary: root.panel.embedded
             contract: root.panel.contract
             text: playlistsText.create
             enabled: root.panel.canEdit
@@ -55,7 +49,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        Layout.minimumHeight: root.panel.embedded ? 224 : 100
+        Layout.minimumHeight: 100
         spacing: root.panel.contract.spacingUnit * 3
         ColumnLayout {
             Layout.preferredWidth: 190
@@ -79,9 +73,8 @@ ColumnLayout {
                     width: playlistList.width
                     contract: root.panel.contract
                     primaryText: modelData.name
-                    secondaryText: playlistsText.trackCount.arg(modelData.count)
+                    secondaryText: playlistsText.trackCount(modelData.count)
                     primaryObjectName: "playlist-row-name"
-                    editorial: root.panel.embedded
                     highlighted: root.panel.selectedPlaylistId === modelData.id
                     cursorFocused: playlistList.activeFocus && ListView.isCurrentItem
                     enabled: playlistList.selectionAllowed
@@ -134,51 +127,11 @@ ColumnLayout {
         Rectangle {
             Layout.preferredWidth: 1
             Layout.fillHeight: true
-            color: root.panel.embedded && !root.panel.contract.highContrast ? root.panel.contract.dividerColor : root.panel.contract.borderColor
+            color: root.panel.contract.borderColor
         }
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            ColumnLayout {
-                // Detail header of the selected list (Aurora): eyebrow, serif name, track count.
-                objectName: "playlist-detail-header"
-                visible: root.panel.embedded && root.panel.selectedPlaylist !== null
-                Layout.fillWidth: true
-                Layout.leftMargin: 12
-                Layout.bottomMargin: 8
-                spacing: 4
-                Text {
-                    objectName: "playlist-detail-eyebrow"
-                    Layout.fillWidth: true
-                    text: playlistsText.detailEyebrow
-                    textFormat: Text.PlainText
-                    font.family: root.panel.contract.bodyFontFamily
-                    font.pixelSize: root.panel.contract.typeEyebrow
-                    font.letterSpacing: 1.2
-                    color: root.panel.contract.textSecondaryColor
-                }
-                Text {
-                    objectName: "playlist-detail-name"
-                    Layout.fillWidth: true
-                    text: root.panel.selectedPlaylist !== null ? root.panel.selectedPlaylist.name : ""
-                    textFormat: Text.PlainText
-                    font.family: root.panel.contract.headingFontFamily
-                    font.pixelSize: root.panel.contract.typeSection
-                    color: root.panel.contract.textPrimaryColor
-                    elide: Text.ElideRight
-                    Accessible.role: Accessible.Heading
-                    Accessible.name: text
-                }
-                Text {
-                    objectName: "playlist-detail-meta"
-                    Layout.fillWidth: true
-                    text: playlistsText.trackCount.arg(root.panel.selectedPlaylist !== null ? root.panel.selectedPlaylist.count : 0)
-                    textFormat: Text.PlainText
-                    font.family: root.panel.contract.bodyFontFamily
-                    font.pixelSize: root.panel.contract.typeCaption
-                    color: root.panel.contract.textSecondaryColor
-                }
-            }
             LibraryList {
                 id: entryList
                 objectName: "playlist-entries"
@@ -199,7 +152,6 @@ ColumnLayout {
                     primaryText: modelData.title
                     secondaryText: modelData.path
                     primaryObjectName: "playlist-entry-title"
-                    editorial: root.panel.embedded
                     highlighted: root.panel.selectedEntryId === modelData.id
                     cursorFocused: entryList.activeFocus && ListView.isCurrentItem
                     enabled: entryList.selectionAllowed
@@ -279,7 +231,6 @@ ColumnLayout {
         }
         AccessibleTransportButton {
             objectName: "playlist-enqueue"
-            primary: root.panel.embedded
             contract: root.panel.contract
             text: playlistsText.addToQueue
             enabled: root.panel.canEdit && root.panel.selectedPlaylist !== null && root.panel.selectedPlaylist.count > 0
@@ -359,8 +310,6 @@ ColumnLayout {
         AccessibleTransportButton {
             objectName: "playlists-close"
             contract: root.panel.contract
-            flat: root.panel.embedded
-            iconName: root.panel.embedded ? "close" : ""
             iconWithText: true
             text: playlistsText.close
             onClicked: root.panel.close()
@@ -452,7 +401,6 @@ ColumnLayout {
         property string secondaryText: ""
         property string primaryObjectName: ""
         property bool cursorFocused: false
-        property bool editorial: false
         implicitHeight: 58
         activeFocusOnTab: false
         focusPolicy: Qt.NoFocus
@@ -467,9 +415,9 @@ ColumnLayout {
                 clicked();
         }
         background: Rectangle {
-            color: row.editorial && !row.contract.highContrast ? (row.highlighted ? row.contract.selectionColor : (row.hovered && row.enabled ? row.contract.hoverColor : "transparent")) : (row.highlighted ? row.contract.surfaceColor : "transparent")
+            color: row.highlighted ? row.contract.surfaceColor : "transparent"
             radius: row.contract.radiusSmall
-            border.width: row.cursorFocused ? 3 : (row.highlighted && (!row.editorial || row.contract.highContrast) ? 1 : 0)
+            border.width: row.cursorFocused ? 3 : (row.highlighted ? 1 : 0)
             border.color: row.cursorFocused ? row.contract.focusColor : row.contract.accentColor
         }
         contentItem: Column {
@@ -601,7 +549,7 @@ ColumnLayout {
                 Accessible.name: playlistsText.deletePlaylist
                 Text {
                     Layout.fillWidth: true
-                    text: playlistsText.confirmDelete
+                    text: playlistsText.deleteQuestion(root.panel.deleteTarget !== null ? root.panel.deleteTarget.name : "")
                     textFormat: Text.PlainText
                     color: root.panel.contract.textPrimaryColor
                     font.bold: true

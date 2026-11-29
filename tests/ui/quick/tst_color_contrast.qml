@@ -233,6 +233,90 @@ TestCase {
         }
     }
 
+    // Just enough of the playlists for the Aurora page: two lists in the room, the first open with a missing file in the middle.
+    QtObject {
+        id: playlistsFake
+        property bool ready: true
+        property bool busy: false
+        property bool interactionAllowed: true
+        property bool hasPendingChange: false
+        property bool canRetrySave: false
+        property bool canAddFiles: true
+        property bool canReplaceFile: true
+        property string statusText: ""
+        property string selectedPlaylistId: "1"
+        property var playlists: [
+            {
+                id: "1",
+                name: "Favoritas",
+                count: 3,
+                visibleToRoom: true,
+                coverPaths: []
+            },
+            {
+                id: "2",
+                name: "Estrada",
+                count: 12,
+                visibleToRoom: true,
+                coverPaths: []
+            }
+        ]
+        property var entries: [
+            {
+                id: "11",
+                title: "Primeira.mp3",
+                path: "C:/Contrast/Primeira.mp3"
+            },
+            {
+                id: "12",
+                title: "Perdida.mp3",
+                path: "E:/Contrast/Perdida.mp3"
+            },
+            {
+                id: "13",
+                title: "Terceira.mp3",
+                path: "C:/Contrast/Terceira.mp3"
+            }
+        ]
+        function selectPlaylist(id) {
+            selectedPlaylistId = id;
+            return true;
+        }
+        function deletePlaylist(id) {
+            return false;
+        }
+        function retrySave() {
+            return true;
+        }
+        function retryLoad() {
+            return true;
+        }
+    }
+    QtObject {
+        id: playlistsLibraryFake
+        signal changed
+        property string artworkBase: "qrc:/rc_music/avatars/avatar-"
+        function recordForPath(path) {
+            if (path === "E:/Contrast/Perdida.mp3")
+                return {
+                    recordId: "02.svg",
+                    title: "Perdida",
+                    artist: "",
+                    available: false
+                };
+            return {};
+        }
+    }
+    Component {
+        id: playlistsShellComponent
+        Main {
+            uiContract: testProductUiContract // qmllint disable unqualified
+            presenter: testLocalPlayerPresenter // qmllint disable unqualified
+            lyrics: fakeLyrics
+            playlists: playlistsFake
+        }
+    }
+
     // Replaces the fixture shell with the Aurora one, with nothing opened yet.
     function startAurora(dark) {
         shell.destroy();
@@ -322,6 +406,40 @@ TestCase {
         const background = findChild(row, "search-result-background");
         verify(background && background.visible);
         return composite(Qt.color(background.color), canvas, 1);
+    }
+
+    // The Aurora shell on the playlists page, opened from the sidebar; the library is the page's alone.
+    function openPlaylistsPage(dark) {
+        shell.destroy();
+        shell = null;
+        driver.resetLocalScenario();
+        driver.setSystemAppearance(dark, true);
+        playlistsFake.hasPendingChange = false;
+        playlistsFake.canRetrySave = false;
+        playlistsFake.selectedPlaylistId = "1";
+        shell = createTemporaryObject(playlistsShellComponent, null);
+        verify(shell);
+        shell.width = 1440;
+        shell.height = 900;
+        shell.requestActivate();
+        tryVerify(() => testCase.shell.active);
+        compare(shell.uiContract.darkTheme, dark);
+        const panel = findChild(shell, "playlists-panel");
+        panel.library = playlistsLibraryFake;
+        mouseClick(findChild(shell, "playlists"));
+        tryCompare(panel, "opened", true);
+        verify(waitForPolish(shell));
+        return panel;
+    }
+    function playlistRow(panel, index) {
+        const list = findChild(panel, "playlists-list");
+        tryVerify(() => list.itemAtIndex(index) !== null);
+        return list.itemAtIndex(index);
+    }
+    function playlistEntry(panel, index) {
+        const list = findChild(panel, "playlist-entries");
+        tryVerify(() => list.itemAtIndex(index) !== null);
+        return list.itemAtIndex(index);
     }
 
     function libraryRow(panel, id) {
@@ -1119,5 +1237,128 @@ TestCase {
         tryVerify(() => issue.visible);
         verify(Qt.colorEqual(issue.color, aurora.warningColor));
         verifyContrast(Qt.color(issue.color), canvas, 4.5, "link problem on the canvas, " + data.tag);
+    }
+
+    function test_playlistContrast_data() {
+        return themes();
+    }
+    function test_playlistContrast(data) {
+        const panel = openPlaylistsPage(data.dark);
+        const aurora = shell.uiContract;
+        const canvas = Qt.darker(aurora.canvasColor, 1);
+        restRows();
+        // The open list: the accent name and, as the light theme asks, the primary ink for the rest on the selection.
+        const selected = playlistRow(panel, 0);
+        verify(selected.highlighted);
+        const selection = composite(Qt.color(selected.background.color), canvas, 1);
+        verify(Qt.colorEqual(selected.background.color, aurora.selectionColor), "the open list sits on the selection");
+        const selectedName = findChild(selected, "playlist-row-name");
+        verify(Qt.colorEqual(selectedName.color, aurora.accentColor), "the open list's name is the accent");
+        verifyContrast(Qt.color(selectedName.color), selection, 4.5, "open list name on the selection, " + data.tag);
+        for (const name of ["playlist-row-meta", "playlist-row-room-text"]) {
+            const text = findChild(selected, name);
+            verify(text && text.visible && text.text.length > 0, name);
+            verifyContrast(Qt.color(text.color), selection, 4.5, name + " on the selection, " + data.tag);
+        }
+        verifyContrast(Qt.color(findChild(selected, "playlist-row-room-icon").color), selection, 3, "room icon on the selection, " + data.tag);
+        // Another list rests on the canvas.
+        const other = playlistRow(panel, 1);
+        verify(!other.highlighted);
+        for (const name of ["playlist-row-name", "playlist-row-meta", "playlist-row-room-text"]) {
+            const text = findChild(other, name);
+            verify(text && text.visible && text.text.length > 0, name);
+            verifyContrast(Qt.color(text.color), canvas, 4.5, name + " on the canvas, " + data.tag);
+        }
+        verifyContrast(Qt.color(findChild(other, "playlist-row-room-icon").color), canvas, 3, "room icon on the canvas, " + data.tag);
+        // The missing file of the open list, on the card and on the hovered row, with the row buttons over it.
+        const card = findChild(panel, "playlist-card");
+        const surface = composite(Qt.color(card.color), canvas, 1);
+        verify(Qt.colorEqual(card.color, aurora.surfaceColor), "the card is the surface");
+        const gone = playlistEntry(panel, 1);
+        tryVerify(() => !gone.available);
+        tryVerify(() => !gone.actionsShown);
+        const detail = findChild(gone, "playlist-entry-detail");
+        verify(Qt.colorEqual(detail.color, aurora.warningColor));
+        verifyContrast(Qt.color(detail.color), surface, 4.5, "missing file on the card, " + data.tag);
+        mouseMove(gone, gone.width / 2, gone.height / 2);
+        tryVerify(() => gone.actionsShown);
+        const hover = composite(Qt.color(findChild(gone, "playlist-entry-background").color), surface, 1);
+        verify(Qt.colorEqual(hover, composite(Qt.color(aurora.hoverColor), surface, 1)), "a hovered track sits on the hover color");
+        verifyContrast(Qt.color(detail.color), hover, 4.5, "missing file on the hovered row, " + data.tag);
+        verifyContrast(Qt.color(findChild(gone, "playlist-entry-number").color), hover, 4.5, "number on the hovered row, " + data.tag);
+        for (const name of ["playlist-entry-up", "playlist-entry-down", "playlist-entry-more"]) {
+            const button = findChild(gone, name);
+            verify(button.visible && button.enabled, name);
+            const circle = findChild(button, "icon-button-background");
+            const fill = circle.color.a > 0 ? composite(Qt.color(circle.color), hover, 1) : hover;
+            verifyContrast(Qt.color(button.contentItem.children[0].color), fill, 3, name + " icon on the hovered row, " + data.tag);
+        }
+        restRows();
+        // The recovery notice: its text and its more button on the notice ground.
+        playlistsFake.hasPendingChange = true;
+        playlistsFake.canRetrySave = true;
+        playlistsFake.statusText = "Não foi possível confirmar se a playlist foi salva. Tente salvar novamente ou recarregue do disco.";
+        const notice = findChild(panel, "playlists-recovery");
+        tryVerify(() => notice.visible);
+        verify(waitForPolish(shell));
+        const noticeGround = composite(Qt.color(notice.background.color), surface, 1);
+        const more = findChild(notice, "playlists-recovery-more");
+        verify(more.visible);
+        const moreCircle = findChild(more, "icon-button-background");
+        const moreFill = moreCircle.color.a > 0 ? composite(Qt.color(moreCircle.color), noticeGround, 1) : noticeGround;
+        verifyContrast(Qt.color(more.contentItem.children[0].color), moreFill, 3, "recovery more icon on the notice, " + data.tag);
+        verifyContrast(Qt.color(findChild(notice, "notice-text").color), noticeGround, 4.5, "recovery text on the notice, " + data.tag);
+        playlistsFake.hasPendingChange = false;
+        playlistsFake.canRetrySave = false;
+        tryVerify(() => !notice.visible);
+        // A refused deletion: the error line on the raised dialog.
+        panel.requestDelete();
+        const dialog = findChild(shell, "playlist-delete-dialog");
+        tryCompare(dialog, "opened", true);
+        // The actions row settles after the dialog opens.
+        verify(waitForPolish(shell));
+        mouseClick(findChild(dialog, "playlist-delete-dialog-confirm"));
+        const error = findChild(dialog, "playlist-delete-dialog-error");
+        tryVerify(() => error.visible);
+        const raised = composite(Qt.color(dialog.background.color), canvas, 1);
+        verifyContrast(Qt.color(findChild(error, "feedback-text").color), raised, 4.5, "dialog error on the raised surface, " + data.tag);
+        verifyContrast(Qt.color(findChild(error, "feedback-icon").color), raised, 3, "dialog error icon on the raised surface, " + data.tag);
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+    }
+
+    function test_playlistHighContrastSelection_data() {
+        return [
+            {
+                tag: "dark",
+                light: false
+            },
+            {
+                tag: "light",
+                light: true
+            }
+        ];
+    }
+    function test_playlistHighContrastSelection(data) {
+        const panel = openPlaylistsPage(false);
+        driver.setHighContrast(true, data.light);
+        const hc = shell.uiContract;
+        tryVerify(() => hc.highContrast);
+        verify(waitForPolish(shell));
+        restRows();
+        const canvas = Qt.darker(hc.canvasColor, 1);
+        // The open list wears the system selection: every text and the room icon sit on it.
+        const selected = playlistRow(panel, 0);
+        verify(selected.highlighted);
+        const selection = composite(Qt.color(selected.background.color), canvas, 1);
+        for (const name of ["playlist-row-name", "playlist-row-meta", "playlist-row-room-text"]) {
+            const text = findChild(selected, name);
+            verify(text && text.visible, name);
+            verifyContrast(Qt.color(text.color), selection, 4.5, name + " on the high contrast selection, " + data.tag);
+        }
+        verifyContrast(Qt.color(findChild(selected, "playlist-row-room-icon").color), selection, 3, "room icon on the high contrast selection, " + data.tag);
+        const other = playlistRow(panel, 1);
+        for (const name of ["playlist-row-name", "playlist-row-meta", "playlist-row-room-text"])
+            verifyContrast(Qt.color(findChild(other, name).color), canvas, 4.5, name + " on the high contrast canvas, " + data.tag);
     }
 }

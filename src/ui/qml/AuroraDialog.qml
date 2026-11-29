@@ -140,6 +140,8 @@ Dialog {
             Text {
                 objectName: "dialog-title"
                 text: dialog.title
+                // Titles name what they act on (a playlist, a track): those names stay literal.
+                textFormat: Text.PlainText
                 color: dialog.contract.textPrimaryColor
                 font.family: dialog.contract.headingFontFamily
                 font.pixelSize: dialog.contract.typeSection

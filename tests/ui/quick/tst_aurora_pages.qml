@@ -217,8 +217,7 @@ TestCase {
                 panel: "playlists-panel",
                 title: "Playlists",
                 nav: "playlists",
-                close: "playlists-close",
-                labelled: true
+                close: ""
             },
             {
                 tag: "activity",
@@ -254,12 +253,16 @@ TestCase {
         // Pages sit on the canvas like the home page, not inside a bordered card.
         compare(panel.background.border.width, 0);
         verify(Qt.colorEqual(panel.background.color, contract.canvasColor), String(panel.background.color));
-        const close = findChild(panel, data.close);
-        verify(close && close.visible);
-        verify(close.flat, "closing is a quiet action");
-        compare(close.iconName, "close");
-        compare(close.contentItem.text.length > 0, data.labelled === true, "close label");
-        verify(close.accessibleName.length > 0);
+        if (data.close.length === 0) {
+            compare(findChild(panel, data.tag + "-close"), null, data.tag + " has no close button: Esc and the navigation leave it");
+        } else {
+            const close = findChild(panel, data.close);
+            verify(close && close.visible);
+            verify(close.flat, "closing is a quiet action");
+            compare(close.iconName, "close");
+            compare(close.contentItem.text.length > 0, data.labelled === true, "close label");
+            verify(close.accessibleName.length > 0);
+        }
         compare(findChild(shell, "workspace-page-title").text, data.title);
         const root = findChild(shell, "workspace-breadcrumb-root");
         verify(root && root.visible);
@@ -278,9 +281,9 @@ TestCase {
         compare(name.font.family, contract.headingFontFamily);
         compare(name.font.pixelSize, contract.typeSection);
         verify(findChild(header, "playlist-detail-eyebrow").text.length > 0);
-        compare(findChild(header, "playlist-detail-meta").text, "1 faixas");
-        verify(findChild(page, "playlist-create").primary, "creating a list is the page's main action");
-        verify(findChild(page, "playlist-enqueue").primary, "adding to the queue is the detail's main action");
+        compare(findChild(header, "playlist-detail-meta").text, "1 faixa");
+        compare(findChild(page, "playlist-create").kind, AuroraButton.Primary, "creating a list is the page's main action");
+        compare(findChild(page, "playlist-enqueue").kind, AuroraButton.Tonal, "adding to the queue is a second action of the card");
         // Quiet chooser: the selected list uses the Selection token, not a bordered card.
         findChild(page, "playlist-create").forceActiveFocus(Qt.TabFocusReason);
         const list = findChild(page, "playlists-list");
@@ -380,7 +383,7 @@ TestCase {
         if (data.preferences)
             findChild(page, "preferences-playback").Accessible.pressAction();
         verify(waitForPolish(shell));
-        const action = findChild(page, data.preferences ? "skip-forward-seconds" : (data.recovery ? "playlists-retry-save" : "playlists-close"));
+        const action = findChild(page, data.preferences ? "skip-forward-seconds" : (data.recovery ? "playlists-recovery-primary" : "playlist-create"));
         verify(action && action.visible && action.enabled);
         action.forceActiveFocus(Qt.TabFocusReason);
         tryCompare(action, "activeFocus", true);

@@ -6,22 +6,22 @@ O mantenedor colocou playlists nomeadas como próxima prioridade em FR-056/M6.6.
 
 ## Criar e organizar
 
-1. Abra **Playlists** no player e escolha **Nova playlist** para criar uma lista vazia. Informe o nome e confirme **Salvar**.
-2. Para copiar a fila que está no player, escolha **Salvar fila como…** e informe o nome da nova lista. A fila e a música atual são preservadas.
-3. Selecione uma playlist e use **Adicionar arquivos…** para escolher faixas locais diretamente. Quando a fila tiver faixas, use **Adicionar fila atual** para copiá-las. As duas ações acrescentam as faixas na ordem recebida e permitem duplicatas.
-4. Selecione uma faixa da lista e use os controles de mover para cima/baixo ou **Remover**. Se o arquivo mudou de lugar, use **Localizar arquivo…** e selecione o novo caminho. A ação atualiza só a entrada selecionada e mantém sua posição e as duplicatas. A edição preserva a fila em reprodução e os arquivos de áudio.
-5. Use **Renomear** para alterar o nome da lista escolhida. **Excluir** pede confirmação do alvo; somente a playlist é removida.
+1. Abra **Playlists** no player e escolha **Nova playlist**, no cabeçalho, para criar uma lista vazia. Informe o nome e confirme **Salvar**.
+2. Para copiar a fila que está no player, escolha **Salvar fila como playlist…**, também no cabeçalho, e informe o nome da nova lista. A fila e a música atual são preservadas.
+3. Escolha uma playlist à esquerda e use **Adicionar arquivos…**, no cartão, para escolher faixas locais diretamente. Quando a fila tiver faixas, use **Adicionar faixas da fila**, no ⋯ do cartão, para copiá-las. As duas ações acrescentam as faixas na ordem recebida e permitem duplicatas.
+4. Em cada faixa, use **↑** e **↓** para mudar a ordem, ou o ⋯ da faixa para **Mover para cima**, **Mover para baixo**, **Localizar arquivo…** e **Remover da playlist**. Se o arquivo mudou de lugar, a faixa mostra **Localizar**; escolha o novo caminho. A ação atualiza só a entrada selecionada e mantém sua posição e as duplicatas. A edição preserva a fila em reprodução e os arquivos de áudio.
+5. Use **Renomear…**, no ⋯ do cartão, para alterar o nome da lista escolhida. **Excluir playlist…** pede confirmação do alvo; somente a playlist é removida.
 6. Com uma playlist selecionada, a chave **Visível para a sala** define se ela é mostrada aos convidados de uma sala de escuta ([ADR-0022](architecture/decisions/0022-listening-room.md)), que podem pôr as músicas dela na fila da sala conforme as permissões (veja **Ouvir junto** no [guia do usuário](user-guide.md)). Toda playlist começa privada; a escolha é gravada como as demais edições.
 
 Listas e entradas possuem IDs próprios: nomes iguais e faixas repetidas são permitidos. Nomes e paths são apresentados como texto simples. Trocar a seleção ou alterar o alvo de uma confirmação não deve redirecionar a ação para outra lista.
 
-Em cada lista, use **↑** e **↓** para mover o foco. **Home** e **End** vão à primeira ou última linha. **Enter** ou **Espaço** seleciona a linha em foco e **Tab** leva aos controles seguintes. A seleção usa o ID da ocorrência, inclusive quando a lista muda de ordem.
+Cada lista é uma parada só do **Tab**. Use **↑** e **↓** para mover o foco; **Home** e **End** vão à primeira ou última linha, e na lista de faixas **Page Up** e **Page Down** avançam uma página. Na lista de playlists, **Enter** ou **Espaço** abre a lista em foco. A tecla **Menu** ou **Shift+F10** abre o ⋯ da linha em foco. A seleção usa o ID da ocorrência, inclusive quando a lista muda de ordem.
 
 ## Adicionar músicas à fila
 
 Com o painel aberto, o leitor de tela anuncia mudanças de resultado, como a confirmação de ingresso, uma falha de gravação ou a confirmação após tentar salvar novamente. O foco fica no controle em uso. A suíte Qt Quick passou em 27 casos. Logs em `out/product/test-runs/playlist-announcements-20261111/`.
 
-Selecione a lista desejada e clique em **Adicionar à fila**. Suas faixas são acrescentadas ao fim da fila atual, na ordem salva, com novas ocorrências de fila. A ação preserva a seleção e a reprodução correntes; para tocar, escolha explicitamente uma ocorrência no player.
+Escolha a lista desejada e clique em **Adicionar à fila**, no cartão ou no ⋯ dela. Suas faixas são acrescentadas ao fim da fila atual, na ordem salva, com novas ocorrências de fila. A ação preserva a seleção e a reprodução correntes; para tocar, escolha explicitamente uma ocorrência no player.
 
 ### Tocar agora (camada de apresentação)
 
@@ -47,11 +47,11 @@ Na [composição Aurora nova](superpowers/specs/2026-11-15-aurora-shell-design.m
 
 **Localizar arquivo…** abre um seletor de um único arquivo e vincula o resultado à entrada escolhida. O novo caminho só aparece após a confirmação do salvamento. Use **Adicionar à fila** para incluir as faixas com os caminhos atualizados.
 
-Se o salvamento falhar, **Tentar salvar** submete novamente a mesma edição. **Recarregar do disco** só substitui o catálogo exibido e descarta a edição pendente após uma leitura válida. Se a leitura falhar, a edição continua disponível em memória e o catálogo confirmado permanece visível com a seleção atual. Uma gravação sem confirmação pode já estar no disco e reaparecer após uma recarga bem-sucedida.
+Se o salvamento falhar, o aviso acima do cartão oferece **Tentar salvar novamente**, que submete a mesma edição. **Recarregar do disco**, no ⋯ do aviso, só substitui o catálogo exibido e descarta a edição pendente após uma leitura válida. Se a leitura falhar, a edição continua disponível em memória e o catálogo confirmado permanece visível com a seleção atual. Uma gravação sem confirmação pode já estar no disco e reaparecer após uma recarga bem-sucedida.
 
 Para abrir mão da edição em memória, escolha **Descartar edição…** e confirme. O descarte mantém os arquivos e a fila como estão. Use **Tentar abrir novamente** para voltar a editar a partir do catálogo no disco. Se havia uma saída em espera, escolha **Sair** novamente para encerrar.
 
-Ao escolher **Sair** durante o salvamento ou a recarga de uma edição pendente, o app aguarda o resultado por até 2 segundos antes de iniciar o encerramento. Se a operação falhar ou o prazo acabar, o player reabre **Playlists** e conserva a edição em memória. Quando a falha já é conhecida, o painel abre imediatamente com foco em **Tentar salvar**. Também é possível escolher **Recarregar do disco**. Se a operação terminar depois do prazo, escolha **Sair** novamente quando quiser encerrar.
+Ao escolher **Sair** durante o salvamento ou a recarga de uma edição pendente, o app aguarda o resultado por até 2 segundos antes de iniciar o encerramento. Se a operação falhar ou o prazo acabar, o player reabre **Playlists** e conserva a edição em memória. Quando a falha já é conhecida, o painel abre imediatamente com foco em **Tentar salvar novamente**. Também é possível escolher **Recarregar do disco**, no ⋯ do aviso. Se a operação terminar depois do prazo, escolha **Sair** novamente quando quiser encerrar.
 
 Quando não for possível carregar o catálogo, use **Tentar abrir novamente** depois de conferir a disponibilidade dos arquivos na pasta de configuração. Versão futura e dados inválidos são preservados; o app não grava uma lista vazia sobre esses documentos por consequência do erro.
 

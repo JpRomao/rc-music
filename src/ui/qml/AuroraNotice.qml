@@ -119,7 +119,8 @@ Control {
                     iconName: "more"
                     drawnSize: 32
                     visible: root.moreShown
-                    activeFocusOnTab: root.moreShown
+                    // Kept while it holds the focus: it leaves the Tab order by hiding, and Qt refuses to drop a focused item.
+                    activeFocusOnTab: root.moreShown || moreButton.activeFocus
                     text: controlsText.moreActions
                     onPressed: root.morePressedByPointer = true
                     onClicked: {

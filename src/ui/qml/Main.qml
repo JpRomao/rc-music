@@ -736,6 +736,10 @@ ApplicationWindow {
         contract: window.uiContract
         queueHasTracks: !window.presenter.usesFrozenFixture && window.presenter.queueLoaded
         playlists: window.playlists
+        library: window.library
+        compact: window.width <= window.uiContract.compactWidth
+        roomGuest: window.roomGuest
+        openingEnabled: window.openingEnabled
         enabled: !window.presenter.exiting
         onClosed: {
             if (window.active && !window.presenter.exiting && !downloadsPanel.visible)

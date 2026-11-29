@@ -737,7 +737,9 @@ TestCase {
             {
                 tag: "playlists",
                 button: "playlists",
-                page: "playlists-panel"
+                page: "playlists-panel",
+                // The two header actions and the chooser, one stop on its current row; with nothing selected the card offers no stop.
+                stops: ["playlist-save-queue", "playlist-create", "playlists-list"]
             },
             {
                 tag: "search",
@@ -809,7 +811,12 @@ TestCase {
         for (let i = head.length; i < progressAt; ++i)
             verify(isInside(cycle[i], page), names[i] + " belongs to the open page; trail: " + names.join(", "));
         if (data.stops !== undefined) {
-            const stops = names.slice(head.length, progressAt).map(name => name.indexOf("library-row-") === 0 ? "library-list" : name);
+            // A list is one stop: the focus rests on its current row.
+            const stops = names.slice(head.length, progressAt).map(name => {
+                if (name.indexOf("library-row-") === 0)
+                    return "library-list";
+                return name.indexOf("playlist-row-") === 0 ? "playlists-list" : name;
+            });
             compare(stops, data.stops, "the page's own stops; trail: " + names.join(", "));
         }
         compare(names.slice(progressAt), player, "the player closes the cycle; trail: " + names.join(", "));

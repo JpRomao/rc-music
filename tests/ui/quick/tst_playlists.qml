@@ -15,6 +15,7 @@ TestCase {
     property var shell
     property bool exitObserved: false
     readonly property string saveFailure: "Não foi possível confirmar se a playlist foi salva. Tente salvar novamente ou recarregue do disco."
+    readonly property string artworkBase: "qrc:/rc_music/avatars/avatar-"
     Connections {
         target: testCase.presenter
         function onLifecycleChanged() {
@@ -36,6 +37,8 @@ TestCase {
         property bool hasPendingChange: false
         readonly property bool canRetrySave: hasPendingChange && !busy && interactionAllowed && testCase.presenter !== null && !testCase.presenter.exiting
         property var calls: []
+        // Actions the fake refuses, as the binding does when the name or the state is not accepted.
+        property var refuse: []
         function record(action, args) {
             calls = calls.concat([
                 {
@@ -43,7 +46,7 @@ TestCase {
                     args: args
                 }
             ]);
-            return true;
+            return refuse.indexOf(action) < 0;
         }
         function selectPlaylist(id) {
             selectedPlaylistId = id;
@@ -100,6 +103,17 @@ TestCase {
             return record("retryLoad", []);
         }
     }
+    // The library, as far as the playlists page asks it: the record of a path, by exact path, and the artwork base.
+    QtObject {
+        id: libraryBackend
+        signal changed
+        property string artworkBase: testCase.artworkBase
+        property var records: ({})
+        function recordForPath(path) {
+            const record = records[path];
+            return record !== undefined ? record : {};
+        }
+    }
     QtObject {
         id: optionalDownloads
         property bool canCloseAfterFinalSaveFailure: false
@@ -154,6 +168,7 @@ TestCase {
         backend.canAddFiles = true;
         backend.canReplaceFile = true;
         backend.hasPendingChange = false;
+        backend.refuse = [];
         backend.statusText = "Playlists salvas";
         backend.selectedPlaylistId = "1";
         backend.playlists = [
@@ -186,6 +201,7 @@ TestCase {
             }
         ];
         backend.calls = [];
+        libraryBackend.records = {};
         shell = createTemporaryObject(shellComponent, null);
         verify(shell);
         shell.width = 720;
@@ -204,15 +220,18 @@ TestCase {
             verify(scenarioFactory.releaseDownloadsScenario(scenario));
         scenario = null;
     }
+    function page() {
+        return findChild(shell, "playlists-panel");
+    }
     function clickVisible(item) {
-        const page = findChild(shell, "playlists-panel");
-        if (page && page.embedded) {
-            page.revealFocusedItem(item);
+        const surface = page();
+        if (surface && surface.embedded) {
+            surface.revealFocusedItem(item);
             verify(waitForPolish(shell));
             const point = item.mapToItem(shell.contentItem, 0, 0);
             verify(point.x >= 0 && point.y >= 0);
             verify(point.x + item.width <= shell.width + 1);
-            verify(point.y + item.height <= findChild(shell, "player-footer").y + 1 || !shell.isInside(item, page.contentItem));
+            verify(point.y + item.height <= findChild(shell, "player-footer").y + 1 || !shell.isInside(item, surface.contentItem));
         }
         mouseClick(item);
     }
@@ -220,7 +239,7 @@ TestCase {
         const opener = findChild(shell, "playlists");
         verify(opener && opener.visible);
         clickVisible(opener);
-        tryCompare(findChild(shell, "playlists-panel"), "visible", true);
+        tryCompare(page(), "visible", true);
         verify(waitForPolish(shell));
     }
     function rowAt(listName, index) {
@@ -233,17 +252,106 @@ TestCase {
         });
         return list.itemAtIndex(index);
     }
+    // Puts the library in the page alone: the shell's other pages keep theirs.
+    function useLibrary(records) {
+        libraryBackend.records = records;
+        page().library = libraryBackend;
+        libraryBackend.changed();
+    }
+    function loadQueue() {
+        driver.enqueueLocalSelection(["C:/Music/queued.mp3"]);
+        verify(presenter.openAudio());
+        tryCompare(presenter, "queueLoaded", true);
+    }
+    function openedDialog(name) {
+        const dialog = findChild(shell, name);
+        verify(dialog, name);
+        tryCompare(dialog, "opened", true);
+        return dialog;
+    }
+    function openedMenu(name) {
+        const menu = findChild(shell, name);
+        verify(menu, name);
+        tryCompare(menu, "opened", true);
+        return menu;
+    }
+    function closedMenu(menu) {
+        tryCompare(menu, "visible", false);
+        return menu;
+    }
+    // The items a person sees, in order: hidden items and separators take no room.
+    function shownItems(menu) {
+        const names = [];
+        for (let index = 0; index < menu.count; ++index) {
+            const item = menu.itemAt(index);
+            if (item && item.visible && item.height > 0)
+                names.push(item.objectName);
+        }
+        return names;
+    }
+    function menuItem(menu, name) {
+        const item = findChild(menu, name);
+        verify(item, name);
+        return item;
+    }
+    function choose(menu, name) {
+        const item = menuItem(menu, name);
+        verify(item.visible && item.enabled, name);
+        mouseClick(item);
+    }
+    function openPlaylistMenu() {
+        clickVisible(findChild(shell, "playlist-more"));
+        return openedMenu("playlist-menu");
+    }
+    function openTrackMenuAt(index) {
+        const row = rowAt("playlist-entries", index);
+        mouseClick(row, row.width / 2, row.height / 2, Qt.RightButton);
+        return openedMenu("playlist-track-menu");
+    }
     function submitName(value) {
-        const field = findChild(shell, "playlist-name");
+        const dialog = openedDialog("playlist-name-dialog");
+        const field = findChild(dialog, "playlist-name-dialog-name");
         verify(field);
         field.text = value;
-        clickVisible(findChild(shell, "playlist-name-submit"));
+        clickVisible(findChild(dialog, "playlist-name-dialog-confirm"));
+        return dialog;
+    }
+    function openRename() {
+        const menu = openPlaylistMenu();
+        choose(menu, "playlist-menu-rename");
+        return openedDialog("playlist-name-dialog");
+    }
+    function openDelete() {
+        const menu = openPlaylistMenu();
+        choose(menu, "playlist-menu-delete");
+        return openedDialog("playlist-delete-dialog");
     }
     function lastCall(action) {
         verify(backend.calls.length > 0);
         const call = backend.calls[backend.calls.length - 1];
         compare(call.action, action);
         return call;
+    }
+    function callsOf(action) {
+        return backend.calls.filter(call => call.action === action);
+    }
+    function useFavorites(count, visibleToRoom) {
+        backend.playlists = [
+            {
+                id: "1",
+                name: "Favoritas 日本 %2",
+                count: count,
+                visibleToRoom: visibleToRoom,
+                coverPaths: ["C:/Music/known-a.mp3", "C:/Music/unknown.mp3", "C:/Music/known-b.mp3"]
+            },
+            {
+                id: "2",
+                name: "Segunda",
+                count: 3,
+                visibleToRoom: false,
+                coverPaths: []
+            }
+        ];
     }
     function test_openingIsInertAndExternalTextIsPlain() {
         const state = presenter.playbackState;
@@ -257,12 +365,199 @@ TestCase {
         compare(title.textFormat, Text.PlainText);
         compare(presenter.playbackState, state);
     }
+    function test_headerActionsAreSaveQueueAndNewPlaylist() {
+        openPanel();
+        const saveQueue = findChild(shell, "playlist-save-queue");
+        verify(saveQueue && saveQueue.visible);
+        compare(saveQueue.kind, AuroraButton.Tonal);
+        compare(saveQueue.iconName, "queue");
+        compare(saveQueue.text, "Salvar fila como playlist…");
+        verify(!saveQueue.enabled, "an empty queue has nothing to save");
+        const create = findChild(shell, "playlist-create");
+        verify(create && create.visible && create.enabled);
+        compare(create.kind, AuroraButton.Primary);
+        compare(create.iconName, "plus");
+        compare(create.text, "Nova playlist");
+        compare(findChild(shell, "playlists-close"), null, "the Aurora page has no close button");
+        loadQueue();
+        tryCompare(saveQueue, "enabled", true);
+        tryCompare(findChild(shell, "playlists-list"), "activeFocus", true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(page(), "visible", false);
+        tryCompare(findChild(shell, "playlists"), "activeFocus", true);
+        compare(backend.calls.length, 0);
+    }
+    function test_chooserRowsShowMosaicCountAndRoom() {
+        useFavorites(1, true);
+        openPanel();
+        useLibrary({
+            "C:/Music/known-a.mp3": {
+                recordId: "01.svg",
+                title: "A",
+                artist: "",
+                available: true
+            },
+            "C:/Music/known-b.mp3": {
+                recordId: "02.svg",
+                title: "B",
+                artist: "",
+                available: true
+            }
+        });
+        const list = findChild(shell, "playlists-list");
+        const favorite = rowAt("playlists-list", 0);
+        compare(favorite.objectName, "playlist-row-1");
+        compare(favorite.height, 60);
+        compare(findChild(favorite, "playlist-row-name").text, "Favoritas 日本 %2");
+        compare(findChild(favorite, "playlist-row-meta").text, "1 faixa");
+        const room = findChild(favorite, "playlist-row-room");
+        verify(room && room.visible);
+        compare(findChild(room, "playlist-row-room-text").text, "na sala");
+        const people = findChild(room, "playlist-row-room-icon");
+        compare(people.iconName, "people");
+        compare(people.size, 14);
+        compare(favorite.Accessible.name, "Favoritas 日本 %2, 1 faixa, Visível para a sala");
+        const mosaic = findChild(favorite, "playlist-row-mosaic");
+        compare(mosaic.size, 44);
+        tryCompare(mosaic.artworkSources, "length", 2);
+        compare(mosaic.artworkSources[0].toString(), artworkBase + "01.svg");
+        compare(mosaic.artworkSources[1].toString(), artworkBase + "02.svg");
+        const other = rowAt("playlists-list", 1);
+        compare(findChild(other, "playlist-row-meta").text, "3 faixas");
+        verify(!findChild(other, "playlist-row-room").visible);
+        compare(other.Accessible.name, "Segunda, 3 faixas");
+        compare(findChild(other, "playlist-row-mosaic").artworkSources.length, 0);
+        compare(list.cacheBuffer, 0);
+        compare(backend.calls.length, 0);
+    }
+    function test_cardShowsTheOpenPlaylist() {
+        useFavorites(3, false);
+        openPanel();
+        const card = findChild(shell, "playlist-card");
+        verify(card && card.visible);
+        const name = findChild(card, "playlist-detail-name");
+        compare(name.text, "Favoritas 日本 %2");
+        compare(name.font.family, shell.uiContract.headingFontFamily);
+        compare(name.font.pixelSize, shell.uiContract.typeSection);
+        compare(findChild(card, "playlist-detail-eyebrow").text, "PLAYLIST");
+        compare(findChild(card, "playlist-detail-meta").text, "3 faixas");
+        const visibility = findChild(card, "playlist-room-visibility");
+        compare(visibility.Accessible.name, "Visível para a sala");
+        compare(visibility.Accessible.description, "Quem está na sua sala pode ver esta playlist e, com permissão, adicionar faixas dela.");
+        const enqueue = findChild(card, "playlist-enqueue");
+        compare(enqueue.kind, AuroraButton.Tonal);
+        compare(enqueue.iconName, "plus");
+        compare(enqueue.text, "Adicionar à fila");
+        compare(enqueue.Accessible.name, "Adicionar a playlist Favoritas 日本 %2 à fila");
+        const addFiles = findChild(card, "playlist-add-files");
+        compare(addFiles.kind, AuroraButton.Tonal);
+        compare(addFiles.iconName, "file-audio");
+        compare(addFiles.text, "Adicionar arquivos…");
+        const more = findChild(card, "playlist-more");
+        compare(more.iconName, "more");
+        verify(more.tonal);
+        compare(more.Accessible.name, "Mais ações para Favoritas 日本 %2");
+        const play = findChild(card, "playlist-play");
+        verify(play, "Tocar agora exists for the next task");
+        verify(!play.visible);
+        compare(backend.calls.length, 0);
+    }
+    function test_playlistMenuOffersRenameAddQueueAndDelete() {
+        useFavorites(3, false);
+        openPanel();
+        let menu = openPlaylistMenu();
+        compare(menu.title, "Favoritas 日本 %2");
+        compare(shownItems(menu), ["playlist-menu-enqueue", "playlist-menu-separator-edit", "playlist-menu-add-queue", "playlist-menu-rename", "playlist-menu-separator-delete", "playlist-menu-delete"]);
+        verify(menuItem(menu, "playlist-menu-play") !== null);
+        verify(!menuItem(menu, "playlist-menu-play").visible);
+        compare(menuItem(menu, "playlist-menu-enqueue").iconName, "plus");
+        compare(menuItem(menu, "playlist-menu-add-queue").text, "Adicionar faixas da fila");
+        compare(menuItem(menu, "playlist-menu-add-queue").iconName, "list-plus");
+        verify(!menuItem(menu, "playlist-menu-add-queue").enabled, "an empty queue adds nothing");
+        compare(menuItem(menu, "playlist-menu-rename").text, "Renomear…");
+        compare(menuItem(menu, "playlist-menu-rename").iconName, "pencil");
+        const remove = menuItem(menu, "playlist-menu-delete");
+        compare(remove.text, "Excluir playlist…");
+        compare(remove.iconName, "trash");
+        verify(remove.danger);
+        keyClick(Qt.Key_Escape);
+        closedMenu(menu);
+        tryCompare(findChild(shell, "playlist-more"), "activeFocus", true);
+
+        // The row of the list opens the same menu, for the row it was opened on.
+        const other = rowAt("playlists-list", 1);
+        mouseClick(other, other.width / 2, other.height / 2, Qt.RightButton);
+        menu = openedMenu("playlist-menu");
+        compare(lastCall("select").args[0], "2");
+        compare(menu.title, "Segunda");
+        keyClick(Qt.Key_Escape);
+        closedMenu(menu);
+        const list = findChild(shell, "playlists-list");
+        tryCompare(list, "activeFocus", true);
+        keyClick(Qt.Key_Up);
+        keyClick(Qt.Key_Menu);
+        menu = openedMenu("playlist-menu");
+        compare(lastCall("select").args[0], "1");
+        compare(menu.title, "Favoritas 日本 %2");
+        keyClick(Qt.Key_Escape);
+        closedMenu(menu);
+        tryCompare(list, "activeFocus", true);
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        menu = openedMenu("playlist-menu");
+        keyClick(Qt.Key_Escape);
+        closedMenu(menu);
+        keyClick(Qt.Key_F10, Qt.ShiftModifier | Qt.ControlModifier);
+        verify(!menu.visible, "Ctrl+Shift+F10 is not the menu key");
+
+        // Renomear opens the name dialog once the menu is gone, with the name in the field.
+        menu = openPlaylistMenu();
+        choose(menu, "playlist-menu-rename");
+        const rename = openedDialog("playlist-name-dialog");
+        verify(!menu.visible, "the dialog waits for the menu to close");
+        compare(rename.title, "Renomear playlist");
+        const field = findChild(rename, "playlist-name-dialog-name");
+        tryCompare(field, "activeFocus", true);
+        compare(field.text, "Favoritas 日本 %2");
+        keyClick(Qt.Key_Escape);
+        tryCompare(rename, "visible", false);
+
+        // Excluir asks, naming the playlist; Cancelar has the focus and the confirmation is the danger button.
+        const dialog = openDelete();
+        compare(dialog.title, "Excluir “Favoritas 日本 %2”?");
+        tryCompare(findChild(dialog, "playlist-delete-dialog-cancel"), "activeFocus", true);
+        const confirm = findChild(dialog, "playlist-delete-dialog-confirm");
+        compare(confirm.kind, AuroraButton.DangerFilled);
+        compare(confirm.text, "Excluir playlist");
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+        compare(callsOf("delete").length, 0);
+        compare(callsOf("rename").length, 0);
+    }
+    function test_nameDialogStaysOpenUntilTheBindingAccepts() {
+        openPanel();
+        backend.refuse = ["create"];
+        const create = findChild(shell, "playlist-create");
+        clickVisible(create);
+        const dialog = submitName("Nova");
+        compare(lastCall("create").args[0], "Nova");
+        verify(dialog.opened, "a refused name keeps the dialog open");
+        const error = findChild(dialog, "playlist-name-dialog-name-error");
+        tryCompare(error, "visible", true);
+        compare(error.text, "Não foi possível fazer essa alteração. Confira o nome e tente novamente.");
+        backend.refuse = [];
+        clickVisible(findChild(dialog, "playlist-name-dialog-confirm"));
+        tryCompare(dialog, "visible", false);
+        compare(callsOf("create").length, 2);
+        tryCompare(create, "activeFocus", true);
+    }
     function test_createAndSaveQueueHaveSeparateExplicitActions() {
         openPanel();
+        loadQueue();
         clickVisible(findChild(shell, "playlist-create"));
         compare(backend.calls.length, 0);
         submitName("Nova 日本");
         compare(lastCall("create").args[0], "Nova 日本");
+        tryCompare(findChild(shell, "playlist-name-dialog"), "visible", false);
         clickVisible(findChild(shell, "playlist-save-queue"));
         compare(backend.calls.length, 1);
         submitName("Fila favorita");
@@ -270,13 +565,14 @@ TestCase {
     }
     function test_renameCapturesPlaylistAndDoesNotRetargetChangedSelection() {
         openPanel();
-        clickVisible(findChild(shell, "playlist-rename"));
-        findChild(shell, "playlist-name").text = "Renomeada";
+        const dialog = openRename();
+        findChild(dialog, "playlist-name-dialog-name").text = "Renomeada";
         backend.selectedPlaylistId = "2";
         wait(0);
-        const submit = findChild(shell, "playlist-name-submit");
-        const dialog = findChild(shell, "playlist-name-dialog");
+        const submit = findChild(dialog, "playlist-name-dialog-confirm");
         verify(!dialog.visible || !submit.enabled);
+        if (dialog.visible)
+            compare(findChild(dialog, "playlist-name-dialog-name-error").text, "A playlist selecionada mudou. Cancele e escolha a playlist novamente.");
         compare(backend.calls.length, 0);
     }
     function test_roomVisibilityToggleIsNamedAndSetsTheSelectedList() {
@@ -285,12 +581,14 @@ TestCase {
         verify(toggle !== null);
         compare(toggle.text, "Visível para a sala");
         compare(toggle.Accessible.name, "Visível para a sala");
+        compare(findChild(shell, "playlist-room-visibility-label").text, "Visível para a sala");
         compare(toggle.checked, false);
         compare(backend.calls.length, 0);
         clickVisible(toggle);
         const call = lastCall("visibility");
         compare(call.args[0], "1");
         compare(call.args[1], true);
+        compare(toggle.checked, false, "the saved list, not the click, decides the state shown");
         backend.playlists = [
             {
                 id: "1",
@@ -308,19 +606,29 @@ TestCase {
     }
     function test_deleteRequiresConfirmationForTheCapturedList() {
         openPanel();
-        clickVisible(findChild(shell, "playlist-delete"));
+        const dialog = openDelete();
         compare(backend.calls.length, 0);
-        const dialog = findChild(shell, "playlist-delete-dialog");
-        tryCompare(dialog, "visible", true);
-        const label = findChild(shell, "playlist-delete-name");
-        compare(label.text, "<b>Favoritas 日本</b>");
-        compare(label.textFormat, Text.PlainText);
-        clickVisible(findChild(shell, "playlist-delete-submit"));
+        compare(dialog.title, "Excluir “<b>Favoritas 日本</b>”?");
+        compare(findChild(dialog, "dialog-title").textFormat, Text.PlainText);
+        compare(findChild(dialog, "confirm-consequence").text, "Só a playlist é excluída. Os arquivos, a biblioteca e a fila continuam como estão.");
+        clickVisible(findChild(dialog, "playlist-delete-dialog-confirm"));
         compare(lastCall("delete").args[0], "1");
+        tryCompare(dialog, "visible", false);
+    }
+    function test_deleteRefusedByTheBindingStaysOpenWithTheReason() {
+        openPanel();
+        backend.refuse = ["delete"];
+        const dialog = openDelete();
+        clickVisible(findChild(dialog, "playlist-delete-dialog-confirm"));
+        compare(lastCall("delete").args[0], "1");
+        verify(dialog.opened);
+        tryCompare(findChild(dialog, "feedback-text"), "text", "Não foi possível excluir a playlist agora. Tente novamente.");
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
     }
     function test_deletedOrChangedPlaylistCannotReuseAConfirmation() {
         openPanel();
-        clickVisible(findChild(shell, "playlist-delete"));
+        const dialog = openDelete();
         backend.playlists = [
             {
                 id: "2",
@@ -330,49 +638,72 @@ TestCase {
         ];
         backend.selectedPlaylistId = "2";
         wait(0);
-        const dialog = findChild(shell, "playlist-delete-dialog");
-        verify(!dialog.visible || !findChild(shell, "playlist-delete-submit").enabled);
+        verify(!dialog.visible || !findChild(dialog, "playlist-delete-dialog-confirm").enabled);
         compare(backend.calls.length, 0);
     }
     function test_duplicateEntriesUseStableIdentityForMoveAndRemove() {
         openPanel();
-        clickVisible(rowAt("playlist-entries", 1));
-        clickVisible(findChild(shell, "playlist-move-up"));
-        const move = lastCall("moveEntry");
-        compare(move.args[0], "1");
-        compare(move.args[1], "12");
-        compare(move.args[2], 0);
-        clickVisible(findChild(shell, "playlist-remove-entry"));
-        const remove = lastCall("removeEntry");
-        compare(remove.args[0], "1");
-        compare(remove.args[1], "12");
+        // The arrows of the row, under the pointer.
+        let row = rowAt("playlist-entries", 1);
+        mouseMove(row, row.width / 2, row.height / 2);
+        tryCompare(row, "actionsShown", true);
+        verify(waitForPolish(shell));
+        mouseClick(findChild(row, "playlist-entry-up"));
+        compare(lastCall("moveEntry").args, ["1", "12", 0]);
+        row = rowAt("playlist-entries", 0);
+        mouseMove(row, row.width / 2, row.height / 2);
+        tryCompare(row, "actionsShown", true);
+        verify(waitForPolish(shell));
+        verify(!findChild(row, "playlist-entry-up").enabled, "the first row cannot go up");
+        mouseClick(findChild(row, "playlist-entry-down"));
+        compare(lastCall("moveEntry").args, ["1", "11", 1]);
+        // The menu of each duplicate acts on its own occurrence.
+        let menu = openTrackMenuAt(1);
+        choose(menu, "playlist-track-menu-remove");
+        compare(lastCall("removeEntry").args, ["1", "12"]);
+        closedMenu(menu);
+        menu = openTrackMenuAt(0);
+        choose(menu, "playlist-track-menu-down");
+        compare(lastCall("moveEntry").args, ["1", "11", 1]);
+        closedMenu(menu);
+        menu = openTrackMenuAt(1);
+        choose(menu, "playlist-track-menu-up");
+        compare(lastCall("moveEntry").args, ["1", "12", 0]);
+        compare(backend.calls.length, 5);
     }
     function test_queueIngressRequiresItsOwnAction() {
         openPanel();
-        const addQueue = findChild(shell, "playlist-add-queue");
-        verify(addQueue && addQueue.visible);
+        let menu = openPlaylistMenu();
+        const addQueue = menuItem(menu, "playlist-menu-add-queue");
+        verify(addQueue.visible);
         verify(!presenter.queueLoaded);
         verify(!addQueue.enabled);
+        keyClick(Qt.Key_Escape);
+        closedMenu(menu);
         clickVisible(rowAt("playlists-list", 1));
         compare(lastCall("select").args[0], "2");
-        compare(backend.calls.filter(function (call) {
-            return call.action === "enqueue";
-        }).length, 0);
+        compare(callsOf("enqueue").length, 0);
         backend.selectedPlaylistId = "1";
 
-        driver.enqueueLocalSelection(["C:/Music/queued.mp3"]);
-        verify(presenter.openAudio());
-        tryCompare(presenter, "queueLoaded", true);
+        loadQueue();
+        menu = openPlaylistMenu();
         tryCompare(addQueue, "enabled", true);
-        clickVisible(addQueue);
+        choose(menu, "playlist-menu-add-queue");
         compare(lastCall("addQueue").args[0], "1");
+        closedMenu(menu);
 
         verify(presenter.clearQueue());
+        tryCompare(page(), "opened", true, 5000, "Emptying the queue must not navigate away from playlists");
+        menu = openPlaylistMenu();
         tryCompare(addQueue, "enabled", false);
-        const page = findChild(shell, "playlists-panel");
-        tryCompare(page, "opened", true, 5000, "Emptying the queue must not navigate away from playlists");
+        keyClick(Qt.Key_Escape);
+        closedMenu(menu);
         clickVisible(findChild(shell, "playlist-enqueue"));
         compare(lastCall("enqueue").args[0], "1");
+        menu = openPlaylistMenu();
+        choose(menu, "playlist-menu-enqueue");
+        compare(lastCall("enqueue").args[0], "1");
+        compare(callsOf("enqueue").length, 2);
     }
     function test_statusAnnouncesChangedResultsWithoutTakingFocus() {
         driver.clearAccessibleAnnouncements();
@@ -390,6 +721,9 @@ TestCase {
         compare(driver.lastAccessibleAnnouncement(), enqueued);
         compare(driver.lastAccessibleAnnouncementPoliteness(), Accessible.Polite);
         verify(enqueue.activeFocus);
+        const status = findChild(shell, "playlists-status");
+        verify(status.visible);
+        compare(status.text, enqueued);
 
         backend.statusText = enqueued;
         backend.busy = true;
@@ -401,8 +735,11 @@ TestCase {
         backend.busy = false;
         tryVerify(() => driver.accessibleAnnouncementCount() === 2);
         compare(driver.lastAccessibleAnnouncement(), saveFailure);
+        // The recovery notice says it; the discreet line does not repeat it.
+        tryCompare(findChild(shell, "playlists-recovery"), "visible", true);
+        verify(!status.visible);
 
-        const retry = findChild(shell, "playlists-retry-save");
+        const retry = findChild(shell, "playlists-recovery-primary");
         retry.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Return);
         lastCall("retrySave");
@@ -416,8 +753,9 @@ TestCase {
         tryVerify(() => driver.accessibleAnnouncementCount() === 3);
         compare(driver.lastAccessibleAnnouncement(), "Playlist salva.");
 
+        findChild(shell, "playlist-create").forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Escape);
-        tryCompare(findChild(shell, "playlists-panel"), "visible", false);
+        tryCompare(page(), "visible", false);
         backend.statusText = "Suas playlists estão prontas.";
         wait(0);
         openPanel();
@@ -429,6 +767,9 @@ TestCase {
         clickVisible(rowAt("playlists-list", 1));
         compare(lastCall("select").args[0], "2");
         backend.entries = [];
+        const empty = findChild(shell, "playlist-entries-empty");
+        tryCompare(empty, "visible", true);
+        compare(findChild(empty, "empty-title").text, "Esta playlist está vazia. Adicione arquivos ou as faixas da fila.");
         const addFiles = findChild(shell, "playlist-add-files");
         verify(addFiles && addFiles.visible && addFiles.enabled);
         compare(addFiles.Accessible.name, "Adicionar arquivos…");
@@ -446,97 +787,114 @@ TestCase {
         backend.canAddFiles = true;
         backend.selectedPlaylistId = "";
         verify(!addFiles.enabled);
+        // Without a selected playlist the card says so and offers nothing.
+        const empty = findChild(shell, "playlist-card-empty");
+        tryCompare(empty, "visible", true);
+        compare(findChild(empty, "empty-title").text, "Selecione uma playlist.");
+        verify(!findChild(shell, "playlist-more").visible);
         compare(backend.calls.length, 0);
     }
     function test_locateFileUsesTheSelectedOccurrenceAndRejectsStaleActions() {
         const playback = presenter.playbackState;
         openPanel();
-        const panel = findChild(shell, "playlists-panel");
-        const locate = findChild(shell, "playlist-locate-file");
-        verify(locate && locate.visible, "The playlist panel exposes Localizar arquivo");
-        verify(!locate.enabled);
-        clickVisible(rowAt("playlist-entries", 1));
+        let menu = openTrackMenuAt(1);
+        const locate = menuItem(menu, "playlist-track-menu-locate");
+        compare(locate.text, "Localizar arquivo…");
+        compare(locate.iconName, "folder-open");
         verify(locate.enabled);
-        compare(locate.Accessible.name, "Localizar arquivo…");
-        verify(locate.width >= 40 && locate.height >= 40);
-        const point = locate.mapToItem(panel.contentItem, 0, 0);
-        verify(point.x >= 0 && point.y >= 0);
-        verify(point.x + locate.width <= panel.contentItem.width + 1);
-        verify(point.y + locate.height <= panel.contentItem.height + 1);
-        findChild(shell, "playlist-remove-entry").forceActiveFocus(Qt.TabFocusReason);
-        keyClick(Qt.Key_Tab);
-        tryCompare(locate, "activeFocus", true);
-        keyClick(Qt.Key_Return);
+        choose(menu, "playlist-track-menu-locate");
+        closedMenu(menu);
         compare(lastCall("replaceFile").args, ["1", "12"]);
         compare(presenter.playbackState, playback);
 
+        menu = openTrackMenuAt(1);
         backend.busy = true;
         verify(!locate.enabled);
-        locate.Accessible.pressAction();
+        locate.triggered();
         backend.busy = false;
         backend.canReplaceFile = false;
         verify(!locate.enabled);
-        locate.Accessible.pressAction();
+        locate.triggered();
         backend.canReplaceFile = true;
         backend.selectedPlaylistId = "2";
+        closedMenu(menu);
         verify(!locate.enabled);
-        locate.Accessible.pressAction();
+        locate.triggered();
+        wait(0);
         compare(backend.calls.length, 1);
     }
     function test_busyAndUnconfirmedSaveKeepEditsClosedButOfferRecovery() {
         openPanel();
+        loadQueue();
         backend.busy = true;
-        for (const name of ["playlist-create", "playlist-save-queue", "playlist-rename", "playlist-delete", "playlist-add-files", "playlist-add-queue", "playlist-enqueue"])
-            verify(!findChild(shell, name).enabled);
+        for (const name of ["playlist-create", "playlist-save-queue", "playlist-add-files", "playlist-room-visibility"])
+            verify(!findChild(shell, name).enabled, name);
+        // Adding to the queue reads the confirmed catalog: a save in progress does not hold it.
+        verify(findChild(shell, "playlist-enqueue").enabled);
+        let menu = openPlaylistMenu();
+        for (const name of ["playlist-menu-add-queue", "playlist-menu-rename", "playlist-menu-delete"])
+            verify(!menuItem(menu, name).enabled, name);
+        verify(menuItem(menu, "playlist-menu-enqueue").enabled);
+        keyClick(Qt.Key_Escape);
+        closedMenu(menu);
+        menu = openTrackMenuAt(1);
+        for (const name of ["playlist-track-menu-up", "playlist-track-menu-down", "playlist-track-menu-locate", "playlist-track-menu-remove"])
+            verify(!menuItem(menu, name).enabled, name);
+        keyClick(Qt.Key_Escape);
+        closedMenu(menu);
         backend.busy = false;
         backend.hasPendingChange = true;
-        const retry = findChild(shell, "playlists-retry-save");
-        const reload = findChild(shell, "playlists-discard-pending");
-        const panel = findChild(shell, "playlists-panel");
+        const notice = findChild(shell, "playlists-recovery");
+        tryCompare(notice, "visible", true);
+        const retry = findChild(shell, "playlists-recovery-primary");
         tryCompare(retry, "visible", true);
-        tryCompare(reload, "visible", true);
-        // Visibility updates queue RowLayout polish. Route pointer events only
-        // after both newly shown actions have distinct, usable geometry.
-        verify(waitForPolish(shell));
-        tryVerify(function () {
-            const retryRight = retry.mapToItem(panel.contentItem, retry.width, 0).x;
-            const reloadLeft = reload.mapToItem(panel.contentItem, 0, 0).x;
-            return retry.width > 0 && reload.width > 0 && reloadLeft >= retryRight;
-        });
-        compare(backend.calls.length, 0);
+        compare(callsOf("retrySave").length, 0);
         clickVisible(retry);
         lastCall("retrySave");
-        clickVisible(reload);
+        clickVisible(findChild(shell, "playlists-recovery-more"));
+        menu = openedMenu("playlists-recovery-menu");
+        choose(menu, "playlists-recovery-menu-reload");
         lastCall("discardPending");
     }
-    function openAbandonDialog() {
-        const opener = findChild(shell, "playlists-abandon-pending");
+    function openDiscardDialog() {
+        const opener = findChild(shell, "playlists-recovery-more");
         verify(opener);
         tryVerify(function () {
             return opener.visible && opener.enabled;
         });
         verify(waitForPolish(shell));
         clickVisible(opener);
-        const dialog = findChild(shell, "playlist-abandon-dialog");
-        tryCompare(dialog, "opened", true);
+        const menu = openedMenu("playlists-recovery-menu");
+        choose(menu, "playlists-recovery-menu-discard");
+        const dialog = openedDialog("playlist-discard-dialog");
+        verify(!menu.visible, "the dialog waits for the menu to close");
         return dialog;
     }
     function test_pendingPlaylistDiscardRequiresExplicitConfirmation() {
         openPanel();
-        const opener = findChild(shell, "playlists-abandon-pending");
+        const opener = findChild(shell, "playlists-recovery-more");
         verify(opener);
         verify(!opener.visible || !opener.enabled);
         backend.busy = true;
         backend.hasPendingChange = true;
-        verify(!opener.visible || !opener.enabled);
+        tryVerify(() => opener.visible);
+        clickVisible(opener);
+        const menu = openedMenu("playlists-recovery-menu");
+        verify(!menuItem(menu, "playlists-recovery-menu-discard").enabled);
+        verify(!menuItem(menu, "playlists-recovery-menu-reload").enabled);
+        keyClick(Qt.Key_Escape);
+        closedMenu(menu);
         backend.busy = false;
 
         const confirmedPlaylists = backend.playlists;
         const confirmedEntries = backend.entries;
         const selection = backend.selectedPlaylistId;
-        const dialog = openAbandonDialog();
-        const cancel = findChild(shell, "playlist-abandon-cancel");
-        const confirm = findChild(shell, "playlist-abandon-confirm");
+        const dialog = openDiscardDialog();
+        compare(dialog.title, "Descartar alterações?");
+        const cancel = findChild(dialog, "playlist-discard-dialog-cancel");
+        const confirm = findChild(dialog, "playlist-discard-dialog-confirm");
+        compare(confirm.text, "Descartar alterações");
+        compare(confirm.kind, AuroraButton.DangerFilled);
         tryCompare(cancel, "activeFocus", true);
         compare(backend.calls.length, 0);
         keyClick(Qt.Key_Escape);
@@ -544,13 +902,13 @@ TestCase {
         verify(backend.hasPendingChange);
         compare(backend.calls.length, 0);
 
-        openAbandonDialog();
+        openDiscardDialog();
         clickVisible(cancel);
         tryCompare(dialog, "visible", false);
         verify(backend.hasPendingChange);
         compare(backend.calls.length, 0);
 
-        openAbandonDialog();
+        openDiscardDialog();
         clickVisible(confirm);
         tryCompare(dialog, "visible", false);
         lastCall("discardUnsavedChange");
@@ -560,7 +918,10 @@ TestCase {
         compare(backend.entries, confirmedEntries);
         compare(backend.selectedPlaylistId, selection);
         verify(!findChild(shell, "playlist-create").enabled);
-        verify(findChild(shell, "playlists-retry-load").visible);
+        const reload = findChild(shell, "playlists-recovery-primary");
+        tryCompare(reload, "visible", true);
+        compare(reload.text, "Tentar carregar novamente");
+        tryCompare(reload, "activeFocus", true);
         verify(!presenter.exiting && !presenter.exitCommitted && !exitObserved);
         compare(scenario.localExitCalls(), 0);
         verify(presenter.requestExit());
@@ -584,14 +945,49 @@ TestCase {
     function test_pendingPlaylistDiscardRevokesUnavailableConfirmation(data) {
         openPanel();
         backend.hasPendingChange = true;
-        const dialog = openAbandonDialog();
-        const confirm = findChild(shell, "playlist-abandon-confirm");
+        const dialog = openDiscardDialog();
+        const confirm = findChild(dialog, "playlist-discard-dialog-confirm");
         verify(confirm.enabled);
         backend[data.field] = data.value;
         tryVerify(function () {
             return !dialog.visible || !confirm.enabled;
         });
         compare(backend.calls.length, 0);
+    }
+    function test_recoveryNoticeOffersRetryAndMore() {
+        openPanel();
+        backend.hasPendingChange = true;
+        backend.statusText = saveFailure;
+        const notice = findChild(shell, "playlists-recovery");
+        tryCompare(notice, "visible", true);
+        compare(notice.tone, AuroraNotice.Error);
+        compare(notice.text, saveFailure);
+        verify(notice.moreShown);
+        const primary = findChild(notice, "playlists-recovery-primary");
+        compare(primary.text, "Tentar salvar novamente");
+        verify(primary.visible && primary.enabled);
+        clickVisible(findChild(notice, "playlists-recovery-more"));
+        let menu = openedMenu("playlists-recovery-menu");
+        compare(shownItems(menu), ["playlists-recovery-menu-reload", "playlists-recovery-menu-discard"]);
+        compare(menuItem(menu, "playlists-recovery-menu-reload").text, "Recarregar do disco");
+        compare(menuItem(menu, "playlists-recovery-menu-discard").text, "Descartar alterações…");
+        choose(menu, "playlists-recovery-menu-reload");
+        compare(lastCall("discardPending").args, []);
+        closedMenu(menu);
+        const dialog = openDiscardDialog();
+        compare(dialog.title, "Descartar alterações?");
+        compare(findChild(dialog, "confirm-consequence").text, "As alterações não salvas serão descartadas. Se uma tentativa anterior já tiver gravado parte delas, essa parte continua salva.");
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+        // Without a catalog the notice offers to load again, and nothing else.
+        backend.hasPendingChange = false;
+        backend.ready = false;
+        backend.statusText = "Não foi possível carregar as playlists. Nada foi alterado. Tente novamente.";
+        tryCompare(primary, "text", "Tentar carregar novamente");
+        verify(notice.visible && !notice.moreShown);
+        verify(!findChild(shell, "playlists-list").visible);
+        clickVisible(primary);
+        lastCall("retryLoad");
     }
     function playTrackForExit() {
         driver.enqueueLocalSelection(["C:/Music/playing.mp3"]);
@@ -602,17 +998,17 @@ TestCase {
         return presenter.currentOccurrenceId;
     }
     function verifyExitRecovery(occurrence) {
-        tryCompare(findChild(shell, "playlists-panel"), "opened", true, 1000);
+        tryCompare(page(), "opened", true, 1000);
         compare(presenter.exiting, false);
         compare(presenter.exitCommitted, false);
         compare(scenario.localExitCalls(), 0);
         compare(presenter.playbackState, PlayerPresenter.Playing);
         compare(presenter.currentOccurrenceId, occurrence);
         compare(backend.hasPendingChange, true);
-        compare(findChild(shell, "playlists-status").text, saveFailure);
-        const retry = findChild(shell, "playlists-retry-save");
-        const reload = findChild(shell, "playlists-discard-pending");
-        verify(retry.visible && retry.enabled && reload.visible && reload.enabled);
+        compare(findChild(shell, "playlists-recovery").text, saveFailure);
+        const retry = findChild(shell, "playlists-recovery-primary");
+        const more = findChild(shell, "playlists-recovery-more");
+        verify(retry.visible && retry.enabled && more.visible && more.enabled);
         tryCompare(retry, "activeFocus", true);
         compare(backend.calls.length, 0);
     }
@@ -620,7 +1016,7 @@ TestCase {
         const occurrence = playTrackForExit();
         backend.hasPendingChange = true;
         backend.statusText = saveFailure;
-        verify(!findChild(shell, "playlists-panel").visible);
+        verify(!page().visible);
 
         verify(!presenter.requestExit());
 
@@ -638,7 +1034,7 @@ TestCase {
         verify(presenter.requestExit());
         verify(!presenter.exiting && !presenter.exitCommitted && !exitObserved);
         compare(scenario.localExitCalls(), 0);
-        verify(!findChild(shell, "playlists-panel").visible);
+        verify(!page().visible);
         backend.statusText = saveFailure;
         backend.busy = false;
 
@@ -658,7 +1054,7 @@ TestCase {
         tryCompare(presenter, "exitCommitted", true, 1000);
         compare(exitObserved, true);
         compare(scenario.localExitCalls(), 1);
-        verify(!findChild(shell, "playlists-panel").visible);
+        verify(!page().visible);
         compare(backend.calls.length, 0);
     }
     function test_unreadableLibraryOffersReloadWithoutCreatingOrDiscardingLists() {
@@ -666,7 +1062,7 @@ TestCase {
         backend.ready = false;
         backend.statusText = "Não foi possível abrir as playlists.";
         verify(!findChild(shell, "playlist-create").enabled);
-        clickVisible(findChild(shell, "playlists-retry-load"));
+        clickVisible(findChild(shell, "playlists-recovery-primary"));
         lastCall("retryLoad");
         compare(backend.calls.length, 1);
     }
@@ -675,14 +1071,261 @@ TestCase {
         compare(shell.windowShortcutsEnabled, false);
         const muted = presenter.muted;
         clickVisible(findChild(shell, "playlist-create"));
-        findChild(shell, "playlist-name").forceActiveFocus();
+        const dialog = openedDialog("playlist-name-dialog");
+        findChild(dialog, "playlist-name-dialog-name").forceActiveFocus();
         keyClick(Qt.Key_M);
         compare(presenter.muted, muted);
         keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
         keyClick(Qt.Key_Escape);
-        tryCompare(findChild(shell, "playlists-panel"), "visible", false);
+        tryCompare(page(), "visible", false);
         tryCompare(findChild(shell, "playlists"), "activeFocus", true);
         compare(shell.windowShortcutsEnabled, true);
+    }
+    function test_entriesAreOneTabStopWithArrows() {
+        backend.entries = Array.from({
+            length: 12
+        }, (_, i) => ({
+                    id: String(201 + i),
+                    title: "Faixa " + (i + 1),
+                    path: "C:/Music/faixa-" + (i + 1) + ".mp3"
+                }));
+        // Tall enough for a screen of several tracks, so PageDown has a screen to walk.
+        shell.width = 1280;
+        shell.height = 860;
+        openPanel();
+        const entries = findChild(shell, "playlist-entries");
+        compare(entries.cacheBuffer, 0);
+        findChild(shell, "playlist-more").forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        tryCompare(entries, "activeFocus", true);
+        compare(entries.currentIndex, 0);
+        const first = rowAt("playlist-entries", 0);
+        verify(first.cursorFocused);
+        verify(first.Accessible.focused);
+        const ring = findChild(first, "focus-ring");
+        verify(ring && ring.visible, "the current row shows the ring");
+        for (const name of ["playlist-entry-up", "playlist-entry-down", "playlist-entry-more"]) {
+            const button = findChild(first, name);
+            verify(button.visible, name);
+            verify(!button.activeFocusOnTab, name);
+            compare(button.focusPolicy, Qt.NoFocus);
+        }
+        keyClick(Qt.Key_Down);
+        compare(entries.currentIndex, 1);
+        keyClick(Qt.Key_End);
+        compare(entries.currentIndex, 11);
+        keyClick(Qt.Key_Home);
+        compare(entries.currentIndex, 0);
+        keyClick(Qt.Key_PageDown);
+        verify(entries.currentIndex > 1, "PageDown walks a screen, at " + entries.currentIndex);
+        keyClick(Qt.Key_PageUp);
+        compare(entries.currentIndex, 0);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => !shell.isInside(shell.activeFocusItem, page().contentItem), 2000, "the next Tab leaves the page");
+        compare(backend.calls.length, 0);
+    }
+    function test_entriesShowTagTitlesAndMissingFiles() {
+        backend.entries = backend.entries.concat([
+            {
+                id: "14",
+                title: "perdida.mp3",
+                path: "E:/Backup/perdida.mp3"
+            }
+        ]);
+        openPanel();
+        useLibrary({
+            "C:/Music/duplicate.mp3": {
+                recordId: "01.svg",
+                title: "Canção do Mar",
+                artist: "Lia Campos",
+                available: true
+            },
+            "E:/Backup/perdida.mp3": {
+                recordId: "02.svg",
+                title: "Fio da Manhã",
+                artist: "",
+                available: false
+            }
+        });
+        const known = rowAt("playlist-entries", 0);
+        tryCompare(findChild(known, "playlist-entry-title"), "text", "Canção do Mar");
+        compare(known.Accessible.name, "Canção do Mar, Lia Campos");
+        compare(findChild(known, "playlist-entry-detail").text, "C:/Music/duplicate.mp3");
+        verify(!findChild(known, "playlist-entry-locate").visible);
+        const unknown = rowAt("playlist-entries", 2);
+        compare(findChild(unknown, "playlist-entry-title").text, "Outra faixa");
+        compare(unknown.Accessible.name, "Outra faixa, Artista desconhecido");
+        verify(unknown.available, "a file the library does not know counts as available");
+        const gone = rowAt("playlist-entries", 3);
+        compare(findChild(gone, "playlist-entry-title").text, "Fio da Manhã");
+        const detail = findChild(gone, "playlist-entry-detail");
+        compare(detail.text, "Arquivo não encontrado · E:/Backup/perdida.mp3");
+        verify(Qt.colorEqual(detail.color, shell.uiContract.warningColor));
+        const locate = findChild(gone, "playlist-entry-locate");
+        verify(locate.visible);
+        compare(locate.text, "Localizar");
+        mouseClick(locate);
+        compare(lastCall("replaceFile").args, ["1", "14"]);
+        compare(backend.calls.length, 1);
+    }
+    function test_missingFileLocateWaitsLikeTheMenuItem() {
+        backend.entries = backend.entries.concat([
+            {
+                id: "14",
+                title: "perdida.mp3",
+                path: "E:/Backup/perdida.mp3"
+            }
+        ]);
+        openPanel();
+        useLibrary({
+            "E:/Backup/perdida.mp3": {
+                recordId: "02.svg",
+                title: "Fio da Manhã",
+                artist: "",
+                available: false
+            }
+        });
+        const locate = findChild(rowAt("playlist-entries", 3), "playlist-entry-locate");
+        tryVerify(() => locate.visible);
+        verify(locate.enabled);
+        backend.hasPendingChange = true;
+        tryVerify(() => !locate.enabled, 5000, "a save waiting for recovery keeps Localizar off, as in the track menu");
+        backend.hasPendingChange = false;
+        backend.canReplaceFile = false;
+        tryVerify(() => !locate.enabled, 5000, "an open file chooser keeps Localizar off");
+        backend.canReplaceFile = true;
+        tryVerify(() => locate.enabled);
+    }
+    function test_trackMenuFollowsTheSpecTable() {
+        openPanel();
+        const list = findChild(shell, "playlist-entries");
+        let menu = openTrackMenuAt(2);
+        compare(list.currentIndex, 2);
+        compare(menu.title, "Outra faixa");
+        compare(shownItems(menu), ["playlist-track-menu-up", "playlist-track-menu-down", "playlist-track-menu-locate", "playlist-track-menu-separator-remove", "playlist-track-menu-remove"]);
+        for (const name of ["playlist-track-menu-play", "playlist-track-menu-enqueue", "playlist-track-menu-separator-play"]) {
+            const hidden = menuItem(menu, name);
+            verify(!hidden.visible, name + " waits for the next task");
+        }
+        compare(menuItem(menu, "playlist-track-menu-up").text, "Mover para cima");
+        compare(menuItem(menu, "playlist-track-menu-up").iconName, "arrow-up");
+        compare(menuItem(menu, "playlist-track-menu-down").text, "Mover para baixo");
+        compare(menuItem(menu, "playlist-track-menu-down").iconName, "arrow-down");
+        verify(menuItem(menu, "playlist-track-menu-up").enabled);
+        verify(!menuItem(menu, "playlist-track-menu-down").enabled, "the last row cannot go down");
+        const remove = menuItem(menu, "playlist-track-menu-remove");
+        compare(remove.text, "Remover da playlist");
+        compare(remove.iconName, "minus");
+        verify(remove.danger);
+        choose(menu, "playlist-track-menu-remove");
+        compare(lastCall("removeEntry").args, ["1", "13"]);
+        closedMenu(menu);
+
+        menu = openTrackMenuAt(0);
+        verify(!menuItem(menu, "playlist-track-menu-up").enabled, "the first row cannot go up");
+        keyClick(Qt.Key_Escape);
+        closedMenu(menu);
+
+        // The keyboard opens the menu of the current row, on its first usable item; Esc gives the list back.
+        list.forceActiveFocus(Qt.TabFocusReason);
+        list.currentIndex = 1;
+        keyClick(Qt.Key_Menu);
+        menu = openedMenu("playlist-track-menu");
+        compare(menu.title, "<b>Faixa original</b>");
+        tryCompare(menuItem(menu, "playlist-track-menu-up"), "activeFocus", true);
+        keyClick(Qt.Key_Escape);
+        closedMenu(menu);
+        tryCompare(list, "activeFocus", true);
+        verify(page().visible, "Esc closes only the menu");
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        menu = openedMenu("playlist-track-menu");
+        tryCompare(menuItem(menu, "playlist-track-menu-up"), "activeFocus", true);
+        keyClick(Qt.Key_Escape);
+        closedMenu(menu);
+        tryCompare(list, "activeFocus", true);
+        keyClick(Qt.Key_F10, Qt.ShiftModifier | Qt.ControlModifier);
+        verify(!menu.visible, "Ctrl+Shift+F10 is not the menu key");
+        compare(backend.calls.length, 1);
+    }
+    function test_movingAnEntryKeepsItCurrentAndFocused() {
+        const ids = Array.from({
+            length: 30
+        }, (_, i) => String(301 + i));
+        backend.entries = ids.map((id, i) => ({
+                    id: id,
+                    title: "Faixa " + (i + 1),
+                    path: "C:/Music/move-" + (i + 1) + ".mp3"
+                }));
+        openPanel();
+        const list = findChild(shell, "playlist-entries");
+        list.forceActiveFocus(Qt.TabFocusReason);
+        list.currentIndex = 20;
+        list.positionViewAtIndex(20, ListView.Contain);
+        verify(waitForPolish(shell));
+        const moved = ids[20];
+        const delegate = findChild(list, "playlist-entry-" + moved);
+        verify(delegate);
+        keyClick(Qt.Key_Menu);
+        const menu = openedMenu("playlist-track-menu");
+        choose(menu, "playlist-track-menu-up");
+        compare(lastCall("moveEntry").args, ["1", moved, 19]);
+        closedMenu(menu);
+        const order = backend.entries.slice();
+        const entry = order.splice(20, 1)[0];
+        order.splice(19, 0, entry);
+        backend.entries = order;
+        tryCompare(list, "currentIndex", 19);
+        compare(findChild(list, "playlist-entry-" + moved), delegate, "the row is moved, not rebuilt");
+        compare(list.currentItem, delegate);
+        tryCompare(list, "activeFocus", true);
+        // Another playlist starts from the top.
+        backend.selectedPlaylistId = "2";
+        backend.entries = [
+            {
+                id: "401",
+                title: "Primeira da Segunda",
+                path: "C:/Music/segunda-1.mp3"
+            }
+        ];
+        tryCompare(list, "currentIndex", 0);
+        tryVerify(() => list.atYBeginning);
+    }
+    function test_trackMenuClosesWhenItsEntryLeaves() {
+        openPanel();
+        let menu = openTrackMenuAt(2);
+        const remove = menuItem(menu, "playlist-track-menu-remove");
+        backend.entries = backend.entries.slice(0, 2);
+        closedMenu(menu);
+        remove.triggered();
+        wait(0);
+        compare(backend.calls.length, 0);
+        menu = openTrackMenuAt(1);
+        backend.selectedPlaylistId = "2";
+        closedMenu(menu);
+        remove.triggered();
+        wait(0);
+        compare(backend.calls.length, 0);
+    }
+    function test_trackMenuOwnsItsKeys() {
+        playTrackForExit();
+        openPanel();
+        const menu = openTrackMenuAt(1);
+        compare(shell.windowContextFree, false, "an open track menu silences the window shortcuts");
+        const state = [presenter.currentOccurrenceId, presenter.playbackState, presenter.muted, presenter.shuffleQueueEnabled, presenter.repeatQueueEnabled, presenter.positionMs, shell.currentPage, shell.queueOpen].join();
+        keyClick(Qt.Key_Space);
+        keyClick(Qt.Key_M);
+        keyClick(Qt.Key_F1);
+        keyClick(Qt.Key_F2);
+        keyClick(Qt.Key_Right, Qt.ShiftModifier);
+        keyClick(Qt.Key_L, Qt.ControlModifier);
+        verify(menu.visible, "the menu is still open");
+        compare([presenter.currentOccurrenceId, presenter.playbackState, presenter.muted, presenter.shuffleQueueEnabled, presenter.repeatQueueEnabled, presenter.positionMs, shell.currentPage, shell.queueOpen].join(), state);
+        keyClick(Qt.Key_Escape);
+        closedMenu(menu);
+        verify(page().visible, "Esc closes the menu, not the page");
+        compare(shell.currentPage, "playlists");
+        compare(backend.calls.length, 0);
     }
     function test_keyboardSelectsOffscreenPlaylistAndEntryBeforeInvokingRowAction() {
         const count = 40;
@@ -712,7 +1355,6 @@ TestCase {
         const seeks = driver.localSeekCount();
 
         openPanel();
-        const panel = findChild(shell, "playlists-panel");
         const lists = findChild(shell, "playlists-list");
         const entries = findChild(shell, "playlist-entries");
         tryCompare(lists, "activeFocus", true);
@@ -731,26 +1373,22 @@ TestCase {
         tryCompare(backend, "selectedPlaylistId", "40");
         compare(lastCall("select").args[0], "40");
 
-        keyClick(Qt.Key_Tab);
-        tryCompare(findChild(shell, "playlist-rename"), "activeFocus", true);
-        keyClick(Qt.Key_Tab);
-        tryCompare(findChild(shell, "playlist-delete"), "activeFocus", true);
-        keyClick(Qt.Key_Tab);
-        tryCompare(findChild(shell, "playlist-room-visibility"), "activeFocus", true);
+        for (const name of ["playlist-room-visibility", "playlist-enqueue", "playlist-add-files", "playlist-more"]) {
+            keyClick(Qt.Key_Tab);
+            tryCompare(findChild(shell, name), "activeFocus", true);
+        }
         keyClick(Qt.Key_Tab);
         tryCompare(entries, "activeFocus", true);
         keyClick(Qt.Key_End);
         tryCompare(entries, "currentIndex", count - 1);
-        compare(panel.selectedEntryId, "");
         const reordered = backend.entries.slice();
         reordered.splice(2, 0, reordered.pop());
         backend.entries = reordered;
         tryCompare(entries, "currentIndex", 2);
         tryCompare(entries, "activeFocus", true);
-        keyClick(Qt.Key_Space);
-        tryCompare(panel, "selectedEntryId", "140");
-        keyClick(Qt.Key_Tab);
-        tryCompare(findChild(shell, "playlist-move-up"), "activeFocus", true);
+        keyClick(Qt.Key_Menu);
+        const menu = openedMenu("playlist-track-menu");
+        tryCompare(menuItem(menu, "playlist-track-menu-up"), "activeFocus", true);
         keyClick(Qt.Key_Return);
         compare(lastCall("moveEntry").args, ["40", "140", 1]);
         compare(backend.calls.length, 2);
@@ -763,6 +1401,7 @@ TestCase {
     }
     function test_nameDialogExposesAccessibleModeAndKeyboardSubmission() {
         openPanel();
+        loadQueue();
         const cases = [
             {
                 button: "playlist-create",
@@ -775,18 +1414,24 @@ TestCase {
                 action: "saveQueue"
             },
             {
-                button: "playlist-rename",
+                button: "",
                 title: "Renomear playlist",
                 action: "rename"
             }
         ];
         for (const scenario of cases) {
-            clickVisible(findChild(shell, scenario.button));
-            const dialog = findChild(shell, "playlist-name-dialog");
-            tryCompare(dialog, "visible", true);
-            compare(dialog.contentItem.Accessible.role, Accessible.Dialog);
-            compare(dialog.contentItem.Accessible.name, scenario.title);
-            const field = findChild(shell, "playlist-name");
+            let dialog;
+            if (scenario.button.length > 0) {
+                clickVisible(findChild(shell, scenario.button));
+                dialog = openedDialog("playlist-name-dialog");
+            } else {
+                dialog = openRename();
+            }
+            compare(dialog.title, scenario.title);
+            compare(findChild(dialog, "dialog-title").Accessible.role, Accessible.Heading);
+            compare(findChild(dialog, "dialog-title").text, scenario.title);
+            verify(findChild(dialog, "playlist-name-advice").text.length > 0);
+            const field = findChild(dialog, "playlist-name-dialog-name");
             tryCompare(field, "activeFocus", true);
             field.text = "Playlist acessível";
             keyClick(Qt.Key_Return);
@@ -797,31 +1442,75 @@ TestCase {
     }
     function test_deleteDialogHasAccessibleNameAndEscapeCancelsBeforeExplicitMouseConfirmation() {
         openPanel();
-        clickVisible(findChild(shell, "playlist-delete"));
-        const dialog = findChild(shell, "playlist-delete-dialog");
-        tryCompare(dialog, "visible", true);
-        compare(dialog.contentItem.Accessible.role, Accessible.Dialog);
-        compare(dialog.contentItem.Accessible.name, "Excluir playlist");
+        let dialog = openDelete();
+        compare(findChild(dialog, "dialog-title").Accessible.name, "Excluir “<b>Favoritas 日本</b>”?");
         keyClick(Qt.Key_Escape);
         tryCompare(dialog, "visible", false);
         compare(backend.calls.length, 0);
-        clickVisible(findChild(shell, "playlist-delete"));
-        tryCompare(dialog, "visible", true);
-        clickVisible(findChild(shell, "playlist-delete-submit"));
+        dialog = openDelete();
+        clickVisible(findChild(dialog, "playlist-delete-dialog-confirm"));
         compare(lastCall("delete").args[0], "1");
         tryCompare(dialog, "visible", false);
     }
-    function test_minimumWindowKeepsMainActionsVisible() {
+    function test_minimumWindowKeepsEveryPlaylistActionReachable() {
+        const longName = "Uma playlist de nome muito comprido ".repeat(6).slice(0, 200);
+        compare(longName.length, 200);
+        backend.playlists = [
+            {
+                id: "1",
+                name: longName,
+                count: 3
+            },
+            backend.playlists[1]];
         openPanel();
-        const panel = findChild(shell, "playlists-panel");
-        verify(panel.width <= shell.width && panel.height <= shell.height);
-        for (const name of ["playlist-create", "playlist-save-queue", "playlist-add-files", "playlist-enqueue", "playlists-close"]) {
-            const item = findChild(shell, name);
-            const point = item.mapToItem(panel.contentItem, 0, 0);
-            verify(point.x >= 0 && point.y >= 0);
-            verify(point.x + item.width <= panel.contentItem.width + 1);
-            verify(point.y + item.height <= panel.contentItem.height + 1);
+        loadQueue();
+        const surface = page();
+        const contract = shell.uiContract;
+        const list = findChild(shell, "playlists-list");
+        compare(list.width, 200);
+        const card = findChild(shell, "playlist-card");
+        const buttons = ["playlist-enqueue", "playlist-add-files", "playlist-more"].map(name => findChild(card, name));
+        const rects = buttons.map(button => {
+            verify(button.visible);
+            const p = button.mapToItem(card, 0, 0);
+            verify(p.x >= 0 && p.y >= 0 && p.x + button.width <= card.width + 1 && p.y + button.height <= card.height + 1, button.objectName + " inside the card");
+            return {
+                x: p.x,
+                y: p.y,
+                width: button.width,
+                height: button.height
+            };
+        });
+        for (let i = 0; i < rects.length; ++i) {
+            for (let j = i + 1; j < rects.length; ++j) {
+                const a = rects[i];
+                const b = rects[j];
+                verify(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y, buttons[i].objectName + " overlaps " + buttons[j].objectName);
+            }
         }
+        const name = findChild(card, "playlist-detail-name");
+        verify(name.truncated, "the long name is cut");
+        compare(name.Accessible.name, longName);
+        // Every stop of the page, with its focus ring, in view and above the player.
+        const viewport = findChild(surface, "page-viewport");
+        const footer = findChild(shell, "player-footer");
+        const ring = contract.focusRingWidth + 2;
+        const stops = ["playlist-save-queue", "playlist-create", "playlists-list", "playlist-room-visibility", "playlist-enqueue", "playlist-add-files", "playlist-more", "playlist-entries"];
+        findChild(shell, stops[0]).forceActiveFocus(Qt.TabFocusReason);
+        for (let index = 0; index < stops.length; ++index) {
+            const item = findChild(shell, stops[index]);
+            if (index > 0)
+                keyClick(Qt.Key_Tab);
+            tryCompare(item, "activeFocus", true);
+            verify(waitForPolish(shell));
+            tryVerify(() => {
+                const p = item.mapToItem(viewport, 0, 0);
+                const bottom = item.mapToItem(shell.contentItem, 0, item.height).y;
+                return p.x - ring >= -1 && p.y - ring >= -1 && p.x + item.width + ring <= viewport.width + 1 && p.y + item.height + ring <= viewport.height + 1 && bottom + ring <= footer.y + 1;
+            }, 2000, stops[index] + " is whole in view with its ring");
+        }
+        // The page itself does not scroll: the two lists scroll side by side.
+        verify(viewport.contentHeight <= viewport.height + 1, "page content " + viewport.contentHeight + " in " + viewport.height);
     }
     function test_remainingOptionalNavigationActionsFitTogether() {
         shell.downloads = optionalDownloads;

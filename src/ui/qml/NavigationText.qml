@@ -50,7 +50,7 @@ QtObject {
     readonly property string closeActivity: qsTr("Fechar atividade")
     readonly property string closeSettings: qsTr("Fechar configurações")
     readonly property string playlistsEyebrow: qsTr("SUA COLEÇÃO / PLAYLISTS")
-    readonly property string playlistsDescription: qsTr("Listas que você monta e guarda, sem mexer na fila.")
+    readonly property string playlistsDescription: qsTr("Listas que você monta e guarda para ouvir quando quiser.")
     readonly property string activityEyebrow: qsTr("DOWNLOADS E IMPORTAÇÕES")
     readonly property string activityDescription: qsTr("Acompanhe o que está sendo baixado e o que precisa da sua atenção.")
     readonly property string settingsEyebrow: qsTr("PREFERÊNCIAS DO APLICATIVO")
