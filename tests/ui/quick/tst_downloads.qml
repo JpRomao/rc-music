@@ -2484,6 +2484,47 @@ TestCase {
         tryCompare(primary, "activeFocus", true);
         verify(panel.visible);
     }
+    // From the notice's ⋯: the lyrics open once the menu has closed, and give the focus back to the ⋯. The
+    // dangerous exit stands apart, after a separator.
+    function test_lyricsReviewFromTheNoticeMenuOpensAfterTheMenuCloses() {
+        downloads.canRetryFinalSave = true;
+        downloads.canCloseAfterFinalSaveFailure = true;
+        downloads.lyrics = createTemporaryObject(lyricsComponent, testCase);
+        const panel = openDownloads();
+        const more = findChild(shell, "downloads-attention-more");
+        verifyTarget(more);
+        more.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        const menu = findChild(shell, "downloads-attention-menu");
+        tryCompare(menu, "opened", true);
+        const shown = [];
+        for (let index = 0; index < menu.count; ++index) {
+            const entry = menu.itemAt(index);
+            if (entry && entry.visible && entry.height > 0)
+                shown.push(entry instanceof AuroraMenuSeparator ? "separator" : entry.objectName.replace("downloads-attention-menu-", ""));
+        }
+        compare(shown, ["review-lyrics", "separator", "exit"]);
+        const dialog = findChild(shell, "download-lyrics-panel");
+        verify(dialog && !dialog.visible);
+        // The page opens the lyrics from the menu's closed: the menu is gone when they begin to show.
+        const order = [];
+        const menuHidden = () => {
+            if (!menu.visible)
+                order.push("menu hidden, lyrics shown: " + dialog.visible);
+        };
+        const lyricsOpening = () => order.push("lyrics opening, menu shown: " + menu.visible);
+        menu.visibleChanged.connect(menuHidden);
+        dialog.aboutToShow.connect(lyricsOpening);
+        mouseClick(attentionMenuItem(menu, "downloads-attention-menu-review-lyrics"));
+        tryCompare(dialog, "opened", true);
+        menu.visibleChanged.disconnect(menuHidden);
+        dialog.aboutToShow.disconnect(lyricsOpening);
+        compare(order, ["menu hidden, lyrics shown: false", "lyrics opening, menu shown: false"]);
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+        tryCompare(more, "activeFocus", true);
+        verify(panel.visible);
+    }
     function test_attentionNoticeHidesWhenNothingIsPending() {
         openDownloads();
         const notice = findChild(shell, "downloads-attention");
