@@ -1303,16 +1303,31 @@ PageSurface {
         onBlockRequested: root.nextPopup = root.nextPopupBlock
     }
 
-    // Comportamento novo 6: Expulsar, Expulsar e bloquear and Fechar sala ask first. A person's confirmation keeps who
-    // it is about by fingerprint and closes when that person leaves or the room is no longer hosted.
-    component PersonConfirmation: AuroraConfirmDialog {
-        property string fingerprint: ""
-        property string nickname: ""
+    // Comportamento novo 6: Expulsar, Expulsar e bloquear and Fechar sala ask first. A confirmation answers once, and
+    // only while it stands: armed when it opens, disarmed by any way it closes (fade-out included) and by the answer.
+    component RoomConfirmation: AuroraConfirmDialog {
+        property bool armed: false
         contract: root.contract
         destructive: true
+        // The keyboard goes back by fingerprint or to Mais ações, never to an item kept from the opening.
+        onAboutToShow: {
+            previousFocus = null;
+            armed = true;
+        }
+        onAboutToHide: armed = false
+        // True once, for the answer to a confirmation still standing.
+        function takeAnswer(): bool {
+            const standing = armed;
+            armed = false;
+            return standing;
+        }
+    }
+    // A person's confirmation keeps who it is about by fingerprint and closes when that person leaves or the room is
+    // no longer hosted.
+    component PersonConfirmation: RoomConfirmation {
+        property string fingerprint: ""
+        property string nickname: ""
         confirmEnabled: root.role === 1 && root.memberPresent(fingerprint)
-        // The keyboard goes back by fingerprint (the rows are rebuilt), never to an item kept from the opening.
-        onAboutToShow: previousFocus = null
         onClosed: root.focusAfterPersonConfirmation(fingerprint)
     }
     PersonConfirmation {
@@ -1322,7 +1337,7 @@ PageSurface {
         consequence: roomText.kickAdvice.arg(kickConfirmation.nickname)
         confirmText: roomText.kick
         onConfirmed: {
-            if (!root.stillHosting(kickConfirmation.fingerprint))
+            if (!kickConfirmation.takeAnswer() || !root.stillHosting(kickConfirmation.fingerprint))
                 return;
             root.pendingFocus = root.focusNextPerson;
             root.room.kick(kickConfirmation.fingerprint);
@@ -1335,24 +1350,21 @@ PageSurface {
         consequence: roomText.blockAdvice.arg(blockConfirmation.nickname)
         confirmText: roomText.block
         onConfirmed: {
-            if (!root.stillHosting(blockConfirmation.fingerprint))
+            if (!blockConfirmation.takeAnswer() || !root.stillHosting(blockConfirmation.fingerprint))
                 return;
             root.pendingFocus = root.focusNextPerson;
             root.room.block(blockConfirmation.fingerprint);
         }
     }
-    AuroraConfirmDialog {
+    RoomConfirmation {
         id: closeConfirmation
-        contract: root.contract
         controlId: "room-close-confirmation"
         question: roomText.closeRoomTitle
         consequence: roomText.closeRoomAdvice
         confirmText: roomText.close
-        destructive: true
         confirmEnabled: root.role === 1
-        onAboutToShow: previousFocus = null
         onConfirmed: {
-            if (!root.available || root.role !== 1)
+            if (!closeConfirmation.takeAnswer() || !root.available || root.role !== 1)
                 return;
             root.pendingFocus = root.focusStart;
             root.room.closeRoom();

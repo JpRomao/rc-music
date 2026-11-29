@@ -905,6 +905,39 @@ TestCase {
             confirmation.confirmed();
             compare(fakeRoom.calls, ["kick:fp-lia"], name);
         }
+
+        // A confirmation answers only while it stands: once closed by any path, a late answer calls nothing, even
+        // with the room as it was. The page hides (an answer during the fade-out, and after it).
+        fakeRoom.role = 1;
+        fakeRoom.state = "open";
+        fakeRoom.replaceMembers([hostRow(), liaRow()]);
+        confirmation = askAbout("Lia", "room-member-kick", "room-kick-confirmation");
+        panel.close();
+        confirmation.confirmed();
+        tryVerify(() => !confirmation.visible, 1000, "the page hid");
+        confirmation.confirmed();
+        compare(fakeRoom.calls, ["kick:fp-lia"], "the page hid");
+
+        // Lia leaves and comes back.
+        openPage();
+        confirmation = askAbout("Lia", "room-member-block", "room-block-confirmation");
+        fakeRoom.replaceMembers([hostRow()]);
+        tryVerify(() => !confirmation.visible, 1000, "Lia left");
+        fakeRoom.replaceMembers([hostRow(), liaRow()]);
+        verify(panel.memberPresent("fp-lia"));
+        confirmation.confirmed();
+        compare(fakeRoom.calls, ["kick:fp-lia"], "Lia came back");
+
+        // The room ends and another opens: the old answer does not close the new room.
+        confirmation = askToCloseRoom();
+        fakeRoom.role = 0;
+        fakeRoom.state = "idle";
+        tryVerify(() => !confirmation.visible, 1000, "the room ended");
+        fakeRoom.role = 1;
+        fakeRoom.state = "open";
+        confirmation.confirmed();
+        compare(fakeRoom.calls, ["kick:fp-lia"], "another room");
+        compare(fakeRoom.role, 1);
     }
 
     // Foco 2: where the keyboard goes once a confirmation has closed.
