@@ -1581,10 +1581,14 @@ TestCase {
         compare(festa.Accessible.name, "Festa");
         compare(festa.iconName, "caret-down");
         verify(festa.expanded);
-        // Qt 6.11 has no Accessible.expanded: the toggle says its state as a checked button.
+        // Qt 6.11 has no Accessible.expanded: the toggle is a real checkable button, checked while open, so the
+        // state Qt hands the screen reader is the button's own.
+        compare(festa.checkable, true);
+        compare(festa.checked, true);
         verify(festa.Accessible.checkable);
         verify(festa.Accessible.checked);
-        verify(!festa.checked, "the open state is not drawn as a pressed button");
+        verify(!festa.drawsChecked, "the open state is not drawn as a pressed button");
+        verify(!findChild(festa, "state-mark").visible);
         compare(panel.collapsedPlaylists["5"], undefined);
 
         tryVerify(() => findChild(testCase.shell, "room-leave").activeFocus);
@@ -1595,8 +1599,9 @@ TestCase {
         verify(entry10.visible, "Calma stays open");
         compare(festa.iconName, "caret-right");
         verify(!festa.expanded);
+        compare(festa.checked, false);
         verify(!festa.Accessible.checked);
-        compare(panel.collapsedPlaylists["5"], true);
+        compare(panel.collapsedPlaylists["5"], true, "Space toggles once");
         verify(festa.activeFocus, "the keyboard stays on the toggle");
         verify(festaAll.visible, "the whole list can still be added");
         // The hidden tracks leave the Tab order.
@@ -1614,8 +1619,9 @@ TestCase {
         tryVerify(() => entry6.visible && entry7.visible);
         compare(festa.iconName, "caret-down");
         verify(festa.expanded);
+        compare(festa.checked, true);
         verify(festa.Accessible.checked);
-        verify(!panel.collapsedPlaylists["5"]);
+        verify(!panel.collapsedPlaylists["5"], "Return toggles once");
         verify(festa.activeFocus);
         keyClick(Qt.Key_Tab);
         tryVerify(() => festaAll.activeFocus);
@@ -1624,6 +1630,17 @@ TestCase {
         // The mouse closes it too.
         mouseClick(festa);
         tryVerify(() => !entry6.visible);
+        compare(panel.collapsedPlaylists["5"], true, "a click toggles once");
+        compare(festa.checked, false);
+        verify(!festa.Accessible.checked);
+        // The open state stays the source of truth: changed elsewhere, the button follows.
+        panel.togglePlaylist("5");
+        tryVerify(() => entry6.visible);
+        compare(festa.checked, true);
+        verify(festa.Accessible.checked);
+        mouseClick(festa);
+        tryVerify(() => !entry6.visible);
+        compare(festa.checked, false);
     }
 
     // The guest's connection card: today's status text with an icon that says the state, not the color alone.

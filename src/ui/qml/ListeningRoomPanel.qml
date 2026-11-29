@@ -1004,16 +1004,19 @@ PageSurface {
                                     spacing: root.contract.spacingUnit
                                     AuroraIconButton {
                                         id: toggle
-                                        // Qt 6.11 has no expanded state for screen readers: the toggle says it as
-                                        // a checked button, without drawing it pressed.
+                                        // Qt 6.11 has no expanded state for screen readers: the toggle is a real
+                                        // checkable button, checked while open, without drawing it pressed.
                                         readonly property bool expanded: catalogRow.open
                                         contract: root.contract
                                         controlId: "room-catalog-toggle"
                                         iconName: toggle.expanded ? "caret-down" : "caret-right"
                                         drawnSize: 32
                                         text: catalogRow.name
-                                        Accessible.checkable: true
-                                        Accessible.checked: toggle.expanded
+                                        checkable: true
+                                        checked: toggle.expanded
+                                        drawsChecked: false
+                                        // Click, Enter and Space flip checked once by themselves; the binding holds,
+                                        // so collapsedPlaylists stays the source of truth.
                                         onClicked: root.togglePlaylist(catalogRow.playlistId)
                                     }
                                     Text {
