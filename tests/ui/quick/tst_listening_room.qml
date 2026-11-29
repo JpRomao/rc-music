@@ -441,6 +441,30 @@ TestCase {
         tryVerify(() => testCase.shownInPage(panel, joinStart), 1000, "Voltar brings the start card back into view");
     }
 
+    // Each field has a visible label above it with its accessible name; the label stays out of the accessibility tree.
+    function test_eachRoomFieldHasAVisibleLabelAboveIt() {
+        createShell();
+        const panel = openPage();
+        const fields = [
+            { start: "room-create", back: "room-back", field: "room-capacity", text: "Quantas pessoas podem entrar" },
+            { start: "room-create", back: "room-back", field: "room-duration", text: "Duração do convite" },
+            { start: "room-join-start", back: "room-join-back", field: "room-link-field", text: "Link de convite" }
+        ];
+        for (const data of fields) {
+            mouseClick(visibleChild(data.start));
+            const field = visibleChild(data.field);
+            const label = findChild(panel, data.field + "-label");
+            verify(label !== null, data.field);
+            tryVerify(() => label.visible, 1000, data.field);
+            compare(label.text, data.text);
+            verify(label.Accessible.ignored, data.field);
+            waitForPolish(panel.Window.window);
+            const labelBottom = label.mapToItem(panel, 0, label.height).y;
+            verify(labelBottom <= field.mapToItem(panel, 0, 0).y, data.field + " label above");
+            mouseClick(visibleChild(data.back));
+        }
+    }
+
     function test_openRoomDialogsBlockPageClosing() {
         fakeRoom.privacyNoticeRequired = true;
         createShell();

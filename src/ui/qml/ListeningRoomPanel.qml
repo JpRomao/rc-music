@@ -285,6 +285,7 @@ PageSurface {
                 title: roomText.create
 
                 Text {
+                    objectName: "room-capacity-label"
                     Layout.fillWidth: true
                     text: roomText.capacity
                     textFormat: Text.PlainText
@@ -309,6 +310,7 @@ PageSurface {
                     enabled: !root.busy
                 }
                 Text {
+                    objectName: "room-duration-label"
                     Layout.fillWidth: true
                     Layout.topMargin: root.contract.spacingUnit
                     text: roomText.duration
@@ -362,6 +364,7 @@ PageSurface {
                 title: roomText.joinStart
 
                 Text {
+                    objectName: "room-link-field-label"
                     Layout.fillWidth: true
                     text: roomText.linkField
                     textFormat: Text.PlainText
