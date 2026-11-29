@@ -25,6 +25,12 @@ TestCase {
         verify(found, "missing child " + name);
         return found;
     }
+    // The same search as child(), for a name that must not exist.
+    function noChild(item, name) {
+        const isPopup = item && item.contentItem && item.contentItem.parent && item.open !== undefined;
+        const root = isPopup ? item.contentItem.parent : item;
+        verify(!findChild(root, name), "unexpected child " + name);
+    }
 
     Component {
         id: spyComponent
@@ -334,8 +340,9 @@ TestCase {
         verifyPlainHeader(h, "limpo de novo");
     }
     function test_dialogNamesItsCloseAndScrollAndCapsItsHeight() {
+        // The close and scroll names differ from what the controlId would give, as in the track details.
         const h = createTemporaryObject(hostComponent, testCase, {
-            controlId: "x",
+            controlId: "x-panel",
             tallContent: true
         });
         verify(h);
@@ -350,7 +357,9 @@ TestCase {
         compare(close.Accessible.id, "x-close");
         compare(close.Accessible.name, "Fechar os detalhes");
         verify(h.dialog.closeItem === close, "o × é alcançável por closeItem");
+        noChild(h.dialog, "x-panel-close");
         const scroll = child(h.dialog, "x-scroll");
+        noChild(h.dialog, "dialog-scroll");
         compare(h.dialog.height, 300);
         verify(scroll.contentHeight > scroll.availableHeight, "corpo alto rola");
         const bar = child(h.dialog, "dialog-scrollbar");
