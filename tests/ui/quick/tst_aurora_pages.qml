@@ -466,8 +466,7 @@ TestCase {
         const lines = [];
         for (let index = 0; index < 20; ++index)
             lines.push("linha " + index);
-        area.text = lines.join("
-");
+        area.text = lines.join("\n");
         const viewport = findChild(surface, "page-viewport");
         const frame = findChild(area, "textarea-frame");
         verify(waitForPolish(surface));

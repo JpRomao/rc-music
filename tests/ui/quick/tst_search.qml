@@ -1045,11 +1045,11 @@ TestCase {
         compare(shell.currentPage, "preferences");
     }
     // Captures of the Buscar page (slice 7): the results with a hovered, a requested and a lyrics row, a running
-    // search with and without results, the pasted links with two line issues, and the result menu opened by the
+    // search (its rows are cleared first, as the real binding does), the pasted links with two line issues, and the result menu opened by the
     // keyboard. They are evidence for visual review and are saved only when RC_MUSIC_UI_ARTIFACT_DIR is set.
     function test_searchCaptures_data() {
         const rows = [];
-        for (const scene of ["results", "busy", "busy-empty", "links", "menu"]) {
+        for (const scene of ["results", "busy", "links", "menu"]) {
             for (const size of [[1440, 900], [720, 520]]) {
                 for (const dark of [false, true]) {
                     rows.push({
@@ -1089,10 +1089,7 @@ TestCase {
         tryVerify(() => field.activeFocus);
         if (data.scene === "links") {
             const links = chooseLinks(panel);
-            links.text = "https://youtu.be/aB0-_Cd1EF0
-https://youtu.be/aB0-_Cd1EF1
-https://www.letras.mus.br/lia/mar/
-isto não é um link";
+            links.text = "https://youtu.be/aB0-_Cd1EF0\nhttps://youtu.be/aB0-_Cd1EF1\nhttps://www.letras.mus.br/lia/mar/\nisto não é um link\nhttps://www.letras.mus.br/lia/farol/";
             finder.linksMode = true;
             finder.statusText = "2 links encontrados.";
             finder.linkIssues = ["Linha 4: não é um link do YouTube nem do Letras.", "Linha 5: o link do Letras não tem um vídeo do YouTube antes dele."];
@@ -1101,7 +1098,7 @@ isto não é um link";
             const list = findChild(panel, "search-results");
             tryVerify(() => list.visible && list.count === 2 && list.height > 0);
             tryVerify(() => findChild(panel, "search-link-issue-1") !== null);
-        } else if (data.scene === "busy-empty") {
+        } else if (data.scene === "busy") {
             field.text = "lia campos";
             keyClick(Qt.Key_Return);
             compare(finder.searches, ["lia campos"]);
@@ -1110,11 +1107,7 @@ isto não é um link";
             field.text = "lia campos";
             finder.statusText = "5 resultados para “lia campos”.";
             const list = publish(panel, captureResults());
-            if (data.scene === "busy") {
-                keyClick(Qt.Key_Return);
-                tryVerify(() => findChild(panel, "search-cancel").visible);
-                tryVerify(() => list.visible && list.count === 5);
-            } else if (data.scene === "results") {
+            if (data.scene === "results") {
                 const hovered = rowOf(list, "aB0-_Cd1EF1");
                 mouseMove(hovered, 100, hovered.height / 2);
                 tryCompare(hovered, "emphasized", true);
