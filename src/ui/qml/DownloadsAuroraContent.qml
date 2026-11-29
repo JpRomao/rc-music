@@ -188,14 +188,14 @@ ColumnLayout {
         return null;
     }
     function attentionMore() {
-        return attention.moreButton;
+        return attentionNotice.moreButton;
     }
     function filterStop() {
         return filters.visible ? descendant(filters, filters.controlId + "-" + filters.currentIndex) : null;
     }
     // The first usable stop of the page: the folder action, the notice's action, the chosen filter.
     function focusInitial() {
-        const target = [openFolderButton, attention.primaryButton, filterStop()].find(item => root.usable(item));
+        const target = [openFolderButton, attentionNotice.primaryButton, filterStop()].find(item => root.usable(item));
         (target || jobsListView).forceActiveFocus(Qt.TabFocusReason);
     }
     // Only when nothing took the focus meanwhile: it fell to the frame of the page, to the window or to an
@@ -208,7 +208,7 @@ ColumnLayout {
             root.focusInitial();
     }
     function focusAttention(): bool {
-        const target = [attention.primaryButton, attentionMore()].find(item => root.usable(item));
+        const target = [attentionNotice.primaryButton, attentionMore()].find(item => root.usable(item));
         if (!target)
             return false;
         target.forceActiveFocus(Qt.TabFocusReason);
@@ -224,7 +224,7 @@ ColumnLayout {
     // The stop right before the list; the bindings read what decides it, so they follow it.
     function lastTopControl() {
         const chosen = filters.visible && filters.currentIndex >= 0 ? filterStop() : null;
-        const stops = [openFolderButton, attention.primaryButton, attention.moreShown ? attentionMore() : null, chosen, archiveButton].filter(item => root.usable(item));
+        const stops = [openFolderButton, attentionNotice.primaryButton, attentionNotice.moreShown ? attentionMore() : null, chosen, archiveButton].filter(item => root.usable(item));
         return stops.length > 0 ? stops[stops.length - 1] : root.panel.focusRelayBefore;
     }
     function reclaimFocus() {
@@ -420,7 +420,7 @@ ColumnLayout {
         text: root.panel.openFolderAvailable && typeof root.panel.downloads.downloadDirectoryStatus === "string" ? root.panel.downloads.downloadDirectoryStatus : ""
     }
     AuroraNotice {
-        id: attention
+        id: attentionNotice
 
         Layout.fillWidth: true
         Layout.leftMargin: root.ringBleed
@@ -441,13 +441,13 @@ ColumnLayout {
         maximumTextLines: root.panel.compact ? 2 : 0
         primaryActionText: root.attentionActionText(root.attention)
         primaryButton.enabled: !(root.lyricsFirst && root.lyricsBusy)
-        primaryButton.Accessible.name: root.lyricsFirst && !root.lyricsBusy ? labels.reviewLyricsName : attention.primaryActionText
+        primaryButton.Accessible.name: root.lyricsFirst && !root.lyricsBusy ? labels.reviewLyricsName : attentionNotice.primaryActionText
         moreShown: root.attentionMenuShown
 
-        onPrimaryTriggered: root.runAttention(root.attention, attention.primaryButton)
+        onPrimaryTriggered: root.runAttention(root.attention, attentionNotice.primaryButton)
         onMoreRequested: opener => {
             root.attentionOpener = opener;
-            attentionMenu.openFrom(opener, opener, opener.width - attentionMenu.implicitWidth, opener.height, attention.moreByKeyboard);
+            attentionMenu.openFrom(opener, opener, opener.width - attentionMenu.implicitWidth, opener.height, attentionNotice.moreByKeyboard);
         }
     }
     Flow {
