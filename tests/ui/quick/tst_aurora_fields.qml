@@ -561,8 +561,7 @@ TestCase {
         const lines = [];
         for (let i = 0; i < 20; ++i)
             lines.push("MMMMMMMMMMMMMMMMMMMM");
-        a.text = lines.join("
-");
+        a.text = lines.join("\n");
         a.input.focus = false;
         verify(!a.input.activeFocus);
         const flick = frame.contentItem;
@@ -580,17 +579,21 @@ TestCase {
             }
         }
         verify(painted, "texto pintado dentro do quadro");
-        // Rows below the frame, beyond the focus ring outset, hold only the window background.
-        for (const dy of [8, 14, 22]) {
-            for (let dx = 14; dx < 120; dx += 6) {
-                const p = frame.mapToItem(content, dx, frame.height + dy);
-                sameColor(image.pixel(Math.round(p.x), Math.round(p.y)), contract.canvasColor, "abaixo do quadro dx=" + dx + " dy=" + dy);
+        // At top scroll, overflowing text would appear below the frame, beyond the ring outset.
+        if (!data.toEnd) {
+            for (const dy of [8, 14, 22]) {
+                for (let dx = 14; dx < 120; dx += 6) {
+                    const p = frame.mapToItem(content, dx, frame.height + dy);
+                    sameColor(image.pixel(Math.round(p.x), Math.round(p.y)), contract.canvasColor, "abaixo do quadro dx=" + dx + " dy=" + dy);
+                }
             }
         }
-        // Rows above the frame as well.
-        for (const dy of [-8, -14]) {
-            const p = frame.mapToItem(content, 20, dy);
-            sameColor(image.pixel(Math.round(p.x), Math.round(p.y)), contract.canvasColor, "acima do quadro dy=" + dy);
+        // At end scroll, overflowing text would appear above the frame.
+        for (const dy of [-8, -12, -16]) {
+            for (let dx = 14; dx < 120; dx += 6) {
+                const p = frame.mapToItem(content, dx, dy);
+                sameColor(image.pixel(Math.round(p.x), Math.round(p.y)), contract.canvasColor, "acima do quadro dx=" + dx + " dy=" + dy);
+            }
         }
     }
 }
