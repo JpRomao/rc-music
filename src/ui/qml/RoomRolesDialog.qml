@@ -406,6 +406,7 @@ AuroraDialog {
                 font.pixelSize: dialog.contract.typeBody
                 font.weight: roleButton.checked ? Font.DemiBold : Font.Normal
                 color: dialog.contract.textPrimaryColor
+                Accessible.ignored: true
             }
             Text {
                 Layout.fillWidth: true
@@ -415,6 +416,7 @@ AuroraDialog {
                 font.family: dialog.contract.bodyFontFamily
                 font.pixelSize: dialog.contract.typeCaption
                 color: dialog.contract.textSecondaryColor
+                Accessible.ignored: true
             }
         }
 

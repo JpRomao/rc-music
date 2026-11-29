@@ -422,6 +422,11 @@ TestCase {
         verify(dj, "DJ is in the list");
         compare(dj.Accessible.name, "DJ");
         compare(dj.Accessible.description, "2 pessoas com este cargo");
+        // The button already carries the name and the holders: its texts stay out of the reader.
+        const djTexts = descendants(dj.contentItem, []).filter(item => item.text !== undefined);
+        compare(djTexts.map(item => item.text), ["DJ", "2 pessoas com este cargo"]);
+        for (const text of djTexts)
+            verify(text.Accessible.ignored, "ignored: " + text.text);
         verify(findItem(list, "room-role-1").checked, "the initial role starts chosen");
         verify(!dj.checked);
         dj.forceActiveFocus(Qt.TabFocusReason);
