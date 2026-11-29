@@ -160,7 +160,9 @@ Item {
                 Accessible.name: playlistsText.savedPlaylists
                 Accessible.focusable: activeFocusOnTab
                 Accessible.focused: activeFocus
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: AccessibleScrollBar {
+                    contract: root.contract
+                }
 
                 function indexOfId(id) {
                     const rows = root.chooserShown ? root.playlists.playlists : [];
@@ -642,7 +644,9 @@ Item {
                             Accessible.name: playlistsText.tracks
                             Accessible.focusable: activeFocusOnTab
                             Accessible.focused: activeFocus
-                            ScrollBar.vertical: ScrollBar {}
+                            ScrollBar.vertical: AccessibleScrollBar {
+                                contract: root.contract
+                            }
 
                             function moveCursor(index) {
                                 if (count === 0)

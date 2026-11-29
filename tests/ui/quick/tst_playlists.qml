@@ -1272,6 +1272,18 @@ TestCase {
         tryVerify(() => !shell.isInside(shell.activeFocusItem, page().contentItem), 2000, "the next Tab leaves the page");
         compare(backend.calls.length, 0);
     }
+    // Both lists scroll with the contract's bar, like every Aurora list: its thumb and, in high contrast, its opaque track.
+    function test_listsUseTheAccessibleScrollBar() {
+        openPanel();
+        for (const name of ["playlists-list", "playlist-entries"]) {
+            const list = findChild(shell, name);
+            verify(list && list.visible, name);
+            const bar = list.ScrollBar.vertical;
+            verify(bar, name);
+            verify(bar.contract === page().contract, name + " uses AccessibleScrollBar");
+            verify(!bar.activeFocusOnTab, name);
+        }
+    }
     function test_entriesShowTagTitlesAndMissingFiles() {
         backend.entries = backend.entries.concat([
             {
