@@ -1346,6 +1346,11 @@ TestCase {
         verify(confirmation.visible);
         verify(cancel.activeFocus, "the dialog keeps the focus: " + shell.activeFocusItem);
         verify(!primary.activeFocus);
+        // Not even the failure itself takes the focus out of an open dialog.
+        shell.revealDownloadFinalSaveFailure(true);
+        verify(confirmation.visible);
+        verify(cancel.activeFocus, "the failure leaves the dialog's focus alone: " + shell.activeFocusItem);
+        verify(!primary.activeFocus);
         // Without a dialog, an open page keeps whatever has the focus: only the failure itself moves it.
         keyClick(Qt.Key_Escape);
         tryCompare(confirmation, "visible", false);
