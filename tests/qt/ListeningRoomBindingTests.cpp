@@ -1223,6 +1223,21 @@ class ListeningRoomBindingTests final : public QObject {
         QCOMPARE(uploads().size(), std::size_t{1});
         QVERIFY(!binding->uploading());
 
+        // A dialog that fails, and a host that refuses the transfer, both ask to try again.
+        binding->dismissError();
+        QVERIFY(binding->roomUploadOwnTrack());
+        f.upload_picker.complete({AudioFilesSelectionStatus::Failed, {}});
+        QCOMPARE(binding->errorText(), QStringLiteral("Não foi possível enviar a sua faixa. Tente novamente."));
+        QVERIFY(!binding->uploading());
+        binding->dismissError();
+        QVERIFY(binding->roomUploadOwnTrack());
+        f.catalog.size_override.reset();
+        f.upload_picker.complete({AudioFilesSelectionStatus::Selected, {mine}});
+        QCOMPARE(uploads().size(), std::size_t{2});
+        QVERIFY(host_side->sendControl(RoomIntentRejected{uploads().back().request_id, IntentRejection::UnknownItem}));
+        QCOMPARE(binding->errorText(), QStringLiteral("Não foi possível enviar a sua faixa. Tente novamente."));
+        QVERIFY(!binding->uploading());
+
         // A cancelled dialog sends nothing; leaving with the dialog open closes it.
         QVERIFY(binding->roomUploadOwnTrack());
         f.upload_picker.complete({AudioFilesSelectionStatus::Cancelled, {}});
