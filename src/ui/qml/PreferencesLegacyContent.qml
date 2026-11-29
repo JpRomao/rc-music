@@ -18,6 +18,8 @@ ColumnLayout {
     readonly property bool popupOpen: false
     readonly property bool changeDownloadDirectoryEnabled: changeDownloadDirectoryButton.enabled
     readonly property Item defaultAppsSettingsFeedbackItem: defaultAppsSettingsFeedback
+    // The fixture does not announce the saved nickname.
+    readonly property Item profileFeedbackItem: null
     property alias nicknameText: profileNicknameField.text
 
     spacing: root.panel.contract.spacingUnit * 2
@@ -378,7 +380,7 @@ ColumnLayout {
                 objectName: "preferences-profile-unavailable"
                 Layout.fillWidth: true
                 visible: root.panel.profileSectionAvailable && !root.panel.profileEditable
-                text: profileLabels.unavailable
+                text: profileLabels.legacyUnavailable
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
                 color: root.panel.contract.textSecondaryColor
@@ -452,7 +454,7 @@ ColumnLayout {
                 objectName: "preferences-profile-feedback"
                 Layout.fillWidth: true
                 visible: root.panel.profileEditable && text.length > 0
-                text: root.panel.profileNicknameRejected ? profileLabels.saveFailed : (root.panel.profileDraftInvalid ? profileLabels.nicknameInvalid : (root.panel.profileNicknameSaved ? profileLabels.nicknameSaved : ""))
+                text: root.panel.profileNicknameRejected ? profileLabels.saveFailed : (root.panel.profileDraftInvalid ? profileLabels.legacyNicknameInvalid : (root.panel.profileNicknameSaved ? profileLabels.nicknameSaved : ""))
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
                 font.pixelSize: root.panel.contract.typeCaption
@@ -489,6 +491,8 @@ ColumnLayout {
                 Layout.preferredWidth: implicitWidth
                 Layout.preferredHeight: implicitHeight
                 contract: root.panel.contract
+                // The fixture dialog is drawn on the raised surface.
+                avatarBackgroundColor: root.panel.contract.surfaceRaisedColor
                 optionObjectName: "preferences-"
                 avatarCount: root.panel.profileEditable ? root.panel.profile.avatarCount : 0
                 selectedIndex: root.panel.profileEditable ? root.panel.profile.avatarIndex : -1

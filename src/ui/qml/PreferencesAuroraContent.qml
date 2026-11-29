@@ -8,9 +8,7 @@ import MusicPlayer.M0
 // The Aurora Settings page: editorial header, a column of tabs and one section card at a time.
 // PreferencesPanel keeps the state and the rules; this item draws them and answers the calls the
 // panel makes through its content facade (focusFirst, nicknameText and kin).
-// The General, Playback, Appearance and Downloads sections are the Aurora ones. Profile is, for now, a
-// copy of the section of PreferencesLegacyContent as the inline page drew it; it is rewritten in its own
-// task of the redesign.
+// Every section is drawn here with the Aurora pieces; nothing is shared with PreferencesLegacyContent.
 ColumnLayout {
     id: root
 
@@ -21,6 +19,8 @@ ColumnLayout {
     readonly property bool popupOpen: audioOutputChoice.popup !== null && audioOutputChoice.popup.visible
     readonly property bool changeDownloadDirectoryEnabled: changeDownloadDirectoryButton.enabled
     readonly property Item defaultAppsSettingsFeedbackItem: defaultAppsSettingsFeedback
+    // The result of a saved nickname, which the panel announces.
+    readonly property Item profileFeedbackItem: profileFeedback
     property alias nicknameText: profileNicknameField.text
 
     // Room for the focus ring of the controls at the edges: the page viewport clips what passes it.
@@ -526,6 +526,7 @@ ColumnLayout {
                         Layout.fillWidth: true
                         contract: root.panel.contract
                         controlId: "preferences-download-directory"
+                        rowObjectName: "preferences-row-download-directory"
                         label: labels.downloadDirectory
                         stacked: true
                         last: true
@@ -582,155 +583,178 @@ ColumnLayout {
                 }
                 ColumnLayout {
                     id: profileSection
-                    spacing: root.panel.contract.spacingUnit
-                    Text {
-                        objectName: "preferences-profile-unavailable"
+                    spacing: 0
+
+                    // A profile that cannot be read stays as it is: the notice replaces everything below.
+                    AuroraNotice {
                         Layout.fillWidth: true
-                        Layout.topMargin: root.panel.contract.spacingUnit * 2
-                        visible: root.panel.profileSectionAvailable && !root.panel.profileEditable
+                        Layout.topMargin: 14
+                        Layout.bottomMargin: 14
+                        contract: root.panel.contract
+                        controlId: "preferences-profile-unavailable"
+                        tone: AuroraNotice.Warning
                         text: profileLabels.unavailable
-                        textFormat: Text.PlainText
-                        wrapMode: Text.WordWrap
-                        color: root.panel.contract.textSecondaryColor
-                        Accessible.role: Accessible.StaticText
-                        Accessible.id: objectName
-                        Accessible.name: text
+                        visible: root.panel.profileSectionAvailable && !root.panel.profileEditable
                     }
+                    // The top: the big round avatar and the saved nickname.
                     RowLayout {
                         Layout.fillWidth: true
-                        Layout.topMargin: root.panel.contract.spacingUnit * 2
+                        Layout.topMargin: 18
+                        Layout.bottomMargin: 18
                         visible: root.panel.profileEditable
-                        spacing: root.panel.contract.spacingUnit * 2
-                        ListenerAvatar {
+                        spacing: 16
+
+                        AuroraAvatar {
                             objectName: "preferences-profile-avatar"
-                            size: 56
+                            contract: root.panel.contract
+                            size: 64
                             source: root.panel.profileEditable ? root.panel.profile.avatarSource : ""
                         }
-                        ColumnLayout {
+                        Text {
+                            objectName: "preferences-profile-name"
                             Layout.fillWidth: true
-                            spacing: root.panel.contract.spacingUnit
-                            Text {
-                                Layout.fillWidth: true
-                                text: profileLabels.nickname
-                                textFormat: Text.PlainText
-                                color: root.panel.contract.textPrimaryColor
-                                Accessible.ignored: true
-                            }
-                            RowLayout {
-                                Layout.fillWidth: true
-                                TextField {
-                                    id: profileNicknameField
-                                    objectName: "preferences-profile-nickname"
-                                    Layout.fillWidth: true
-                                    implicitHeight: root.panel.contract.controlTargetPreferred
-                                    maximumLength: 128
-                                    selectByMouse: true
-                                    activeFocusOnTab: true
-                                    color: root.panel.contract.textPrimaryColor
-                                    selectionColor: root.panel.contract.accentColor
-                                    selectedTextColor: root.panel.contract.accentTextColor
-                                    Accessible.role: Accessible.EditableText
-                                    Accessible.id: objectName
-                                    Accessible.name: profileLabels.nickname
-                                    Accessible.description: profileFeedback.visible ? profileFeedback.text : ""
-                                    Accessible.focusable: enabled
-                                    Accessible.focused: activeFocus
-                                    onTextEdited: {
-                                        root.panel.profileNicknameRejected = false;
-                                        root.panel.profileNicknameSaved = false;
-                                    }
-                                    onAccepted: root.panel.saveProfileNickname()
-                                    background: Rectangle {
-                                        color: root.panel.contract.surfaceColor
-                                        radius: root.panel.contract.radiusSmall
-                                        border.width: profileNicknameField.activeFocus ? 3 : 1
-                                        border.color: profileNicknameField.activeFocus ? root.panel.contract.focusColor : (root.panel.profileDraftInvalid ? root.panel.contract.errorColor : root.panel.contract.borderColor)
-                                    }
-                                }
-                                AccessibleTransportButton {
-                                    objectName: "preferences-profile-save"
-                                    contract: root.panel.contract
-                                    text: profileLabels.saveNickname
-                                    accessibleName: profileLabels.saveNickname
-                                    enabled: root.panel.profileDraftValid && profileNicknameField.text !== root.panel.profile.nickname && !root.panel.presenter.exiting
-                                    onClicked: root.panel.saveProfileNickname()
-                                }
-                            }
+                            text: root.panel.profileEditable ? root.panel.profile.nickname : ""
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
+                            font.family: root.panel.contract.headingFontFamily
+                            font.pixelSize: 24
+                            font.weight: Font.DemiBold
+                            color: root.panel.contract.textPrimaryColor
+                            Accessible.role: Accessible.StaticText
+                            Accessible.id: objectName
+                            Accessible.name: text
                         }
                     }
-                    Text {
-                        id: profileFeedback
-                        objectName: "preferences-profile-feedback"
+                    Rectangle {
+                        objectName: "preferences-profile-divider"
                         Layout.fillWidth: true
-                        visible: root.panel.profileEditable && text.length > 0
-                        text: root.panel.profileNicknameRejected ? profileLabels.saveFailed : (root.panel.profileDraftInvalid ? profileLabels.nicknameInvalid : (root.panel.profileNicknameSaved ? profileLabels.nicknameSaved : ""))
-                        textFormat: Text.PlainText
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: root.panel.contract.typeCaption
-                        color: root.panel.profileNicknameRejected || root.panel.profileDraftInvalid ? root.panel.contract.errorColor : root.panel.contract.textSecondaryColor
-                        Accessible.role: Accessible.AlertMessage
-                        Accessible.id: objectName
-                        Accessible.name: text
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        Layout.topMargin: root.panel.contract.spacingUnit
+                        Layout.preferredHeight: 1
                         visible: root.panel.profileEditable
-                        text: profileLabels.avatar
-                        textFormat: Text.PlainText
-                        color: root.panel.contract.textPrimaryColor
+                        color: root.panel.contract.highContrast ? root.panel.contract.borderColor : root.panel.contract.dividerColor
                         Accessible.ignored: true
                     }
-                    Text {
-                        objectName: "preferences-profile-custom-avatar-note"
+                    SettingsRow {
+                        id: nicknameRow
                         Layout.fillWidth: true
-                        visible: root.panel.profileEditable && root.panel.profile.avatarIndex < 0
-                        text: profileLabels.customAvatarActive
-                        textFormat: Text.PlainText
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: root.panel.contract.typeCaption
-                        color: root.panel.contract.textSecondaryColor
-                        Accessible.role: Accessible.StaticText
-                        Accessible.id: objectName
-                        Accessible.name: text
-                    }
-                    AvatarPicker {
-                        objectName: "preferences-profile-avatar-picker"
-                        visible: root.panel.profileEditable
-                        Layout.preferredWidth: implicitWidth
-                        Layout.preferredHeight: implicitHeight
                         contract: root.panel.contract
-                        optionObjectName: "preferences-"
-                        avatarCount: root.panel.profileEditable ? root.panel.profile.avatarCount : 0
-                        selectedIndex: root.panel.profileEditable ? root.panel.profile.avatarIndex : -1
-                        onAvatarChosen: index => {
-                            if (root.panel.opened && root.panel.section === 4 && root.panel.profileEditable && !root.panel.presenter.exiting)
-                                root.panel.profile.chooseBundledAvatar(index);
+                        controlId: "nickname"
+                        label: profileLabels.nickname
+                        stacked: true
+                        visible: root.panel.profileEditable
+
+                        RowLayout {
+                            width: nicknameRow.controlWidth
+                            spacing: 12
+
+                            AuroraTextField {
+                                id: profileNicknameField
+                                Layout.fillWidth: true
+                                Layout.alignment: Qt.AlignTop
+                                contract: root.panel.contract
+                                controlId: "preferences-profile-nickname"
+                                label: profileLabels.nickname
+                                maximumLength: 128
+                                // The failed save, then the invalid draft, under the field.
+                                errorText: profileLabels.nicknameError(root.panel.profileNicknameRejected, root.panel.profileDraftInvalid)
+                                onAccepted: root.panel.saveProfileNickname()
+                            }
+                            AuroraButton {
+                                id: profileSaveButton
+                                Layout.alignment: Qt.AlignTop
+                                contract: root.panel.contract
+                                controlId: "preferences-profile-save"
+                                kind: AuroraButton.Tonal
+                                iconName: "check"
+                                text: profileLabels.saveNickname
+                                // As before, on while there is a valid change to save; after a save by mouse it keeps the focus
+                                // (and so stays on) until the focus leaves, as the more button of AuroraNotice does.
+                                enabled: !root.panel.presenter.exiting && root.panel.profileDraftValid && (profileNicknameField.text !== root.panel.profile.nickname || profileSaveButton.activeFocus)
+                                onClicked: {
+                                    if (profileNicknameField.text !== root.panel.profile.nickname)
+                                        root.panel.saveProfileNickname();
+                                }
+                            }
+                        }
+                        // Editing the nickname hides the result and the error of the last save.
+                        Connections {
+                            target: profileNicknameField.input
+                            function onTextEdited() {
+                                root.panel.profileNicknameRejected = false;
+                                root.panel.profileNicknameSaved = false;
+                            }
+                        }
+                        AuroraFeedback {
+                            id: profileFeedback
+                            objectName: "preferences-profile-feedback"
+                            contract: root.panel.contract
+                            maximumWidth: nicknameRow.controlWidth
+                            tone: AuroraFeedback.Success
+                            text: profileLabels.nicknameSaved
+                            visible: root.panel.profileEditable && root.panel.profileNicknameSaved
+                            Accessible.id: objectName
                         }
                     }
-                    AccessibleTransportButton {
-                        id: customAvatarButton
-                        objectName: "preferences-profile-custom-avatar"
-                        visible: root.panel.profileEditable
-                        contract: root.panel.contract
-                        text: profileLabels.customAvatar
-                        accessibleName: profileLabels.customAvatar
-                        enabled: root.panel.profileEditable && !root.panel.avatarImagePickerOpen && !root.panel.presenter.exiting
-                        onClicked: root.panel.chooseCustomAvatar()
-                    }
-                    Text {
-                        objectName: "preferences-profile-custom-avatar-feedback"
+                    SettingsRow {
+                        id: avatarRow
                         Layout.fillWidth: true
-                        Layout.bottomMargin: root.panel.contract.spacingUnit * 2
-                        visible: root.panel.profileEditable && root.panel.customAvatarRejected
-                        text: profileLabels.customAvatarRejected
-                        textFormat: Text.PlainText
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: root.panel.contract.typeCaption
-                        color: root.panel.contract.errorColor
-                        Accessible.role: Accessible.AlertMessage
-                        Accessible.id: objectName
-                        Accessible.name: text
+                        contract: root.panel.contract
+                        controlId: "avatar"
+                        label: profileLabels.avatar
+                        stacked: true
+                        last: true
+                        visible: root.panel.profileEditable
+
+                        accessory: AuroraButton {
+                            id: customAvatarButton
+                            contract: root.panel.contract
+                            controlId: "preferences-profile-custom-avatar"
+                            kind: AuroraButton.Tonal
+                            compact: true
+                            iconName: "image"
+                            text: profileLabels.customAvatar
+                            enabled: root.panel.profileEditable && !root.panel.avatarImagePickerOpen && !root.panel.presenter.exiting
+                            onClicked: root.panel.chooseCustomAvatar()
+                        }
+
+                        Text {
+                            objectName: "preferences-profile-custom-avatar-note"
+                            width: avatarRow.controlWidth
+                            visible: root.panel.profileEditable && root.panel.profile.avatarIndex < 0
+                            text: profileLabels.customAvatarActive
+                            textFormat: Text.PlainText
+                            wrapMode: Text.WordWrap
+                            font.family: root.panel.contract.bodyFontFamily
+                            font.pixelSize: root.panel.contract.typeCaption
+                            color: root.panel.contract.textSecondaryColor
+                            Accessible.role: Accessible.StaticText
+                            Accessible.id: objectName
+                            Accessible.name: text
+                        }
+                        AvatarPicker {
+                            id: avatarPicker
+                            objectName: "preferences-profile-avatar-picker"
+                            contract: root.panel.contract
+                            optionObjectName: "preferences-"
+                            // As many columns as the card holds, from 4 to 10.
+                            columns: Math.min(10, Math.max(4, Math.floor(avatarRow.controlWidth / avatarPicker.cellSize)))
+                            avatarCount: root.panel.profileEditable ? root.panel.profile.avatarCount : 0
+                            selectedIndex: root.panel.profileEditable ? root.panel.profile.avatarIndex : -1
+                            onAvatarChosen: index => {
+                                if (root.panel.opened && root.panel.section === 4 && root.panel.profileEditable && !root.panel.presenter.exiting)
+                                    root.panel.profile.chooseBundledAvatar(index);
+                            }
+                        }
+                        AuroraFeedback {
+                            objectName: "preferences-profile-custom-avatar-feedback"
+                            contract: root.panel.contract
+                            maximumWidth: avatarRow.controlWidth
+                            tone: AuroraFeedback.Error
+                            text: profileLabels.customAvatarRejected
+                            visible: root.panel.profileEditable && root.panel.customAvatarRejected
+                            Accessible.role: Accessible.AlertMessage
+                            Accessible.id: objectName
+                        }
                     }
                 }
             }

@@ -44,26 +44,8 @@ TestCase {
             return false;
         }
     }
-    QtObject {
-        id: fakeDownloads
-        property url downloadDirectory: "file:///C:/Audio/Downloads"
-        property string downloadDirectoryText: "C:/Audio/Downloads"
-        property string downloadDirectoryStatus: ""
-        property bool downloadDirectoryPending: false
-        property bool canCloseAfterFinalSaveFailure: false
-        property bool canRetryFinalSave: false
-        property bool canArchiveSettled: false
-        property bool canRetryArchive: false
-        property bool canRetryStartup: false
-        property bool canRenewNamespace: false
-        property bool canRetryAdmission: false
-        property string warningText: ""
-        property string statusText: ""
-        property var jobsModel: null
-        function setDownloadDirectory(directory) {
-            return true;
-        }
-    }
+    // The download folder of the full shell: one more of the same fake, kept for the whole file.
+    readonly property QtObject fakeDownloads: downloadsComponent.createObject(testCase)
     // The download folder the page edits, as in tst_preferences: it counts and keeps the folders it is given.
     Component {
         id: downloadsComponent
@@ -111,7 +93,7 @@ TestCase {
             uiContract: testShellUiContract // qmllint disable unqualified
             presenter: testCase.localPresenter
             profile: fakeProfile
-            downloads: fakeDownloads
+            downloads: testCase.fakeDownloads
         }
     }
     // The product wiring: the local presenter's appearance preferences drive this contract (testShellUiContract follows the fixture presenter).
@@ -131,6 +113,7 @@ TestCase {
     }
 
     function init() {
+        verify(fakeDownloads);
         savedClosePreference = localPresenter.closePreference;
         savedRestoreLastSession = localPresenter.restoreLastSession;
         savedSkipBackwardSeconds = localPresenter.skipBackwardSeconds;
@@ -727,7 +710,7 @@ TestCase {
         for (const item of [findChild(theme, "theme-mode-" + theme.currentIndex), findChild(motion, "motion-mode-" + motion.currentIndex)])
             verifyFocusedInView(panel, item);
 
-        shell.downloads = fakeDownloads;
+        shell.downloads = testCase.fakeDownloads;
         const downloadsTab = findChild(panel, "preferences-downloads");
         tryVerify(() => downloadsTab.visible);
         chooseTabByKeyboard(panel, "preferences-downloads", 3);
@@ -1128,15 +1111,24 @@ TestCase {
         compare(localPresenter.themePreference, PlayerPresenter.DarkTheme);
         compare(theme.currentIndex, 2);
         tryVerify(() => contract.darkTheme, 5000, "the dark theme is applied");
+        const darkCanvas = Qt.color(contract.canvasColor);
         keyClick(Qt.Key_Space);
         compare(activatedSpy.count, 2, "Space on the chosen option does not choose again");
         compare(localPresenter.themePreference, PlayerPresenter.DarkTheme);
+        // From Dark, ← chooses Light again: the contract leaves the dark theme, so the Light step is seen to switch it.
+        keyClick(Qt.Key_Left);
+        tryCompare(themeLight, "activeFocus", true);
+        compare(activatedSpy.count, 3);
+        compare(localPresenter.themePreference, PlayerPresenter.LightTheme);
+        compare(theme.currentIndex, 1);
+        tryVerify(() => !contract.darkTheme, 5000, "choosing Light from Dark applies the light theme");
+        verify(!Qt.colorEqual(contract.canvasColor, darkCanvas), "the light canvas is not the dark one: " + contract.canvasColor);
         // After a choice by keyboard, the choice still follows the preference.
         verify(localPresenter.setThemePreference(PlayerPresenter.SystemTheme));
         tryCompare(theme, "currentIndex", 0);
         verify(localPresenter.setThemePreference(PlayerPresenter.LightTheme));
         tryCompare(theme, "currentIndex", 1);
-        compare(activatedSpy.count, 2);
+        compare(activatedSpy.count, 3);
 
         activatedSpy.target = motion;
         activatedSpy.clear();
@@ -1202,7 +1194,7 @@ TestCase {
         tryVerify(() => button.visible);
         verify(inside(folder, findChild(panel, "preferences-section")));
 
-        const row = findChild(panel, "preferences-row-preferences-download-directory");
+        const row = findChild(panel, "preferences-row-download-directory");
         verify(row && row.visible);
         compare(row.label, "Pasta padrão de downloads");
         compare(findChild(row, "settings-row-label").text, "Pasta padrão de downloads");

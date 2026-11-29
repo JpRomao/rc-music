@@ -4,14 +4,18 @@ import QtQuick
 import MusicPlayer.M0
 
 // One Tab stop for the bundled avatars: arrows move, Space or Enter chooses,
-// and a click chooses directly. The chosen avatar keeps a ring; focus adds an outer ring.
+// and a click chooses directly. Each avatar is round; the chosen one keeps the ring of the
+// Aurora avatar, and the focus adds a round ring outside it, inside the cell.
 GridView {
     id: root
     required property ShellUiContract contract
     property int selectedIndex: -1
     property int avatarCount: 20
     property string optionObjectName: ""
+    // Set by the owner from the width it has: Math.min(10, Math.max(4, Math.floor(width / cellSize))).
     property int columns: 10
+    // The color of the ground under the grid: the round avatars cover their corners with it.
+    property color avatarBackgroundColor: contract.surfaceColor
     readonly property int cellSize: contract.controlTargetPreferred + contract.spacingUnit * 2
     signal avatarChosen(int index)
 
@@ -80,28 +84,22 @@ GridView {
         Accessible.focused: focused
         Accessible.onPressAction: root.choose(index)
 
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 1
-            radius: root.contract.radiusMedium
-            color: "transparent"
-            border.width: cell.focused ? 3 : 0
-            border.color: root.contract.focusColor
-            Accessible.ignored: true
-        }
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 5
-            radius: root.contract.radiusSmall + 2
-            color: cell.selected ? root.contract.selectionColor : "transparent"
-            border.width: cell.selected ? 2 : 0
-            border.color: root.contract.accentColor
-            Accessible.ignored: true
-        }
-        ListenerAvatar {
+        AuroraAvatar {
+            objectName: "avatar-option-avatar"
             anchors.centerIn: parent
+            contract: root.contract
             size: root.cellSize - 16
+            backgroundColor: root.avatarBackgroundColor
+            selected: cell.selected
             source: "qrc:/rc_music/avatars/avatar-" + String(cell.index + 1).padStart(2, "0") + ".svg"
+        }
+        // Round, along the edge of the cell: outside the ring of the choice, which sits 4 px around the avatar.
+        AuroraFocusRing {
+            target: cell
+            contract: root.contract
+            inside: true
+            shown: cell.focused
+            targetRadius: width / 2
         }
         MouseArea {
             anchors.fill: parent

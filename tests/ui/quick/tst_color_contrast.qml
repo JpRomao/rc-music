@@ -20,6 +20,15 @@ TestCase {
         }
     }
 
+    // The grid of avatars with the fourth one chosen, on the product contract.
+    Component {
+        id: avatarPickerComponent
+        AvatarPicker {
+            contract: testProductUiContract // qmllint disable unqualified
+            selectedIndex: 3
+        }
+    }
+
     Component {
         id: primaryActionComponent
         AccessibleActionButton {
@@ -1501,6 +1510,34 @@ TestCase {
         verifyContrast(Qt.color(aurora.textSecondaryColor), card, 4.5, "sync difference on the card, " + data.tag);
         const request = composite(Qt.color(aurora.selectionColor), canvas, 1);
         verifyContrast(Qt.color(aurora.textPrimaryColor), request, 4.5, "a request on its card, " + data.tag);
+    }
+
+    function test_profileRingsKeepContrast_data() {
+        return themes();
+    }
+    // The ring of the chosen avatar is a state mark: 3:1 on the ground it is drawn on, the Settings card or the first-use dialog.
+    function test_profileRingsKeepContrast(data) {
+        driver.setSystemAppearance(data.dark, true);
+        const aurora = testProductUiContract; // qmllint disable unqualified
+        tryCompare(aurora, "darkTheme", data.dark);
+        compare(aurora.highContrast, false);
+        const canvas = Qt.darker(aurora.canvasColor, 1);
+        for (const groundName of ["surfaceColor", "surfaceRaisedColor"]) {
+            const picker = createTemporaryObject(avatarPickerComponent, shell.contentItem);
+            verify(picker);
+            verify(picker.avatarBackgroundColor !== undefined, "the picker takes the color of its ground");
+            picker.avatarBackgroundColor = aurora[groundName];
+            tryVerify(() => picker.itemAtIndex(3) !== null);
+            const avatar = findChild(picker.itemAtIndex(3), "avatar-option-avatar");
+            verify(avatar, "the option draws its avatar");
+            verify(Qt.colorEqual(avatar.backgroundColor, aurora[groundName]), "the avatar is drawn on " + groundName);
+            const ring = findChild(avatar, "avatar-selection-ring");
+            verify(ring && ring.visible, "the chosen avatar has its ring");
+            verify(Qt.colorEqual(ring.border.color, aurora.accentColor));
+            const ground = composite(Qt.color(aurora[groundName]), canvas, 1);
+            verifyContrast(Qt.color(ring.border.color), ground, 3, "chosen ring on " + groundName + ", " + data.tag);
+            picker.destroy();
+        }
     }
 
     function test_activityCardInksKeepContrast_data() {

@@ -294,11 +294,7 @@ TestCase {
         tryVerify(() => s.popup.opened);
         const list = s.popup.contentItem;
         tryVerify(() => list.itemAtIndex(0) !== null);
-        let label = null;
-        for (const item of list.itemAtIndex(0).contentItem.children) {
-            if (item instanceof Text)
-                label = item;
-        }
+        const label = findChild(list.itemAtIndex(0), "select-option-label");
         verify(label, "a opção tem um texto");
         compare(label.text, "<b>x</b>");
         compare(label.textFormat, Text.PlainText);

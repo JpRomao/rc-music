@@ -17,6 +17,8 @@ Item {
     property bool last: false
     property bool stacked: false
     default property alias control: slot.data
+    // Na linha empilhada, uma ação da linha toda, à direita do nome e antes do controle na ordem de Tab.
+    property alias accessory: accessorySlot.data
 
     readonly property bool stackedLayout: stacked || width < 480
     // Largura que o controle pode usar: a linha inteira quando empilhada, metade dela lado a lado.
@@ -24,15 +26,18 @@ Item {
     readonly property real verticalPadding: 14
     readonly property real gap: stackedLayout ? 10 : 24
     readonly property real sideBySideHeight: Math.max(texts.height, slot.height)
+    // Altura da linha do nome na linha empilhada: o nome ou a ação ao lado, o que for mais alto.
+    readonly property real headHeight: Math.max(texts.height, accessorySlot.height)
+    readonly property real accessoryWidth: accessorySlot.width > 0 ? accessorySlot.width + gap : 0
 
     objectName: rowObjectName
-    implicitHeight: 2 * verticalPadding + (stackedLayout ? texts.height + gap + slot.height : sideBySideHeight) + (last ? 0 : 1)
+    implicitHeight: 2 * verticalPadding + (stackedLayout ? headHeight + gap + slot.height : sideBySideHeight) + (last ? 0 : 1)
 
     Column {
         id: texts
         x: 0
-        y: root.stackedLayout ? root.verticalPadding : root.verticalPadding + (root.sideBySideHeight - height) / 2
-        width: root.stackedLayout ? root.width : Math.max(0, root.width - slot.width - root.gap)
+        y: root.stackedLayout ? root.verticalPadding + (root.headHeight - height) / 2 : root.verticalPadding + (root.sideBySideHeight - height) / 2
+        width: root.stackedLayout ? Math.max(0, root.width - root.accessoryWidth) : Math.max(0, root.width - slot.width - root.gap)
         spacing: 2
 
         Text {
@@ -60,10 +65,17 @@ Item {
         }
     }
 
+    Row {
+        id: accessorySlot
+        x: root.width - width
+        y: root.verticalPadding + (root.headHeight - height) / 2
+        visible: root.stackedLayout
+    }
+
     Column {
         id: slot
         x: root.stackedLayout ? 0 : root.width - width
-        y: root.stackedLayout ? texts.y + texts.height + root.gap : root.verticalPadding + (root.sideBySideHeight - height) / 2
+        y: root.stackedLayout ? root.verticalPadding + root.headHeight + root.gap : root.verticalPadding + (root.sideBySideHeight - height) / 2
         spacing: 6
     }
 

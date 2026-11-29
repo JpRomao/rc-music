@@ -98,6 +98,7 @@ ComboBox {
         }
         contentItem: Item {
             Text {
+                objectName: "select-option-label"
                 anchors.left: parent.left
                 anchors.right: mark.left
                 anchors.rightMargin: 8

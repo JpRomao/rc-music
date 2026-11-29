@@ -7,9 +7,14 @@ TestCase {
     id: testCase
     name: "ListenerProfile"
     when: windowShown
+    readonly property var driver: testScenarioDriver // qmllint disable unqualified
     readonly property PlayerPresenter localPresenter: testLocalPlayerPresenter // qmllint disable unqualified
     readonly property ShellUiContract productContract: testProductUiContract // qmllint disable unqualified
-    readonly property string invalidNickname: "O apelido precisa ter de 1 a 32 caracteres, numa linha só, sem espaços repetidos nem caracteres especiais."
+    readonly property string invalidNickname: "Use de 1 a 32 caracteres, sem espaços repetidos nem caracteres especiais."
+    // The frozen fixture keeps the texts of the M0 shell.
+    readonly property string unavailableProfile: "Não foi possível ler o seu perfil, ou ele foi criado por uma versão mais nova do RC Music. Ele não será alterado até você fechar o RC Music."
+    readonly property string legacyInvalidNickname: "O apelido precisa ter de 1 a 32 caracteres, numa linha só, sem espaços repetidos nem caracteres especiais."
+    readonly property string legacyUnavailable: "O perfil não pode ser lido ou foi criado por uma versão mais recente do RC Music. Ele não será alterado nesta execução."
     property var shell
 
     QtObject {
@@ -67,6 +72,14 @@ TestCase {
         }
     }
     Component {
+        id: fixtureShellComponent
+        Main {
+            uiContract: testShellUiContract // qmllint disable unqualified
+            presenter: testPlayerPresenter // qmllint disable unqualified
+            profile: fakeProfile
+        }
+    }
+    Component {
         id: shellWithoutProfileComponent
         Main {
             uiContract: testShellUiContract // qmllint disable unqualified
@@ -90,11 +103,11 @@ TestCase {
         localPresenter.setThemePreference(PlayerPresenter.SystemTheme);
         wait(0);
     }
-    function createShell(component) {
+    function createShell(component, width, height) {
         shell = createTemporaryObject(component || shellComponent, null);
         verify(shell);
-        shell.width = 900;
-        shell.height = 640;
+        shell.width = width === undefined ? 900 : width;
+        shell.height = height === undefined ? 640 : height;
         shell.requestActivate();
         tryVerify(() => testCase.shell.active);
         return shell;
@@ -247,8 +260,17 @@ TestCase {
         const tab = findChild(shell, "preferences-profile");
         tryVerify(() => tab && tab.visible);
         mouseClick(tab);
-        tryVerify(() => findChild(shell, "preferences-profile-unavailable").visible);
+        const notice = findChild(shell, "preferences-profile-unavailable");
+        tryVerify(() => notice.visible);
         verify(!findChild(shell, "preferences-profile-nickname").visible);
+        verify(notice instanceof AuroraNotice, "the unavailable profile is an Aurora notice");
+        compare(notice.tone, AuroraNotice.Warning);
+        compare(findChild(notice, "notice-text").text, unavailableProfile);
+        compare(notice.Accessible.name, unavailableProfile);
+        compare(notice.Accessible.id, "preferences-profile-unavailable");
+        verify(!notice.primaryButton.visible && !notice.moreButton.visible, "the notice has no actions");
+        for (const name of ["preferences-profile-avatar", "preferences-profile-name", "preferences-profile-save", "preferences-profile-avatar-picker", "preferences-profile-custom-avatar"])
+            verify(!findChild(shell, name).visible, name + " is hidden while the profile cannot be edited");
     }
 
     function readyProfile(nickname) {
@@ -393,5 +415,389 @@ TestCase {
         verifyContrast(nickname.color, Qt.color(productContract.hoverColor), "nickname on hover");
         verifyContrast(caption.color, Qt.color(productContract.hoverColor), "caption on hover");
         compare(caption.color, Qt.color(productContract.textPrimaryColor));
+    }
+
+    function inside(item, ancestor) {
+        while (item) {
+            if (item === ancestor)
+                return true;
+            item = item.parent;
+        }
+        return false;
+    }
+    function topOf(item) {
+        return item.mapToItem(null, 0, 0).y;
+    }
+    function leftOf(item) {
+        return item.mapToItem(null, 0, 0).x;
+    }
+    function verifyInsideWindow(item) {
+        const point = item.mapToItem(shell.contentItem, 0, 0);
+        verify(point.x >= -0.5 && point.y >= -0.5, item.objectName + " starts inside the window");
+        verify(point.x + item.width <= shell.width + 0.5, item.objectName + " ends inside the window horizontally");
+        verify(point.y + item.height <= shell.height + 0.5, item.objectName + " ends inside the window vertically");
+    }
+    // The Settings page on the Profile section of a ready profile ("Bia", avatar 8).
+    function openProfileSettings(width, height) {
+        readyProfile();
+        createShell(shellComponent, width, height);
+        shell.openPreferences();
+        const panel = findChild(shell, "preferences-panel");
+        tryVerify(() => panel.opened);
+        const tab = findChild(shell, "preferences-profile");
+        tryVerify(() => tab && tab.visible);
+        mouseClick(tab);
+        tryCompare(panel, "section", panel.profileSection);
+        tryVerify(() => findChild(panel, "preferences-profile-nickname").visible);
+        verify(waitForPolish(shell));
+        return panel;
+    }
+    // The round avatar drawn inside an option of the grid.
+    function optionAvatar(option) {
+        return findChild(option, "avatar-option-avatar");
+    }
+    function avatarFile(index) {
+        return "qrc:/rc_music/avatars/avatar-" + String(index + 1).padStart(2, "0") + ".svg";
+    }
+
+    function test_settingsProfileShowsTheAvatarAndNameOnTop() {
+        const panel = openProfileSettings();
+        const contract = panel.contract;
+        const section = findChild(panel, "preferences-section");
+        const avatar = findChild(panel, "preferences-profile-avatar");
+        verify(avatar instanceof AuroraAvatar, "the profile avatar is the round Aurora avatar");
+        verify(avatar.visible);
+        compare(avatar.size, 64);
+        compare(avatar.width, 64);
+        compare(avatar.height, 64);
+        compare(String(avatar.source), String(fakeProfile.avatarSource));
+        verify(Qt.colorEqual(avatar.backgroundColor, contract.surfaceColor), "the corners take the color of the card: " + avatar.backgroundColor);
+        verify(!avatar.selected, "the big avatar has no selection ring");
+        const name = findChild(panel, "preferences-profile-name");
+        verify(name && name.visible);
+        compare(name.text, "Bia");
+        compare(name.textFormat, Text.PlainText);
+        compare(name.font.family, contract.headingFontFamily);
+        compare(name.font.pixelSize, 24);
+        compare(name.elide, Text.ElideRight);
+        compare(name.Accessible.name, "Bia");
+        verify(inside(avatar, section) && inside(name, section));
+        const field = findChild(panel, "preferences-profile-nickname");
+        verify(leftOf(name) >= leftOf(avatar) + avatar.width, "the name sits right of the avatar");
+        verify(topOf(name) < topOf(avatar) + avatar.height && topOf(name) + name.height > topOf(avatar), "the name is on the avatar's line");
+        verify(topOf(avatar) + avatar.height <= topOf(field), "the avatar and the name are above the nickname");
+        const nicknameRow = findChild(panel, "preferences-row-nickname");
+        verify(nicknameRow && inside(field, nicknameRow));
+        compare(findChild(nicknameRow, "settings-row-label").text, "Apelido");
+        verify(nicknameRow.stackedLayout, "the nickname row is stacked");
+        // The top follows the saved profile.
+        fakeProfile.nickname = "Ana";
+        tryCompare(name, "text", "Ana");
+        fakeProfile.avatarIndex = 2;
+        tryVerify(() => String(avatar.source) === avatarFile(2));
+        // A long name is cut, not wrapped.
+        fakeProfile.nickname = "Bia".repeat(10) + " " + "Lima".repeat(6);
+        tryVerify(() => name.truncated, 5000, "a long name ends with an ellipsis");
+        verify(leftOf(name) + name.width <= leftOf(section) + section.width + 0.5);
+    }
+    function test_savingTheNicknameShowsAndAnnouncesTheResult() {
+        const panel = openProfileSettings();
+        const field = findChild(panel, "preferences-profile-nickname");
+        const save = findChild(panel, "preferences-profile-save");
+        const feedback = findChild(panel, "preferences-profile-feedback");
+        const error = findChild(panel, "preferences-profile-nickname-error");
+        verify(save instanceof AuroraButton, "Save nickname is an Aurora button");
+        compare(save.kind, AuroraButton.Tonal);
+        compare(save.iconName, "check");
+        compare(save.text, "Salvar apelido");
+        compare(save.Accessible.name, "Salvar apelido");
+        verify(feedback instanceof AuroraFeedback, "the result is the Aurora feedback");
+        verify(error, "the nickname error has its own place");
+        verify(!save.enabled, "nothing to save yet");
+        verify(!feedback.visible && !error.visible);
+        verify(topOf(save) < topOf(field) + field.height && leftOf(save) >= leftOf(field) + field.width, "Save sits beside the field");
+
+        // Saving with the mouse shows the result, announces it once and keeps the focus on the button.
+        field.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_A, Qt.ControlModifier);
+        typeText("Bia Lima");
+        verify(save.enabled);
+        const before = driver.accessibleAnnouncementCount();
+        mouseClick(save);
+        compare(fakeProfile.nicknames, ["Bia Lima"]);
+        tryVerify(() => feedback.visible);
+        compare(feedback.tone, AuroraFeedback.Success);
+        compare(feedback.text, "Apelido salvo.");
+        compare(findChild(feedback, "feedback-text").text, "Apelido salvo.");
+        compare(feedback.Accessible.name, "Apelido salvo.");
+        compare(driver.accessibleAnnouncementCount(), before + 1);
+        compare(driver.lastAccessibleAnnouncement(), "Apelido salvo.");
+        compare(driver.lastAccessibleAnnouncementPoliteness(), Accessible.Polite);
+        verify(!error.visible);
+        compare(findChild(panel, "preferences-profile-name").text, "Bia Lima");
+        verify(save.activeFocus, "a save by mouse keeps the focus on the button");
+        verify(waitForPolish(shell));
+        verify(topOf(feedback) >= topOf(save) + save.height, "the result is below the button: " + topOf(feedback) + " / " + (topOf(save) + save.height));
+        // Kept on while it holds the focus, the button does not save the same nickname again; it turns off once the focus leaves.
+        mouseClick(save);
+        compare(fakeProfile.nicknames, ["Bia Lima"], "the same nickname is not saved again");
+        compare(driver.accessibleAnnouncementCount(), before + 1);
+        verify(feedback.visible);
+
+        // Editing hides it; Enter saves again and keeps the focus on the field.
+        field.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => !save.enabled, 5000, "with nothing to save, Save turns off once the focus leaves it");
+        keyClick(Qt.Key_End);
+        typeText("x");
+        tryVerify(() => !feedback.visible, 5000, "editing hides the result");
+        keyClick(Qt.Key_Return);
+        compare(fakeProfile.nicknames, ["Bia Lima", "Bia Limax"]);
+        tryVerify(() => feedback.visible);
+        compare(driver.accessibleAnnouncementCount(), before + 2);
+        verify(field.activeFocus, "Enter keeps the focus on the field");
+
+        // A failed save shows its error under the field, not in the result, and announces no success.
+        fakeProfile.saveResult = false;
+        typeText("y");
+        verify(!feedback.visible);
+        keyClick(Qt.Key_Return);
+        compare(fakeProfile.nicknames, ["Bia Lima", "Bia Limax", "Bia Limaxy"]);
+        tryVerify(() => error.visible);
+        compare(error.text, "Não foi possível salvar o perfil. Tente novamente.");
+        verify(!feedback.visible, "the failure is not shown as the result");
+        compare(driver.accessibleAnnouncementCount(), before + 2);
+        compare(field.Accessible.description, "Não foi possível salvar o perfil. Tente novamente.");
+        verify(waitForPolish(shell));
+        verify(topOf(error) >= topOf(field) + field.height, "the error is under the field");
+        verify(Math.abs(leftOf(error) - leftOf(field)) <= 4.5, "the error lines up with the field");
+        verify(leftOf(error) + error.width <= leftOf(save) + 0.5, "the error stays under the field, left of the button");
+
+        // An invalid draft shows its reason in the same place and turns Save off.
+        fakeProfile.saveResult = true;
+        keyClick(Qt.Key_A, Qt.ControlModifier);
+        typeText("Ana  Bia");
+        tryVerify(() => error.visible);
+        compare(error.text, invalidNickname);
+        verify(!save.enabled, "Save is off with an invalid nickname");
+        verify(!feedback.visible);
+        compare(field.Accessible.description, invalidNickname);
+        keyClick(Qt.Key_Return);
+        compare(fakeProfile.nicknames.length, 3, "Enter does not save an invalid nickname");
+    }
+    function test_avatarGridUsesRoundAvatarsWithRings() {
+        const panel = openProfileSettings();
+        const contract = panel.contract;
+        const picker = findChild(panel, "preferences-profile-avatar-picker");
+        tryVerify(() => picker.visible && picker.count === 20);
+        verify(Qt.colorEqual(picker.avatarBackgroundColor, contract.surfaceColor), "the corners take the color of the card");
+        for (let index = 0; index < 20; ++index) {
+            tryVerify(() => picker.itemAtIndex(index) !== null);
+            const option = picker.itemAtIndex(index);
+            compare(option.objectName, "preferences-avatar-option-" + index);
+            const avatar = optionAvatar(option);
+            verify(avatar instanceof AuroraAvatar, "option " + index + " draws a round Aurora avatar");
+            compare(avatar.size, picker.cellSize - 16);
+            compare(String(avatar.source), avatarFile(index));
+            verify(Qt.colorEqual(avatar.backgroundColor, picker.avatarBackgroundColor));
+            compare(avatar.selected, index === 7, "only the chosen avatar is selected");
+            const ring = findChild(avatar, "avatar-selection-ring");
+            compare(ring.visible, index === 7);
+            verify(Qt.colorEqual(ring.border.color, contract.accentColor));
+            compare(option.Accessible.role, Accessible.RadioButton);
+            compare(option.Accessible.name, "Avatar " + (index + 1));
+            compare(option.Accessible.checked, index === 7);
+            const focusRing = findChild(option, "focus-ring");
+            verify(focusRing, "option " + index + " has a focus ring");
+            verify(!focusRing.visible, "no focus ring without the focus");
+        }
+        compare(picker.itemAtIndex(12).Accessible.name, "Avatar 13");
+
+        // The focused option shows a round focus ring, outside the chosen ring and inside its cell.
+        picker.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => picker.activeFocus);
+        compare(picker.currentIndex, 7);
+        const focused = picker.itemAtIndex(7);
+        const focusRing = findChild(focused, "focus-ring");
+        tryVerify(() => focusRing.visible);
+        verify(Qt.colorEqual(focusRing.border.color, contract.focusColor));
+        compare(focusRing.border.width, contract.focusRingWidth);
+        compare(focusRing.radius, focusRing.width / 2, "the focus ring is round");
+        const ringPoint = focusRing.mapToItem(focused, 0, 0);
+        verify(ringPoint.x >= -0.5 && ringPoint.y >= -0.5 && ringPoint.x + focusRing.width <= focused.width + 0.5 && ringPoint.y + focusRing.height <= focused.height + 0.5, "the focus ring stays inside its cell");
+        const chosenRing = findChild(optionAvatar(focused), "avatar-selection-ring");
+        const chosenPoint = chosenRing.mapToItem(focused, 0, 0);
+        verify(ringPoint.x + focusRing.border.width <= chosenPoint.x + 0.5, "the focus ring is outside the chosen ring");
+        verify(ringPoint.y + focusRing.border.width <= chosenPoint.y + 0.5, "the focus ring is outside the chosen ring vertically");
+
+        // The arrows move the focus ring; Space chooses, and the ring of the choice follows.
+        keyClick(Qt.Key_Right);
+        tryVerify(() => findChild(picker.itemAtIndex(8), "focus-ring").visible);
+        verify(!focusRing.visible);
+        compare(fakeProfile.avatarIndex, 7);
+        keyClick(Qt.Key_Space);
+        compare(fakeProfile.avatarIndex, 8);
+        tryVerify(() => optionAvatar(picker.itemAtIndex(8)).selected);
+        verify(!optionAvatar(picker.itemAtIndex(7)).selected);
+        verify(picker.itemAtIndex(8).Accessible.checked);
+        verify(!picker.itemAtIndex(7).Accessible.checked);
+        mouseClick(picker.itemAtIndex(12));
+        compare(fakeProfile.avatarIndex, 12);
+        tryVerify(() => optionAvatar(picker.itemAtIndex(12)).selected);
+        tryVerify(() => findChild(picker.itemAtIndex(12), "focus-ring").visible);
+    }
+    function test_avatarGridFitsTheMinimumWindow_data() {
+        return [
+            {
+                tag: "720x520",
+                width: 720,
+                height: 520
+            },
+            {
+                tag: "1100x700",
+                width: 1100,
+                height: 700
+            }
+        ];
+    }
+    // The grid takes the columns that fit the card, at least 4 and at most 10, and every option can be seen.
+    function test_avatarGridFitsTheMinimumWindow(data) {
+        const panel = openProfileSettings(data.width, data.height);
+        const section = findChild(panel, "preferences-section");
+        const viewport = findChild(panel, "page-viewport");
+        const picker = findChild(panel, "preferences-profile-avatar-picker");
+        const row = findChild(panel, "preferences-row-avatar");
+        verify(row && inside(picker, row));
+        tryVerify(() => picker.visible && picker.count === 20);
+        const columns = picker.columns;
+        verify(columns >= 4 && columns <= 10, "columns: " + columns);
+        verify(columns * picker.cellSize <= row.width + 0.5, columns + " columns fit the row of " + row.width);
+        verify(columns === 10 || (columns + 1) * picker.cellSize > row.width, "as many columns as fit: " + columns + " in " + row.width);
+        compare(picker.width, columns * picker.cellSize);
+        compare(picker.height, Math.ceil(20 / columns) * picker.cellSize);
+        const cardLeft = leftOf(section);
+        verify(leftOf(picker) >= cardLeft - 0.5 && leftOf(picker) + picker.width <= cardLeft + section.width + 0.5, "the grid stays inside the card");
+        verify(topOf(picker) + picker.height <= topOf(section) + section.height + 0.5, "the card holds the whole grid");
+        // The arrows walk the whole grid; the page scrolls to each option in turn, with its focus ring.
+        const ringBleed = 2 + panel.contract.focusRingWidth;
+        picker.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => picker.activeFocus);
+        for (let step = picker.currentIndex; step > 0; --step)
+            keyClick(Qt.Key_Left);
+        compare(picker.currentIndex, 0);
+        for (let index = 0; index < 20; ++index) {
+            if (index > 0)
+                keyClick(Qt.Key_Right);
+            compare(picker.currentIndex, index);
+            const option = picker.itemAtIndex(index);
+            tryVerify(() => findChild(option, "focus-ring").visible, 5000, "option " + index + " shows its focus ring");
+            verify(waitForPolish(shell));
+            tryVerify(() => {
+                const point = option.mapToItem(viewport, 0, 0);
+                return point.x >= -0.5 && point.y >= -0.5 && point.x + option.width <= viewport.width + 0.5 && point.y + option.height <= viewport.height + 0.5;
+            }, 5000, "option " + index + " is inside the page viewport");
+            const point = option.mapToItem(viewport, 0, 0);
+            verify(point.y - ringBleed >= -0.5 && point.y + option.height + ringBleed <= viewport.height + 0.5, "option " + index + " keeps the reveal margin");
+            verifyInsideWindow(option);
+        }
+        compare(fakeProfile.avatarIndex, 7, "walking the grid chooses nothing");
+    }
+    function test_customAvatarButtonAndFeedback() {
+        const panel = openProfileSettings();
+        const button = findChild(panel, "preferences-profile-custom-avatar");
+        verify(button instanceof AuroraButton, "Use your own image is an Aurora button");
+        compare(button.kind, AuroraButton.Tonal);
+        compare(button.iconName, "image");
+        verify(button.compact);
+        compare(button.text, "Usar imagem própria…");
+        compare(button.Accessible.name, "Usar imagem própria…");
+        compare(findChild(button, "button-label").truncated, false);
+        // Beside the "Avatar" name, above the grid.
+        const row = findChild(panel, "preferences-row-avatar");
+        verify(row && inside(button, row));
+        compare(row.label, "Avatar");
+        const label = findChild(row, "settings-row-label");
+        compare(label.text, "Avatar");
+        const picker = findChild(panel, "preferences-profile-avatar-picker");
+        verify(leftOf(button) >= leftOf(label) + label.contentWidth, "the button is right of the name");
+        verify(topOf(button) < topOf(label) + label.height && topOf(button) + button.height > topOf(label), "the button is on the name's line");
+        verify(leftOf(button) + button.width <= leftOf(row) + row.width + 0.5);
+        verify(topOf(button) + button.height <= topOf(picker), "the button is above the grid");
+        // Tab: nickname, then the button (Save is off), then the grid, then out of the page.
+        const field = findChild(panel, "preferences-profile-nickname");
+        field.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        tryCompare(button, "activeFocus", true);
+        keyClick(Qt.Key_Tab);
+        tryCompare(picker, "activeFocus", true);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => !shell.isInside(shell.activeFocusItem, panel.contentItem), 5000, "the grid is the last stop of the page");
+        keyClick(Qt.Key_Backtab);
+        tryCompare(picker, "activeFocus", true);
+        keyClick(Qt.Key_Backtab);
+        tryCompare(button, "activeFocus", true);
+
+        // A refused image shows the error below the grid and gives the focus back to the button.
+        const imagePicker = findChild(shell, "preferences-avatar-image-picker");
+        const feedback = findChild(panel, "preferences-profile-custom-avatar-feedback");
+        verify(!feedback.visible);
+        keyClick(Qt.Key_Return);
+        tryCompare(imagePicker, "visible", true);
+        verify(panel.blockingUiOpen);
+        imagePicker.selectedFile = Qt.resolvedUrl("tst_profile.qml");
+        imagePicker.accept();
+        tryCompare(imagePicker, "visible", false);
+        compare(fakeProfile.customAvatars.length, 1);
+        tryVerify(() => feedback.visible);
+        verify(feedback instanceof AuroraFeedback, "the refusal is the Aurora feedback");
+        compare(feedback.tone, AuroraFeedback.Error);
+        compare(feedback.text, "Não foi possível usar essa imagem. Escolha um PNG ou JPEG de até 2 MiB.");
+        verify(waitForPolish(shell));
+        verify(topOf(feedback) >= topOf(picker) + picker.height, "the refusal is below the grid: " + topOf(feedback) + " / " + (topOf(picker) + picker.height));
+        tryCompare(button, "activeFocus", true);
+
+        // With an image of its own, the note says how to go back to a bundled avatar.
+        const note = findChild(panel, "preferences-profile-custom-avatar-note");
+        verify(!note.visible);
+        fakeProfile.avatarIndex = -1;
+        tryVerify(() => note.visible);
+        compare(note.text, "Você está usando uma imagem própria. Escolha um avatar abaixo para trocar.");
+        compare(note.font.pixelSize, panel.contract.typeCaption);
+        compare(note.font.family, panel.contract.bodyFontFamily);
+        verify(inside(note, row));
+        verify(waitForPolish(shell));
+        verify(topOf(note) + note.height <= topOf(picker), "the note is above the grid");
+        verify(!optionAvatar(picker.itemAtIndex(7)).selected, "no bundled avatar is chosen");
+    }
+    // The frozen fixture keeps the profile texts of the M0 shell, in the first use and in its Settings dialog.
+    function test_fixtureKeepsTheProfileTextsOfToday() {
+        createShell(fixtureShellComponent);
+        waitForSetup();
+        typeText("Ana  Bia");
+        const setupError = findChild(shell, "profile-nickname-error");
+        tryVerify(() => setupError.visible);
+        compare(setupError.text, legacyInvalidNickname);
+        shell.destroy();
+        shell = null;
+        wait(0);
+
+        fakeProfile.needsSetup = false;
+        fakeProfile.available = false;
+        createShell(fixtureShellComponent);
+        shell.openPreferences();
+        const tab = findChild(shell, "preferences-profile");
+        tryVerify(() => tab && tab.visible);
+        mouseClick(tab);
+        const unavailable = findChild(shell, "preferences-profile-unavailable");
+        tryVerify(() => unavailable.visible);
+        compare(unavailable.text, legacyUnavailable);
+        verify(!(unavailable instanceof AuroraNotice), "the fixture keeps its plain text");
+        fakeProfile.available = true;
+        const field = findChild(shell, "preferences-profile-nickname");
+        tryVerify(() => field.visible);
+        field.forceActiveFocus(Qt.TabFocusReason);
+        typeText("Ana  Bia");
+        const feedback = findChild(shell, "preferences-profile-feedback");
+        tryVerify(() => feedback.visible);
+        compare(feedback.text, legacyInvalidNickname);
     }
 }

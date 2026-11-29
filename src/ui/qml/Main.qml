@@ -1377,6 +1377,7 @@ ApplicationWindow {
         y: Math.max(0, (window.height - height) / 2)
         contract: window.uiContract
         profile: window.profile
+        legacyTexts: !window.inlinePages
         fallbackFocusItem: sideNavigation.nowButton
     }
     Shortcut {

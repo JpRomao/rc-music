@@ -14,6 +14,8 @@ Popup {
     property var profile: null
     property Item fallbackFocusItem: null
     property bool saveFailed: false
+    // The frozen fixture keeps the texts of the M0 shell (the legacy keys).
+    property bool legacyTexts: false
     readonly property bool draftValid: profile !== null && profile.acceptsNickname(nicknameField.text)
     readonly property bool draftInvalid: nicknameField.text.length > 0 && !draftValid
     modal: true
@@ -131,7 +133,7 @@ Popup {
             objectName: "profile-nickname-error"
             Layout.fillWidth: true
             visible: root.draftInvalid || root.saveFailed
-            text: root.saveFailed ? labels.saveFailed : labels.nicknameInvalid
+            text: root.saveFailed ? labels.saveFailed : (root.legacyTexts ? labels.legacyNicknameInvalid : labels.nicknameInvalid)
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             font.pixelSize: root.contract.typeCaption
@@ -153,6 +155,9 @@ Popup {
             Layout.preferredWidth: implicitWidth
             Layout.preferredHeight: implicitHeight
             contract: root.contract
+            // As many columns as the dialog holds, from 4 to 10.
+            columns: Math.min(10, Math.max(4, Math.floor(root.availableWidth / cellSize)))
+            avatarBackgroundColor: root.contract.surfaceRaisedColor
             avatarCount: root.profile !== null ? root.profile.avatarCount : 0
             selectedIndex: root.profile !== null ? root.profile.avatarIndex : -1
             onAvatarChosen: index => {

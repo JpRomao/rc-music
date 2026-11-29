@@ -100,8 +100,13 @@ PageSurface {
             return;
         profileNicknameRejected = !profile.setNickname(content.nicknameText);
         profileNicknameSaved = !profileNicknameRejected;
-        if (profileNicknameSaved)
-            content.nicknameText = profile.nickname;
+        if (!profileNicknameSaved)
+            return;
+        content.nicknameText = profile.nickname;
+        // The visible result is announced once per save; the fixture content has none to announce.
+        const feedbackItem = content.profileFeedbackItem;
+        if (feedbackItem !== null && feedbackItem !== undefined)
+            feedbackItem.Accessible.announce(feedbackItem.text, Accessible.Polite);
     }
     function chooseCustomAvatar() {
         if (!opened || section !== 4 || !profileEditable || avatarImagePicker.visible || presenter.exiting)
