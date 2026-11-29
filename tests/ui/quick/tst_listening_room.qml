@@ -2111,7 +2111,10 @@ TestCase {
             verify(dialog);
             tryCompare(dialog, "opened", true);
             compare(findItem(dialog.contentItem, "room-member-permissions-title").text, "Permissões de Lia");
-            compare(findItem(dialog.contentItem, "room-member-override-1").currentIndex, 2, "Pausar is denied for Lia");
+            // The row of Pausar, with Negar chosen, is the point of the scene: it sits whole in the dialog's view.
+            const pause = findItem(dialog.contentItem, "room-member-override-1");
+            compare(pause.currentIndex, 2, "Pausar is denied for Lia");
+            dialog.reveal(pause);
         } else {
             const more = visibleChild("room-host-more");
             mouseClick(more);
