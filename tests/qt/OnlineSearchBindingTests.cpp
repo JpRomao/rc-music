@@ -220,6 +220,55 @@ class OnlineSearchBindingTests final : public QObject {
         QVERIFY(!h.binding.download(QString::fromStdString(first)));
         QVERIFY(h.binding.statusText() != busy);
     }
+    void refusedAdmissionsSayWhatToDo() {
+        Harness h;
+        QVERIFY(h.binding.search(QStringLiteral("lia")));
+        h.complete(found(1));
+        const std::vector<std::pair<DownloadSubmissionError, QString>> cases{
+            {DownloadSubmissionError::Busy,
+             QStringLiteral("Os downloads estão ocupados agora. Confira a Atividade e tente novamente.")},
+            {DownloadSubmissionError::LimitExceeded,
+             QStringLiteral("Há downloads demais agora. Confira a Atividade antes de pedir outro.")},
+            {DownloadSubmissionError::InvalidRequest,
+             QStringLiteral("Não é possível baixar esse vídeo. Escolha outro resultado.")},
+            {DownloadSubmissionError::UnsupportedSource,
+             QStringLiteral("Não é possível baixar esse vídeo. Escolha outro resultado.")},
+            {DownloadSubmissionError::NotAvailable,
+             QStringLiteral("Não foi possível confirmar o pedido. Confira a Atividade antes de tentar novamente.")},
+        };
+        for (const auto& [error, text] : cases) {
+            h.submission.error = error;
+            QVERIFY(!h.binding.download(QString::fromStdString(first)));
+            QCOMPARE(h.binding.statusText(), text);
+            QVERIFY(!at(h.binding, 0).value("requested").toBool());
+        }
+    }
+    void failedSearchesSayToTryAgain() {
+        Harness h;
+        QVERIFY(h.binding.search(QStringLiteral("x")));
+        h.complete({.ticket = 1, .error = OnlineSearchError::Unavailable});
+        QCOMPARE(h.binding.statusText(),
+                 QStringLiteral("A busca online não respondeu. Confira a conexão e tente novamente."));
+        QVERIFY(h.binding.search(QStringLiteral("x")));
+        h.complete({.ticket = 2, .error = OnlineSearchError::TimedOut});
+        QCOMPARE(h.binding.statusText(), QStringLiteral("A busca demorou demais. Tente novamente."));
+        QVERIFY(h.binding.search(QStringLiteral("x")));
+        h.complete({.ticket = 3, .error = OnlineSearchError::Failed});
+        QCOMPARE(h.binding.statusText(), QStringLiteral("A busca devolveu uma resposta inesperada. Tente novamente."));
+        h.state.refuse = true;
+        QVERIFY(!h.binding.lookupLinks(QStringLiteral("https://youtu.be/aB0-_Cd1EF2")));
+        QCOMPARE(h.binding.statusText(), QStringLiteral("Não foi possível consultar os links agora. Tente novamente."));
+    }
+    void anUnavailableSearchSaysWhatItNeeds() {
+        const auto text = QStringLiteral("A busca no YouTube só funciona com o componente de downloads ativo.");
+        OnlineSearchBinding fresh;
+        QCOMPARE(fresh.statusText(), text);
+        Harness h;
+        QVERIFY(h.binding.available());
+        h.binding.setBackend(nullptr, nullptr);
+        QVERIFY(!h.binding.available());
+        QCOMPARE(h.binding.statusText(), text);
+    }
     void pastedLinksAreLookedUpAndKeepTheirLetrasPages() {
         Harness h;
         const auto pasted = QStringLiteral("https://youtu.be/aB0-_Cd1EF2 https://www.letras.mus.br/lia/mar/\n"

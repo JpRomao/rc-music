@@ -90,7 +90,7 @@ struct OnlineSearchBinding::Impl final {
 OnlineSearchBinding::OnlineSearchBinding(QObject* parent) : QObject(parent), impl_(std::make_unique<Impl>()) {
     impl_->timer.setInterval(poll_interval_ms);
     connect(&impl_->timer, &QTimer::timeout, this, &OnlineSearchBinding::pollBackend);
-    impl_->status = tr("A busca online fica disponível quando o componente de downloads do YouTube está ativo.");
+    impl_->status = tr("A busca no YouTube só funciona com o componente de downloads ativo.");
 }
 
 OnlineSearchBinding::~OnlineSearchBinding() {
@@ -113,9 +113,7 @@ void OnlineSearchBinding::setBackend(std::unique_ptr<OnlineSearch> search, Async
     state.query.clear();
     state.searched = false;
     state.leaveLinks();
-    state.status = available()
-                       ? QString{}
-                       : tr("A busca online fica disponível quando o componente de downloads do YouTube está ativo.");
+    state.status = available() ? QString{} : tr("A busca no YouTube só funciona com o componente de downloads ativo.");
     state.updateTimer();
     emit changed();
 }
@@ -191,7 +189,7 @@ bool OnlineSearchBinding::lookupLinks(const QString& text) {
         ticket.reset();
     }
     if (!ticket) {
-        state.status = tr("Não foi possível consultar os links agora. Tente de novo.");
+        state.status = tr("Não foi possível consultar os links agora. Tente novamente.");
         emit changed();
         return false;
     }
@@ -315,11 +313,11 @@ void OnlineSearchBinding::pollBackend() {
             if (outcome->cancelled) {
                 state.status = tr("Busca cancelada.");
             } else if (outcome->error == OnlineSearchError::Unavailable) {
-                state.status = tr("A busca online não respondeu. Confira a conexão e tente de novo.");
+                state.status = tr("A busca online não respondeu. Confira a conexão e tente novamente.");
             } else if (outcome->error == OnlineSearchError::TimedOut) {
-                state.status = tr("A busca demorou demais. Tente de novo.");
+                state.status = tr("A busca demorou demais. Tente novamente.");
             } else if (outcome->error != OnlineSearchError::None) {
-                state.status = tr("A busca devolveu uma resposta inesperada. Tente de novo.");
+                state.status = tr("A busca devolveu uma resposta inesperada. Tente novamente.");
             } else if (state.links_mode) {
                 state.searched = true;
                 // Keep the pasted order and each link's Letras page; a link
@@ -384,14 +382,14 @@ void OnlineSearchBinding::finishAdmission(const DownloadSubmissionResult& result
                            ? tr("“%1” foi para os downloads. Acompanhe em Atividade.").arg(admission.title)
                            : tr("%1 foram para os downloads. Acompanhe em Atividade.").arg(admission.title);
     } else if (result.error == DownloadSubmissionError::Busy) {
-        state.status = tr("A fila de downloads está ocupada. Confira Atividade e tente de novo.");
+        state.status = tr("Os downloads estão ocupados agora. Confira a Atividade e tente novamente.");
     } else if (result.error == DownloadSubmissionError::LimitExceeded) {
-        state.status = tr("A fila de downloads está cheia. Confira Atividade antes de pedir outro.");
+        state.status = tr("Há downloads demais agora. Confira a Atividade antes de pedir outro.");
     } else if (result.error == DownloadSubmissionError::InvalidRequest ||
                result.error == DownloadSubmissionError::UnsupportedSource) {
-        state.status = tr("Os downloads recusaram esse vídeo. Escolha outro resultado.");
+        state.status = tr("Não é possível baixar esse vídeo. Escolha outro resultado.");
     } else {
-        state.status = tr("Não foi possível confirmar o pedido. Confira Atividade antes de tentar de novo.");
+        state.status = tr("Não foi possível confirmar o pedido. Confira a Atividade antes de tentar novamente.");
     }
     state.updateTimer();
     emit changed();
