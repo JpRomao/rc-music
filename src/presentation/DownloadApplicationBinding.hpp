@@ -44,6 +44,10 @@ struct DownloadApplicationBindingOptions final {
     // Optional prompt composition/test seam. The default writes plain text to
     // Qt's clipboard only on explicit user action; tests supply an isolated sink.
     std::function<bool(const QString&)> copy_information{};
+    // Optional composition/test seam that must not throw. The default asks the
+    // desktop to open the checked folder; tests supply a sink that can refuse
+    // it without the warning Qt prints for a refusing URL handler.
+    std::function<bool(const QUrl&)> open_folder{};
 };
 
 // Qt application-thread owner of projection/timer/exit coordination only. The

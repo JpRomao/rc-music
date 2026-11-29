@@ -211,7 +211,9 @@ DownloadApplicationBinding::DownloadApplicationBinding(PlayerPresenter& presente
                      : tr("Escolha uma pasta deste computador em que o RC Music possa gravar, na mesma unidade da "
                           "pasta de downloads padrão.");
         } else if (open) {
-            const bool opened = QDesktopServices::openUrl(QUrl::fromLocalFile(directory));
+            const auto url = QUrl::fromLocalFile(directory);
+            const bool opened =
+                value.options.open_folder ? value.options.open_folder(url) : QDesktopServices::openUrl(url);
             if (!guard)
                 return;
             value.directory_problem = !opened;
