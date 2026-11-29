@@ -1187,7 +1187,7 @@ PageSurface {
                     title: roomText.ownMusicTitle
 
                     AuroraButton {
-                        visible: root.room.canUploadOwnTracks
+                        visible: root.available && root.room.canUploadOwnTracks
                         contract: root.contract
                         controlId: "room-upload-own"
                         kind: AuroraButton.Tonal
