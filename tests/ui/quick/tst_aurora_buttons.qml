@@ -311,6 +311,44 @@ TestCase {
         sameColor(child(b, "icon-button-background").color, contract.accentColor, "fundo");
         sameColor(child(b, "state-mark").color, contract.accentTextColor, "ponto");
     }
+    // An open/close toggle is checkable for the screen reader, but its icon already says the state: no mark, no fill.
+    function test_checkedNotDrawn_data() {
+        return [
+            {
+                tag: "claro",
+                dark: false,
+                highContrast: false
+            },
+            {
+                tag: "escuro",
+                dark: true,
+                highContrast: false
+            },
+            {
+                tag: "alto contraste",
+                dark: false,
+                highContrast: true
+            }
+        ];
+    }
+    function test_checkedNotDrawn(data) {
+        driver.setSystemAppearance(data.dark, false);
+        driver.setHighContrast(data.highContrast, data.highContrast);
+        const b = hostIcon({
+            iconName: "caret-down",
+            text: "Festa",
+            checkable: true,
+            checked: true,
+            drawsChecked: false
+        });
+        verify(b.checked);
+        compare(b.Accessible.checkable, true);
+        compare(b.Accessible.checked, true);
+        verify(!child(b, "state-mark").visible, "sem ponto");
+        sameColor(child(b, "icon-button-background").color, "transparent", "sem preenchimento");
+        compare(child(b, "icon-button-background").border.width, 0);
+        sameColor(child(b, "button-icon").color, contract.textPrimaryColor, "ícone");
+    }
     function test_tooltipShowsName() {
         const b = hostIcon({
             iconName: "close",

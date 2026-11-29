@@ -19,36 +19,40 @@ AbstractButton {
     property int iconSize: 20
     // Motivo do desabilitado ou atalho: vai para o leitor de tela e para a dica.
     property string description
+    // Falso num botão de abrir e fechar: ele segue marcável para o leitor de tela, mas o ícone já diz o estado,
+    // então o ligado não ganha ponto nem preenchimento.
+    property bool drawsChecked: true
+    readonly property bool shownChecked: checked && drawsChecked
 
     // Desabilitado em alto contraste: troca de cor em vez de esmaecer.
     readonly property bool hcDisabled: contract.highContrast && interaction.inactive
-    readonly property bool outlined: contract.highContrast && (tonal || raised) && !checked && !accent
+    readonly property bool outlined: contract.highContrast && (tonal || raised) && !shownChecked && !accent
     readonly property bool hasFill: {
         if (hcDisabled)
             return false;
         if (contract.highContrast)
-            return checked || outlined || accent;
-        return tonal || accent || raised || checked || hovered || down;
+            return shownChecked || outlined || accent;
+        return tonal || accent || raised || shownChecked || hovered || down;
     }
     // Só vale com hasFill; sem preenchimento o fundo fica sem cor.
     readonly property color fillColor: {
         if (contract.highContrast)
-            return checked || accent ? contract.accentColor : contract.canvasColor;
-        let rest = tonal || checked ? contract.selectionColor : contract.hoverColor;
+            return shownChecked || accent ? contract.accentColor : contract.canvasColor;
+        let rest = tonal || shownChecked ? contract.selectionColor : contract.hoverColor;
         if (accent)
             rest = contract.accentColor;
         else if (raised)
             rest = contract.surfaceRaisedColor;
-        if (down || (hovered && (tonal || checked || accent || raised)))
+        if (down || (hovered && (tonal || shownChecked || accent || raised)))
             return interaction.tint(rest);
         return rest;
     }
     readonly property color foregroundColor: {
         if (hcDisabled)
             return contract.disabledTextColor;
-        if (accent || (checked && contract.highContrast))
+        if (accent || (shownChecked && contract.highContrast))
             return contract.accentTextColor;
-        if (checked)
+        if (shownChecked)
             return contract.accentColor;
         return contract.textPrimaryColor;
     }
@@ -119,7 +123,7 @@ AbstractButton {
         radius: control.round ? width / 2 : control.contract.radiusControl
         color: control.hasFill ? control.fillColor : "transparent"
         // Em alto contraste a variante de acento cheia leva sempre o contorno, mesmo sem hover.
-        border.width: control.hcDisabled || control.outlined || (control.contract.highContrast && (control.accent || (control.hovered && !control.checked))) ? 2 : 0
+        border.width: control.hcDisabled || control.outlined || (control.contract.highContrast && (control.accent || (control.hovered && !control.shownChecked))) ? 2 : 0
         border.color: control.hcDisabled ? control.contract.disabledTextColor : (control.contract.highContrast && control.hovered && !control.accent ? control.contract.accentColor : control.contract.textPrimaryColor)
 
         AuroraShadow {
@@ -147,7 +151,7 @@ AbstractButton {
         y: control.height - height - 4
         // Desabilitado em alto contraste, o ponto é a única marca de ligado: ganha a cor de desabilitado.
         color: control.contract.highContrast ? interaction.ink(control.contract.accentTextColor) : control.contract.accentColor
-        visible: control.checked
+        visible: control.shownChecked
     }
 
     AuroraInteraction {
