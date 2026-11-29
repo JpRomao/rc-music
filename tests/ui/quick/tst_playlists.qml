@@ -201,6 +201,16 @@ TestCase {
             playlists: testCase.backend
         }
     }
+    // The product contract follows the theme preference of the local presenter, which the captures need for the dark theme.
+    readonly property PlayerPresenter themePresenter: testLocalPlayerPresenter // qmllint disable unqualified
+    Component {
+        id: productShellComponent
+        Main {
+            uiContract: testProductUiContract // qmllint disable unqualified
+            presenter: testCase.presenter
+            playlists: testCase.backend
+        }
+    }
     function init() {
         scenario = scenarioFactory.createDownloadsScenario();
         verify(scenario && driver && presenter);
@@ -1853,5 +1863,125 @@ TestCase {
                 previousBottom = y + button.height;
             }
         }
+    }
+
+    function test_playlistsCaptures_data() {
+        const rows = [];
+        for (const scene of ["playlist", "menu", "recovery", "delete"]) {
+            for (const size of [[1440, 900], [720, 520]]) {
+                for (const dark of [false, true]) {
+                    rows.push({
+                        tag: scene + "-" + size[0] + "-" + (dark ? "dark" : "light"),
+                        scene: scene,
+                        width: size[0],
+                        height: size[1],
+                        dark: dark
+                    });
+                }
+            }
+        }
+        return rows;
+    }
+    function test_playlistsCaptures(data) {
+        const state = presenter.playbackState;
+        backend.playlists = [
+            {
+                id: "1",
+                name: "Favoritas 日本",
+                count: 4,
+                visibleToRoom: true,
+                coverPaths: ["C:/Music/duplicate.mp3", "C:/Music/other.mp3", "E:/Backup/perdida.mp3"]
+            },
+            {
+                id: "2",
+                name: "Estrada de sábado",
+                count: 12,
+                visibleToRoom: false,
+                coverPaths: ["C:/Music/other.mp3"]
+            },
+            {
+                id: "3",
+                name: "Segunda",
+                count: 0,
+                visibleToRoom: false,
+                coverPaths: []
+            }
+        ];
+        backend.entries = backend.entries.concat([
+            {
+                id: "14",
+                title: "perdida.mp3",
+                path: "E:/Backup/perdida.mp3"
+            }
+        ]);
+        shell.destroy();
+        shell = createTemporaryObject(productShellComponent, null);
+        verify(shell);
+        shell.width = data.width;
+        shell.height = data.height;
+        shell.requestActivate();
+        tryVerify(function () {
+            return testCase.shell.active;
+        });
+        themePresenter.setThemePreference(data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme);
+        tryCompare(shell.uiContract, "darkTheme", data.dark);
+        tryCompare(shell.contentItem, "width", data.width);
+        tryCompare(shell.contentItem, "height", data.height);
+        openPanel();
+        useLibrary({
+            "C:/Music/duplicate.mp3": {
+                recordId: "01.svg",
+                title: "Canção do Mar",
+                artist: "Lia Campos",
+                available: true
+            },
+            "C:/Music/other.mp3": {
+                recordId: "02.svg",
+                title: "Maré Alta",
+                artist: "Lia Campos",
+                available: true
+            },
+            "E:/Backup/perdida.mp3": {
+                recordId: "03.svg",
+                title: "Fio da Manhã",
+                artist: "",
+                available: false
+            }
+        });
+        const gone = rowAt("playlist-entries", 3);
+        tryCompare(findChild(gone, "playlist-entry-title"), "text", "Fio da Manhã");
+        if (data.scene === "playlist") {
+            const hovered = rowAt("playlist-entries", 1);
+            mouseMove(hovered, hovered.width / 2, hovered.height / 2);
+            tryCompare(hovered, "actionsShown", true);
+        } else if (data.scene === "menu") {
+            const list = findChild(shell, "playlist-entries");
+            list.currentIndex = 1;
+            list.forceActiveFocus(Qt.TabFocusReason);
+            tryCompare(list, "activeFocus", true);
+            keyClick(Qt.Key_Menu);
+            openedMenu("playlist-track-menu");
+        } else if (data.scene === "recovery") {
+            backend.hasPendingChange = true;
+            backend.statusText = saveFailure;
+            const notice = findChild(shell, "playlists-recovery");
+            tryCompare(notice, "visible", true);
+            clickVisible(findChild(notice, "playlists-recovery-more"));
+            openedMenu("playlists-recovery-menu");
+        } else {
+            openDelete();
+        }
+        wait(300);
+        verify(waitForPolish(shell));
+        shell.update();
+        verify(waitForRendering(shell.contentItem));
+        const image = grabImage(shell.contentItem);
+        compare(image.width, data.width);
+        compare(image.height, data.height);
+        const artifact = driver.artifactPath("aurora-playlists-" + data.scene + "-" + data.width + "-" + (data.dark ? "dark" : "light") + ".png");
+        if (artifact.length > 0)
+            image.save(artifact);
+        compare(presenter.playbackState, state, "the captures never start or stop the audio");
+        themePresenter.setThemePreference(PlayerPresenter.LightTheme);
     }
 }
