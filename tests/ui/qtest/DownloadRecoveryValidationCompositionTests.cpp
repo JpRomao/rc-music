@@ -704,6 +704,8 @@ class DownloadRecoveryValidationCompositionTests final : public QObject {
             QCOMPARE(autosave.savedRevision(), SessionRevision{0});
             QVERIFY(!canOpenForWriting(final_path));
             QTRY_VERIFY_WITH_TIMEOUT(model->data(index, DownloadJobsModel::CanImportRecoveredRole).toBool(), 5'000);
+            // The confirmation fades out: until it has closed, its scrim takes the press.
+            QTRY_VERIFY_WITH_TIMEOUT(!consent->property("visible").toBool(), 5'000);
             import_button = visualControl(window->contentItem(), QStringLiteral("download-primary"));
             QVERIFY(click(*window, import_button));
             QTRY_VERIFY_WITH_TIMEOUT(consent->property("opened").toBool(), 5'000);

@@ -8,7 +8,7 @@ import MusicPlayer.M0
 // The Aurora Atividade page: editorial header with the folder action, one attention notice,
 // the filters with the archive action, and the list. DownloadsPanel keeps the state and the
 // rules; this item draws them and answers the calls the panel makes (dialogOpen, openDialog
-// and kin). The rows and the dialogs are still the fixture's until their Aurora versions land.
+// and kin).
 ColumnLayout {
     id: root
 
@@ -129,11 +129,39 @@ ColumnLayout {
         const dialog = dialogFor(kind);
         return dialog !== null && dialog.opened;
     }
-    // The opener is kept by the panel, which restores the focus when the dialog closes.
+    // Where a dialog the panel opens with no opener gives the focus back: the archive action, or the notice's ⋯.
+    function defaultOpener(kind) {
+        switch (kind) {
+        case DownloadsPanel.DialogKind.Archive:
+            return archiveButton;
+        case DownloadsPanel.DialogKind.Exit:
+            return attentionMore();
+        }
+        return null;
+    }
+    // The dialog gives the focus back to its opener: the button, or the ⋯ of the menu, it came from.
     function openDialog(kind, opener) {
         const dialog = dialogFor(kind);
-        if (dialog !== null)
-            dialog.open();
+        if (dialog === null)
+            return;
+        dialog.opener = opener ? opener : defaultOpener(kind);
+        dialog.open();
+        if (dialog.opener)
+            dialog.previousFocus = dialog.opener;
+    }
+    // Once the dialog has closed, its opener takes the focus back; when it is gone or off, the fallback decides.
+    function restoreFocus(dialog, target, fallback) {
+        Qt.callLater(function () {
+            if (!root || !root.panel.opened || dialog.visible)
+                return;
+            if (root.usable(target))
+                target.forceActiveFocus(Qt.TabFocusReason);
+            else
+                fallback();
+        });
+    }
+    function focusList() {
+        jobsListView.forceActiveFocus(Qt.TabFocusReason);
     }
     function closeDialog(kind) {
         const dialog = dialogFor(kind);
@@ -602,220 +630,101 @@ ColumnLayout {
         Layout.preferredWidth: 0
         visible: false
 
-        Popup {
+        DownloadInformationDialog {
             id: informationDialog
-            closePolicy: Popup.CloseOnEscape
-            dim: false
-            focus: true
-            modal: true
-            objectName: "download-information-dialog"
-            padding: root.panel.contract.spacingUnit * 3
-            parent: root.panel.parent
-            popupType: Popup.Item
-            width: Math.min(root.panel.width, 600)
-            height: Math.min(root.panel.height, 480)
-            x: root.panel.x + (root.panel.width - width) / 2
-            y: root.panel.y + (root.panel.height - height) / 2
-            background: Rectangle {
-                color: root.panel.contract.surfaceRaisedColor
-                border.color: root.panel.contract.borderColor
-                border.width: root.panel.contract.highContrast ? 2 : 1
-                radius: root.panel.contract.radiusMedium
-            }
-            contentItem: ColumnLayout {
-                Accessible.name: labels.information
-                Accessible.role: Accessible.Dialog
-                spacing: root.panel.contract.spacingUnit * 2
-                ScrollView {
-                    id: informationScroll
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    TextArea {
-                        id: informationDetails
-                        width: informationScroll.availableWidth
-                        objectName: "download-information-text"
-                        text: root.panel.informationText
-                        textFormat: TextEdit.PlainText
-                        readOnly: true
-                        selectByMouse: true
-                        activeFocusOnTab: true
-                        wrapMode: TextEdit.Wrap
-                        color: root.panel.contract.textPrimaryColor
-                        selectionColor: root.panel.contract.accentColor
-                        selectedTextColor: root.panel.contract.accentTextColor
-                        Accessible.name: labels.information
-                        KeyNavigation.tab: copyInformationButton
-                        KeyNavigation.backtab: closeInformationButton
-                        background: Rectangle {
-                            color: root.panel.contract.surfaceColor
-                            border.width: informationDetails.activeFocus ? 3 : 1
-                            border.color: informationDetails.activeFocus ? root.panel.contract.focusColor : root.panel.contract.borderColor
-                            radius: root.panel.contract.radiusSmall
-                        }
-                    }
-                }
-                Text {
-                    Layout.fillWidth: true
-                    objectName: "download-copy-feedback"
-                    text: root.panel.copyFeedback
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    color: root.panel.contract.textPrimaryColor
-                    Accessible.name: text
-                    Accessible.role: Accessible.StaticText
-                }
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: root.panel.contract.spacingUnit
-                    AccessibleTransportButton {
-                        id: copyInformationButton
-                        contract: root.panel.contract
-                        objectName: "download-copy-information"
-                        text: labels.copyInformation
-                        KeyNavigation.tab: closeInformationButton
-                        KeyNavigation.backtab: informationDetails
-                        onClicked: root.panel.copyInformation()
-                    }
-                    AccessibleTransportButton {
-                        id: closeInformationButton
-                        contract: root.panel.contract
-                        objectName: "download-information-close"
-                        text: labels.closeInformation
-                        KeyNavigation.tab: informationDetails
-                        KeyNavigation.backtab: copyInformationButton
-                        onClicked: root.panel.invalidateInformation()
-                    }
-                }
-            }
-            onOpened: informationDetails.forceActiveFocus(Qt.TabFocusReason)
+
+            // Where the focus goes back to: the ⋯ of the card, or the card, that opened the menu.
+            property Item opener: null
+
+            contract: root.panel.contract
+            text: root.panel.informationText
+            copyState: root.panel.copyState
+
+            onCopyRequested: root.panel.copyInformation()
             onClosed: {
                 root.panel.invalidateInformation();
-                const target = root.panel.informationRestoreFocusItem;
                 root.panel.informationRestoreFocusItem = null;
-                Qt.callLater(function () {
-                    if (root.panel.opened && !informationDialog.visible) {
-                        const destination = target && target.visible && target.enabled ? target : jobsListView;
-                        destination.forceActiveFocus(Qt.TabFocusReason);
-                    }
-                });
+                root.restoreFocus(informationDialog, informationDialog.opener, root.focusList);
             }
         }
-        DownloadConfirmation {
+        AuroraConfirmDialog {
             id: archiveConfirmation
 
-            objectName: "downloads-archive-confirmation"
+            property Item opener: null
+
             contract: root.panel.contract
-            host: root.panel
-            title: labels.archive
-            advice: labels.archiveAdvice
-            cancelText: labels.cancel
-            cancelObjectName: "downloads-cancel-archive"
+            controlId: "downloads-archive-confirmation"
+            question: labels.archiveTitle
+            consequence: labels.archiveAdvice
             confirmText: labels.confirmArchive
-            confirmObjectName: "downloads-confirm-archive"
             confirmEnabled: root.panel.archiveConsentCurrent
 
-            onCancelRequested: root.panel.invalidateArchiveConsent()
-            onConfirmRequested: root.panel.confirmArchiveConsent()
+            onConfirmed: root.panel.confirmArchiveConsent()
             onClosed: {
                 root.panel.invalidateArchiveConsent();
-                Qt.callLater(function () {
-                    if (!root.panel.opened || archiveConfirmation.visible)
-                        return;
-                    if (root.usable(archiveButton))
-                        archiveButton.forceActiveFocus(Qt.TabFocusReason);
-                    else
-                        root.focusInitial();
-                });
+                root.restoreFocus(archiveConfirmation, archiveConfirmation.opener, root.focusInitial);
             }
         }
-
-        DownloadConfirmation {
+        AuroraConfirmDialog {
             id: importConfirmation
+
+            property Item opener: null
 
             objectName: "download-import-confirmation"
             contract: root.panel.contract
-            host: root.panel
-            title: labels.importRecovered
-            advice: labels.importRecoveredAdvice
-            adviceObjectName: "download-import-advice"
-            cancelText: labels.cancel
-            cancelObjectName: "download-import-cancel"
+            controlId: "download-import"
+            question: labels.importRecoveredTitle
+            consequence: labels.importRecoveredAdvice
             confirmText: labels.importRecovered
-            confirmObjectName: "download-import-confirm"
             confirmEnabled: root.panel.importConsentCurrent
 
-            onCancelRequested: root.panel.invalidateImportConsent()
-            onConfirmRequested: root.panel.confirmImportConsent()
+            onConfirmed: root.panel.confirmImportConsent()
             onClosed: {
                 root.panel.invalidateImportConsent();
-                const target = root.panel.importRestoreFocusItem;
                 root.panel.importRestoreFocusItem = null;
-                Qt.callLater(function () {
-                    if (root.panel.opened) {
-                        const destination = target && target.visible && target.enabled ? target : jobsListView;
-                        destination.forceActiveFocus(Qt.TabFocusReason);
-                    }
-                });
+                root.restoreFocus(importConfirmation, importConfirmation.opener, root.focusList);
             }
         }
-
-        DownloadConfirmation {
+        AuroraConfirmDialog {
             id: discardConfirmation
+
+            property Item opener: null
 
             objectName: "downloads-discard-confirmation"
             contract: root.panel.contract
-            host: root.panel
-            title: labels.confirmDiscard
-            advice: root.panel.discardConsentWithoutFiles ? labels.discardWithoutFilesAdvice : labels.discardPartialsAdvice
-            adviceObjectName: "download-discard-advice"
-            cancelText: labels.cancelDiscard
-            cancelObjectName: "download-discard-cancel"
+            controlId: "download-discard"
+            question: labels.discardTitle
+            consequence: root.panel.discardConsentWithoutFiles ? labels.discardWithoutFilesAdvice : labels.discardPartialsAdvice
             confirmText: labels.confirmDiscard
-            confirmObjectName: "download-discard-confirm"
+            destructive: true
             confirmEnabled: root.panel.discardConsentCurrent
 
-            onCancelRequested: root.panel.invalidateDiscardConsent()
-            onConfirmRequested: root.panel.confirmDiscardConsent()
+            onConfirmed: root.panel.confirmDiscardConsent()
             onClosed: {
                 root.panel.invalidateDiscardConsent();
-                const target = root.panel.discardRestoreFocusItem;
                 root.panel.discardRestoreFocusItem = null;
-                Qt.callLater(function () {
-                    if (root.panel.opened) {
-                        const destination = target && target.visible && target.enabled ? target : jobsListView;
-                        destination.forceActiveFocus(Qt.TabFocusReason);
-                    }
-                });
+                root.restoreFocus(discardConfirmation, discardConfirmation.opener, root.focusList);
             }
         }
-
-        DownloadConfirmation {
+        AuroraConfirmDialog {
             id: exitConfirmation
 
-            objectName: "downloads-exit-confirmation"
+            property Item opener: null
+
             contract: root.panel.contract
-            host: root.panel
-            title: labels.closeWithoutSave
-            advice: labels.closeWithoutSaveAdvice
+            controlId: "downloads-exit-confirmation"
+            question: labels.closeWithoutSaveTitle
+            consequence: labels.closeWithoutSaveAdvice
             cancelText: labels.keepOpen
-            cancelObjectName: "downloads-cancel-close-without-save"
-            confirmText: labels.closeWithoutSave
-            confirmObjectName: "downloads-confirm-close-without-save"
+            confirmText: labels.closeWithoutSaveAction
+            destructive: true
             confirmEnabled: root.panel.closeWithoutSaveAvailable && root.panel.closeConsentOwner === root.panel.downloads && root.panel.closeConsentWarning === root.panel.warning
 
-            onCancelRequested: root.panel.invalidateCloseConsent()
-            onConfirmRequested: root.panel.confirmCloseWithoutSave()
+            onConfirmed: root.panel.confirmCloseWithoutSave()
             onClosed: {
                 root.panel.closeConsentOwner = null;
                 root.panel.closeConsentWarning = "";
-                // The consent came from the notice's ⋯; the focus goes back there.
-                Qt.callLater(function () {
-                    if (!root.panel.opened || exitConfirmation.visible)
-                        return;
-                    if (!root.focusAttentionMore())
-                        root.focusInitial();
-                });
+                root.restoreFocus(exitConfirmation, exitConfirmation.opener, root.focusInitial);
             }
         }
         DownloadMenu {

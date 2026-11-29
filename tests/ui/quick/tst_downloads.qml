@@ -944,7 +944,7 @@ TestCase {
         const dialog = findChild(shell, "download-information-dialog");
         const text = findChild(shell, "download-information-text");
         const copy = findChild(shell, "download-copy-information");
-        const close = findChild(shell, "download-information-close");
+        const close = findChild(shell, "download-information-dialog-close");
         tryCompare(dialog, "opened", true);
         tryCompare(text, "activeFocus", true);
         compare(text.textFormat, TextEdit.PlainText);
@@ -958,7 +958,7 @@ TestCase {
         verifyTarget(copy);
         keyClick(Qt.Key_Return);
         compare(downloads.copiedIds, ["history-a"]);
-        const feedback = findChild(shell, "download-copy-feedback");
+        const feedback = findChild(findChild(shell, "download-copy-feedback"), "feedback-text");
         compare(feedback.text, "Informações copiadas.");
         compare(feedback.textFormat, Text.PlainText);
         downloads.copyAccepted = false;
@@ -1128,8 +1128,8 @@ TestCase {
         });
         keyClick(Qt.Key_Return);
         const confirmation = findChild(shell, "downloads-archive-confirmation");
-        const cancel = findChild(shell, "downloads-cancel-archive");
-        const confirm = findChild(shell, "downloads-confirm-archive");
+        const cancel = findChild(shell, "downloads-archive-confirmation-cancel");
+        const confirm = findChild(shell, "downloads-archive-confirmation-confirm");
         tryVerify(function () {
             return confirmation.opened && cancel.activeFocus;
         });
@@ -1224,7 +1224,7 @@ TestCase {
         tryVerify(function () {
             return confirmation.opened;
         });
-        const confirm = findChild(shell, "downloads-confirm-close-without-save");
+        const confirm = findChild(shell, "downloads-exit-confirmation-confirm");
         verifyTarget(confirm);
         clickVisible(confirm);
         compare(downloads.unsafeCloses, 1);
@@ -1243,13 +1243,277 @@ TestCase {
         tryVerify(function () {
             return confirmation.opened;
         });
-        clickVisible(findChild(shell, "downloads-confirm-close-without-save"));
+        clickVisible(findChild(shell, "downloads-exit-confirmation-confirm"));
         compare(downloads.unsafeCloses, 1);
         verify(!downloads.exitObservedDuringAbandonment);
         compare(downloads.exitCallsObservedDuringAbandonment, 0);
         verify(!presenter.exiting, "A refused abandonment must not request exit");
         verify(!presenter.exitCommitted);
         compare(scenario.localExitCalls(), 0, "A refused abandonment must not exit the local platform");
+    }
+    // The question and the consequence an Aurora confirmation shows.
+    function dialogTitle(dialog) {
+        return findChild(dialog.contentItem, "dialog-title");
+    }
+    function dialogConsequence(dialog) {
+        return findChild(dialog.contentItem, "confirm-consequence");
+    }
+    function test_archiveConfirmationNamesWhatHappens() {
+        downloads.canArchiveSettled = true;
+        openDownloads();
+        const archive = findChild(shell, "downloads-archive");
+        clickVisible(archive);
+        const dialog = findChild(shell, "downloads-archive-confirmation");
+        verify(dialog);
+        tryCompare(dialog, "opened", true);
+        compare(dialogTitle(dialog).text, "Arquivar downloads encerrados?");
+        const consequence = dialogConsequence(dialog);
+        compare(consequence.text, "Os downloads encerrados saem da lista. Os MP3, as letras salvas e a fila continuam como estão. O RC Music continua lembrando desses pedidos para não baixar o mesmo novamente.");
+        compare(consequence.textFormat, Text.PlainText);
+        const cancel = findChild(shell, "downloads-archive-confirmation-cancel");
+        const confirm = findChild(shell, "downloads-archive-confirmation-confirm");
+        tryCompare(cancel, "activeFocus", true);
+        compare(cancel.text, "Cancelar");
+        compare(confirm.text, "Arquivar");
+        compare(confirm.kind, AuroraButton.Primary);
+        verify(confirm.enabled);
+        verify(downloads.archiveConsentToken.length > 0);
+        // The history fails to save after the confirmation: the archive action stays, as its retry.
+        downloads.canRetryArchive = true;
+        clickVisible(confirm);
+        // The fake archives only with the token it handed out.
+        compare(downloads.archives, 1);
+        tryCompare(dialog, "visible", false);
+        tryCompare(archive, "activeFocus", true);
+        compare(archive.text, "Tentar arquivar novamente");
+    }
+    function test_recoveredImportConfirmation() {
+        addJob("final-a", "interrupted", "Interrompido", false, false, false, 1);
+        jobs.setProperty(0, "canImportRecovered", true);
+        openDownloads();
+        const action = rowAt(0).primaryControl;
+        clickVisible(action);
+        const dialog = findChild(shell, "download-import-confirmation");
+        verify(dialog);
+        tryCompare(dialog, "opened", true);
+        compare(dialogTitle(dialog).text, "Adicionar à fila?");
+        compare(dialogConsequence(dialog).text, "O MP3 validado vai para a fila, sem começar a tocar. O arquivo continua onde está.");
+        compare(dialogConsequence(dialog).textFormat, Text.PlainText);
+        const cancel = findChild(shell, "download-import-cancel");
+        const confirm = findChild(shell, "download-import-confirm");
+        tryCompare(cancel, "activeFocus", true);
+        compare(cancel.text, "Cancelar");
+        compare(confirm.text, "Adicionar à fila");
+        compare(confirm.kind, AuroraButton.Primary);
+        verify(confirm.enabled);
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+        tryCompare(action, "activeFocus", true);
+        compare(downloads.importedIds.length, 0);
+    }
+    function test_discardConfirmationIsDestructive_data() {
+        return [
+            {
+                tag: "temporaries",
+                withoutFiles: false,
+                consequence: "O RC Music confere os arquivos novamente e pode apagar os temporários deste download que ainda existirem. O MP3 final, se existir, continua. Depois de encerrar todos os itens, você pode arquivar o download."
+            },
+            {
+                tag: "without-files",
+                withoutFiles: true,
+                consequence: "A verificação não encontrou os arquivos deste download. O RC Music confere mais uma vez antes de encerrar. Depois de encerrar todos os itens, você pode arquivar o download."
+            }
+        ];
+    }
+    function test_discardConfirmationIsDestructive(data) {
+        addJob("partials-a", "interrupted", "Interrompido", false, false, false, 0.3);
+        jobs.setProperty(0, "canDiscardPartials", true);
+        jobs.setProperty(0, "recoveryWithoutFiles", data.withoutFiles);
+        openDownloads();
+        const card = rowAt(0);
+        const more = findChild(card, "download-more");
+        const menu = openCardMenuByKeyboard(card);
+        const discard = menuEntry("discard");
+        discard.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryCompare(menu, "visible", false);
+        const dialog = findChild(shell, "downloads-discard-confirmation");
+        verify(dialog);
+        tryCompare(dialog, "opened", true);
+        compare(dialogTitle(dialog).text, "Encerrar a recuperação deste download?");
+        compare(dialogConsequence(dialog).text, data.consequence);
+        compare(dialogConsequence(dialog).textFormat, Text.PlainText);
+        const cancel = findChild(shell, "download-discard-cancel");
+        const confirm = findChild(shell, "download-discard-confirm");
+        tryCompare(cancel, "activeFocus", true);
+        compare(cancel.text, "Cancelar");
+        compare(confirm.text, "Encerrar recuperação");
+        compare(confirm.kind, AuroraButton.DangerFilled);
+        verify(confirm.enabled);
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+        tryCompare(more, "activeFocus", true);
+        compare(downloads.discardedIds.length, 0);
+    }
+    function test_exitConfirmationOffersBack() {
+        downloads.warningText = "Não foi possível salvar o histórico de downloads.";
+        downloads.canCloseAfterFinalSaveFailure = true;
+        openDownloads();
+        const more = findChild(shell, "downloads-attention-more");
+        triggerAttentionItem("downloads-attention-menu-exit");
+        const dialog = findChild(shell, "downloads-exit-confirmation");
+        verify(dialog);
+        tryCompare(dialog, "opened", true);
+        compare(dialogTitle(dialog).text, "Sair sem salvar o histórico?");
+        compare(dialogConsequence(dialog).text, "O histórico de downloads não foi salvo, e as últimas mudanças podem se perder. Nenhum arquivo será apagado.");
+        compare(dialogConsequence(dialog).textFormat, Text.PlainText);
+        const back = findChild(shell, "downloads-exit-confirmation-cancel");
+        const confirm = findChild(shell, "downloads-exit-confirmation-confirm");
+        tryCompare(back, "activeFocus", true);
+        compare(back.text, "Voltar");
+        compare(confirm.text, "Sair sem salvar");
+        compare(confirm.kind, AuroraButton.DangerFilled);
+        keyClick(Qt.Key_Return);
+        tryCompare(dialog, "visible", false);
+        tryCompare(more, "activeFocus", true);
+        compare(downloads.unsafeCloses, 0);
+        verify(!presenter.exiting);
+        triggerAttentionItem("downloads-attention-menu-exit");
+        tryCompare(dialog, "opened", true);
+        clickVisible(confirm);
+        compare(downloads.unsafeCloses, 1);
+        verify(presenter.exitCommitted);
+    }
+    // Each confirmation acts only on the consent it opened with: once that is gone, its confirm is off or the
+    // dialog is closed, and a late confirmed() reaches nothing.
+    function test_confirmationsFollowTheirDownloadAndToken() {
+        addJob("final-a", "interrupted", "Interrompido", false, false, false, 1);
+        jobs.setProperty(0, "canImportRecovered", true);
+        addJob("partials-b", "interrupted", "Interrompido", false, false, false, 0.3);
+        jobs.setProperty(1, "canDiscardPartials", true);
+        downloads.canArchiveSettled = true;
+        openDownloads();
+
+        clickVisible(findChild(shell, "downloads-archive"));
+        const archive = findChild(shell, "downloads-archive-confirmation");
+        tryCompare(archive, "opened", true);
+        const archiveConfirm = findChild(shell, "downloads-archive-confirmation-confirm");
+        downloads.archiveConsentToken = "archive-elsewhere";
+        tryVerify(() => !archiveConfirm.enabled || !archive.visible, 5000, "the archive confirmation follows its token");
+        archive.confirmed();
+        tryCompare(archive, "visible", false);
+        archive.confirmed();
+        compare(downloads.archives, 0);
+
+        triggerCardMenuItem(rowAt(1), "discard");
+        const discard = findChild(shell, "downloads-discard-confirmation");
+        tryCompare(discard, "opened", true);
+        const discardConfirm = findChild(shell, "download-discard-confirm");
+        downloads.discardConsentToken = "discard-elsewhere";
+        tryVerify(() => !discardConfirm.enabled || !discard.visible, 5000, "the discard confirmation follows its token");
+        discard.confirmed();
+        tryCompare(discard, "visible", false);
+        discard.confirmed();
+        compare(downloads.discardedIds.length, 0);
+
+        clickVisible(rowAt(0).primaryControl);
+        const importing = findChild(shell, "download-import-confirmation");
+        tryCompare(importing, "opened", true);
+        const importConfirm = findChild(shell, "download-import-confirm");
+        jobs.remove(0);
+        tryVerify(() => !importConfirm.enabled || !importing.visible, 5000, "the import confirmation follows its download");
+        importing.confirmed();
+        tryCompare(importing, "visible", false);
+        importing.confirmed();
+        compare(downloads.importedIds.length, 0);
+
+        downloads.warningText = "Não foi possível salvar o histórico de downloads.";
+        downloads.canCloseAfterFinalSaveFailure = true;
+        triggerAttentionItem("downloads-attention-menu-exit");
+        const exit = findChild(shell, "downloads-exit-confirmation");
+        tryCompare(exit, "opened", true);
+        const exitConfirm = findChild(shell, "downloads-exit-confirmation-confirm");
+        downloads.warningText = "O histórico mudou.";
+        tryVerify(() => !exitConfirm.enabled || !exit.visible, 5000, "the exit confirmation follows the failure it was opened for");
+        exit.confirmed();
+        tryCompare(exit, "visible", false);
+        exit.confirmed();
+        compare(downloads.unsafeCloses, 0);
+        verify(!presenter.exiting);
+    }
+    function test_informationDialogShowsCopiesAndCloses() {
+        addJob("history-a", "failed", "Falhou", false, false, false, 0);
+        jobs.setProperty(0, "title", "Música %1 日本");
+        openDownloads();
+        const card = rowAt(0);
+        const more = findChild(card, "download-more");
+        const menu = openCardMenuByKeyboard(card);
+        const dialog = findChild(shell, "download-information-dialog");
+        verify(dialog);
+        // The dialog opens only once the menu is gone.
+        const order = [];
+        const menuClosing = function () {
+            order.push(dialog.visible ? "menu-closing-after-dialog" : "menu-closing");
+        };
+        const dialogShown = function () {
+            order.push(menu.visible || menu.opened ? "dialog-before-menu-closed" : "dialog");
+        };
+        menu.aboutToHide.connect(menuClosing);
+        dialog.aboutToShow.connect(dialogShown);
+        const entry = menuEntry("information");
+        entry.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryCompare(dialog, "opened", true);
+        menu.aboutToHide.disconnect(menuClosing);
+        dialog.aboutToShow.disconnect(dialogShown);
+        compare(order, ["menu-closing", "dialog"]);
+        compare(dialogTitle(dialog).text, "Informações do download");
+        const close = findChild(shell, "download-information-dialog-close");
+        verify(close && close.visible);
+        compare(close.Accessible.name, "Fechar");
+        const text = findChild(shell, "download-information-text");
+        tryCompare(text, "activeFocus", true);
+        compare(text.text, downloads.downloadInformation("history-a"));
+        verify(text.text.includes("Música %1 日本"), "the information is shown literally");
+        compare(text.textFormat, TextEdit.PlainText);
+        verify(text.readOnly);
+        compare(text.wrapMode, TextEdit.Wrap);
+        compare(text.Accessible.name, "Informações do download");
+        keyClick(Qt.Key_A, Qt.ControlModifier);
+        compare(text.selectedText, text.text);
+        const copy = findChild(shell, "download-copy-information");
+        compare(copy.text, "Copiar informações");
+        compare(copy.kind, AuroraButton.Tonal);
+        compare(copy.iconName, "copy");
+        const feedback = findChild(shell, "download-copy-feedback");
+        verify(!feedback.visible);
+        keyClick(Qt.Key_Tab);
+        tryCompare(copy, "activeFocus", true);
+        keyClick(Qt.Key_Return);
+        compare(downloads.copiedIds, ["history-a"]);
+        tryCompare(feedback, "visible", true);
+        compare(dialog.copyState, DownloadInformationDialog.CopyState.Copied);
+        compare(findChild(feedback, "feedback-text").text, "Informações copiadas.");
+        compare(feedback.tone, AuroraFeedback.Success);
+        downloads.copyAccepted = false;
+        keyClick(Qt.Key_Return);
+        compare(dialog.copyState, DownloadInformationDialog.CopyState.Failed);
+        compare(findChild(feedback, "feedback-text").text, "Não foi possível copiar as informações.");
+        compare(feedback.tone, AuroraFeedback.Error);
+        verify(Qt.colorEqual(findChild(feedback, "feedback-text").color, shell.uiContract.errorColor));
+        // The text follows its download while the dialog is open; the feedback was about the old text.
+        jobs.setProperty(0, "title", "Música renomeada");
+        tryVerify(() => text.text.includes("Música renomeada"));
+        compare(text.text, downloads.downloadInformation("history-a"));
+        verify(!feedback.visible);
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+        tryCompare(more, "activeFocus", true);
+        // The download that leaves closes the dialog.
+        triggerCardMenuItem(card, "information");
+        tryCompare(dialog, "opened", true);
+        jobs.clear();
+        tryCompare(dialog, "visible", false);
     }
     function test_finishedDownloadsSayWhereTheMp3Went() {
         addJob("in-library", "completed", "Concluído", false, false, false, 1);
@@ -1461,9 +1725,9 @@ TestCase {
         });
         const advice = visibleText(popup.contentItem);
         verify(advice.includes("MP3 final"));
-        verify(advice.includes("temporários ainda presentes"));
-        verify(advice.includes("arquivar o pedido"));
-        compare(findChild(shell, "download-discard-advice").textFormat, Text.PlainText);
+        verify(advice.includes("temporários deste download que ainda existirem"));
+        verify(advice.includes("arquivar o download"));
+        compare(findChild(popup.contentItem, "confirm-consequence").textFormat, Text.PlainText);
         compare(findChild(shell, "download-discard-cancel").Accessible.name, "Cancelar");
         verify(popup.x >= 0 && popup.y >= 0);
         verify(popup.x + popup.width <= shell.width && popup.y + popup.height <= shell.height);
@@ -1498,7 +1762,7 @@ TestCase {
         const confirm = findChild(shell, "download-discard-confirm");
         tryCompare(popup, "opened", true);
         tryCompare(cancel, "activeFocus", true);
-        compare(findChild(shell, "download-discard-advice").text, "A verificação confirmou a ausência dos arquivos locais esperados. O RC Music fará uma nova verificação antes de registrar o encerramento. Depois de encerrar todos os itens, você poderá arquivar o pedido.");
+        compare(findChild(popup.contentItem, "confirm-consequence").text, "A verificação não encontrou os arquivos deste download. O RC Music confere mais uma vez antes de encerrar. Depois de encerrar todos os itens, você pode arquivar o download.");
         compare(downloads.discardedIds.length, 0);
         keyClick(Qt.Key_Tab);
         tryCompare(confirm, "activeFocus", true);
@@ -2094,7 +2358,7 @@ TestCase {
         triggerAttentionItem("downloads-attention-menu-exit");
         const confirmation = findChild(shell, "downloads-exit-confirmation");
         tryCompare(confirmation, "opened", true);
-        const cancel = findChild(confirmation, "downloads-cancel-close-without-save");
+        const cancel = findChild(confirmation, "downloads-exit-confirmation-cancel");
         cancel.forceActiveFocus(Qt.TabFocusReason);
         // Every change of the player state checks the failure again; with a dialog open it leaves the focus alone.
         presenter.stateChanged();
@@ -2189,7 +2453,7 @@ TestCase {
             return confirmation.opened;
         });
         downloads.canCloseAfterFinalSaveFailure = false;
-        const confirm = findChild(shell, "downloads-confirm-close-without-save");
+        const confirm = findChild(shell, "downloads-exit-confirmation-confirm");
         tryVerify(function () {
             return !confirmation.visible || !confirm.enabled;
         });
@@ -2469,11 +2733,11 @@ TestCase {
         tryCompare(cancel, "activeFocus", true);
         compare(downloads.importedIds.length, 0, "Opening consent never imports the audio");
         compare(downloads.releasedIds.length, 0);
-        const advice = findChild(shell, "download-import-advice");
+        const advice = findChild(popup.contentItem, "confirm-consequence");
         verify(advice);
         compare(advice.textFormat, Text.PlainText);
         verify(advice.text.includes("fila"));
-        verify(advice.text.includes("reprodução"));
+        verify(advice.text.includes("sem começar a tocar"));
         verify(!visibleText(popup.contentItem).includes("never-show-me"));
         verify(!visibleText(popup.contentItem).includes("token=secret"));
         keyClick(Qt.Key_Escape);
@@ -2857,7 +3121,7 @@ TestCase {
             function downloadInformation(jobId) {
                 for (let index = 0; index < jobs.count; ++index) {
                     if (jobs.get(index).jobId === jobId)
-                        return "Título: <b>Áudio literal</b>\nID: " + jobId + "\nEstado: failed\nFalha: no-audio\nUnidades na fase: 9007199254740993\nRecuperação: nenhuma";
+                        return "Título: <b>Áudio literal</b> " + jobs.get(index).title + "\nID: " + jobId + "\nEstado: failed\nFalha: no-audio\nUnidades na fase: 9007199254740993\nRecuperação: nenhuma";
                 }
                 return "";
             }

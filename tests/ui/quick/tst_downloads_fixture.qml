@@ -234,6 +234,18 @@ TestCase {
         compare(panel.content.focusAttention(), false);
         compare(shell.activeFocusItem, before);
     }
+    // The exit consent asks its question and names its action without the menu's ellipsis.
+    function test_fixtureExitConfirmationAsksAndNamesItsAction() {
+        backend.canCloseAfterFinalSaveFailure = true;
+        openPage();
+        mouseClick(findChild(shell, "downloads-close-without-save"));
+        const confirmation = openedDialog("downloads-exit-confirmation");
+        compare(confirmation.contentItem.Accessible.name, "Sair sem salvar o histórico?");
+        compare(findChild(shell, "downloads-confirm-close-without-save").text, "Sair sem salvar");
+        mouseClick(findChild(shell, "downloads-cancel-close-without-save"));
+        tryCompare(confirmation, "visible", false);
+        backend.canCloseAfterFinalSaveFailure = false;
+    }
     function test_fixtureCloseReturnsFocusToTheSidebar() {
         const dialog = openPage();
         mouseClick(findChild(shell, "downloads-close"));

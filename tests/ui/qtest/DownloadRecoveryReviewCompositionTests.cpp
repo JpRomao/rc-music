@@ -588,6 +588,9 @@ class DownloadRecoveryReviewCompositionTests final : public QObject {
         QVERIFY(clickMenuItem(*window, QStringLiteral("download-menu-discard")));
         QTRY_VERIFY_WITH_TIMEOUT(!binding.discardConsentToken().isEmpty(), 5'000);
         const auto cancelled_token = binding.discardConsentToken();
+        auto* discard_dialog = root->findChild<QObject*>(QStringLiteral("downloads-discard-confirmation"));
+        QVERIFY(discard_dialog != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(discard_dialog->property("opened").toBool(), 5'000);
         QQuickItem* cancel_button = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(
             (cancel_button = visualControl(window->contentItem(), QStringLiteral("download-discard-cancel"))) &&
@@ -619,6 +622,7 @@ class DownloadRecoveryReviewCompositionTests final : public QObject {
         } else if (change == Interference::CreateFinal) {
             QVERIFY(createPrivateObject(final_path, &replacement, true));
         }
+        QTRY_VERIFY_WITH_TIMEOUT(discard_dialog->property("opened").toBool(), 5'000);
         QQuickItem* confirm_button = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(
             (confirm_button = visualControl(window->contentItem(), QStringLiteral("download-discard-confirm"))) &&

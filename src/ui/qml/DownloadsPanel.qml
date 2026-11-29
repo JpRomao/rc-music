@@ -16,7 +16,9 @@ PageSurface {
     property var informationOwner: null
     property string informationJobId: ""
     property string informationText: ""
-    property string copyFeedback: ""
+    // How the last copy of the information went; the fixture shows it as text.
+    property int copyState: DownloadInformationDialog.CopyState.None
+    readonly property string copyFeedback: copyFeedbackText(copyState)
     property Item informationRestoreFocusItem: null
     property var discardConsentOwner: null
     property string discardConsentJobId: ""
@@ -85,7 +87,7 @@ PageSurface {
         informationOwner = owner;
         informationJobId = jobId;
         informationText = text;
-        copyFeedback = "";
+        copyState = DownloadInformationDialog.CopyState.None;
         informationRestoreFocusItem = opener;
         openDialog(DownloadsPanel.DialogKind.Information, opener);
     }
@@ -93,7 +95,7 @@ PageSurface {
         informationOwner = null;
         informationJobId = "";
         informationText = "";
-        copyFeedback = "";
+        copyState = DownloadInformationDialog.CopyState.None;
         closeDialog(DownloadsPanel.DialogKind.Information);
     }
     function refreshInformation() {
@@ -110,7 +112,7 @@ PageSurface {
         }
         if (informationText !== text) {
             informationText = text;
-            copyFeedback = "";
+            copyState = DownloadInformationDialog.CopyState.None;
         }
     }
     function copyInformation() {
@@ -121,7 +123,16 @@ PageSurface {
         const jobId = informationJobId;
         const copied = owner.copyDownloadInformation(jobId) === true;
         if (dialogOpened(DownloadsPanel.DialogKind.Information) && informationOwner === owner && downloads === owner && informationJobId === jobId)
-            copyFeedback = copied ? labels.copied : labels.copyFailed;
+            copyState = copied ? DownloadInformationDialog.CopyState.Copied : DownloadInformationDialog.CopyState.Failed;
+    }
+    function copyFeedbackText(state: int): string {
+        switch (state) {
+        case DownloadInformationDialog.CopyState.Copied:
+            return labels.copied;
+        case DownloadInformationDialog.CopyState.Failed:
+            return labels.copyFailed;
+        }
+        return "";
     }
 
     function canPromptArchive() {

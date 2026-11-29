@@ -1063,11 +1063,11 @@ ColumnLayout {
             objectName: "downloads-exit-confirmation"
             contract: root.panel.contract
             host: root.panel
-            title: labels.closeWithoutSave
+            title: labels.closeWithoutSaveTitle
             advice: labels.closeWithoutSaveAdvice
             cancelText: labels.keepOpen
             cancelObjectName: "downloads-cancel-close-without-save"
-            confirmText: labels.closeWithoutSave
+            confirmText: labels.closeWithoutSaveAction
             confirmObjectName: "downloads-confirm-close-without-save"
             confirmEnabled: root.panel.closeWithoutSaveAvailable && root.panel.closeConsentOwner === root.panel.downloads && root.panel.closeConsentWarning === root.panel.warning
 
