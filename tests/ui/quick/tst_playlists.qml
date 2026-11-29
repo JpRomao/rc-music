@@ -92,8 +92,7 @@ TestCase {
             return record("discardPending", []);
         }
         function discardUnsavedChange() {
-            record("discardUnsavedChange", []);
-            if (!canRetrySave)
+            if (!record("discardUnsavedChange", []) || !canRetrySave)
                 return false;
             hasPendingChange = false;
             ready = false;
@@ -615,6 +614,26 @@ TestCase {
         compare(lastCall("delete").args[0], "1");
         tryCompare(dialog, "visible", false);
     }
+    function test_confirmedDeleteMovesTheFocusToTheChooserOrNewPlaylist() {
+        openPanel();
+        let dialog = openDelete();
+        clickVisible(findChild(dialog, "playlist-delete-dialog-confirm"));
+        compare(lastCall("delete").args[0], "1");
+        // The binding drops the list; one is left, so the chooser takes the focus.
+        backend.playlists = [backend.playlists[1]];
+        backend.selectedPlaylistId = "2";
+        tryCompare(dialog, "visible", false);
+        tryCompare(findChild(shell, "playlists-list"), "activeFocus", true);
+
+        dialog = openDelete();
+        clickVisible(findChild(dialog, "playlist-delete-dialog-confirm"));
+        compare(lastCall("delete").args[0], "2");
+        // No list is left: Nova playlist takes the focus.
+        backend.playlists = [];
+        backend.selectedPlaylistId = "";
+        tryCompare(dialog, "visible", false);
+        tryCompare(findChild(shell, "playlist-create"), "activeFocus", true);
+    }
     function test_deleteRefusedByTheBindingStaysOpenWithTheReason() {
         openPanel();
         backend.refuse = ["delete"];
@@ -869,6 +888,22 @@ TestCase {
         const dialog = openedDialog("playlist-discard-dialog");
         verify(!menu.visible, "the dialog waits for the menu to close");
         return dialog;
+    }
+    function test_refusedDiscardKeepsTheNoticeAndItsFocus() {
+        openPanel();
+        backend.hasPendingChange = true;
+        const notice = findChild(shell, "playlists-recovery");
+        tryVerify(() => notice.visible);
+        backend.refuse = ["discardUnsavedChange"];
+        const dialog = openDiscardDialog();
+        clickVisible(findChild(dialog, "playlist-discard-dialog-confirm"));
+        lastCall("discardUnsavedChange");
+        tryCompare(dialog, "visible", false);
+        verify(backend.hasPendingChange, "the refused discard keeps the edit");
+        verify(notice.visible, "the notice still offers the recovery");
+        const primary = findChild(notice, "playlists-recovery-primary");
+        tryCompare(primary, "activeFocus", true);
+        verify(shell.isInside(shell.activeFocusItem, notice));
     }
     function test_pendingPlaylistDiscardRequiresExplicitConfirmation() {
         openPanel();
