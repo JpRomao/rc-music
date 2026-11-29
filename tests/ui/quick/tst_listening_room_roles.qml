@@ -1108,6 +1108,12 @@ TestCase {
             addLia();
         }
         createShell();
+        // A playing track: the transport keys have something to act on.
+        driver.enqueueLocalSelection(["C:/Música/Uma.mp3"]);
+        findChild(shell, "open-audio").Accessible.pressAction();
+        tryCompare(localPresenter, "playbackState", PlayerPresenter.Loading);
+        driver.publishLocalPlaying();
+        tryCompare(localPresenter, "playbackState", PlayerPresenter.Playing);
         const panel = openPage();
         let popup = openRoomPopup(data.tag);
         compare(shell.windowContextFree, false, "the window shortcuts stand down");
@@ -1133,6 +1139,14 @@ TestCase {
         tryVerify(() => !popup.visible);
         compare(shell.currentPage, "room");
         verify(panel.visible, "Esc closes only the popup");
+        // Positive control: with the popup gone and the keyboard out of the page, M acts in this shell.
+        findChild(shell, "room").forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(shell, "windowContextFree", true);
+        const muted = localPresenter.muted;
+        keyClick(Qt.Key_M);
+        tryCompare(localPresenter, "muted", !muted);
+        keyClick(Qt.Key_M);
+        tryCompare(localPresenter, "muted", muted);
 
         // Closing the page closes the popup too.
         popup = openRoomPopup(data.tag);
