@@ -572,6 +572,15 @@ ColumnLayout {
             event.accepted = true;
         }
 
+        // The empty list is still a stop: its ring, as the cards wear it, on the list itself and inside its clip.
+        AuroraFocusRing {
+            parent: jobsListView
+            target: jobsListView
+            contract: root.panel.contract
+            inside: true
+            targetRadius: 12
+            shown: jobsListView.navigationFocused && jobsListView.currentItem === null
+        }
         AuroraEmptyState {
             id: emptyState
 

@@ -2123,12 +2123,31 @@ TestCase {
         compare(list.Accessible.role, Accessible.List);
         compare(list.Accessible.name, "Atividade");
         compare(list.Accessible.description, "Nenhum download ainda.");
+        // A stop the eye can find: the list's own ring, as the cards wear it, whole inside the clipped list.
+        const ring = findChild(list, "focus-ring");
+        verify(!ring || !ring.visible, "no ring before the list has the focus");
+        list.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(list, "activeFocus", true);
+        verify(ring && ring.visible, "the focused empty list shows its ring");
+        compare(ring.border.width, 3);
+        verify(Qt.colorEqual(ring.border.color, shell.uiContract.focusColor));
+        const corner = ring.mapToItem(list, 0, 0);
+        verify(corner.x >= -0.5 && corner.y >= -0.5 && corner.x + ring.width <= list.width + 0.5 && corner.y + ring.height <= list.height + 0.5, "the clip of the list does not cut the ring");
         clickVisible(filterOption(3));
         tryCompare(findChild(empty, "empty-title"), "text", "Nenhum download aguardando.");
         compare(list.Accessible.description, "Nenhum download aguardando.");
+        list.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(list, "activeFocus", true);
+        verify(ring.visible, "the ring follows the focus back to the empty list");
         addJob("waiting", "queued", "Aguardando", true, false, true, 0);
         tryCompare(empty, "visible", false);
         compare(list.Accessible.description, "");
+        // Until a card is current the ring stays on the list; then the current card wears it instead.
+        verify(ring.visible, "a focused list without a current card keeps its ring");
+        keyClick(Qt.Key_Home);
+        tryVerify(() => list.currentItem !== null);
+        tryCompare(ring, "visible", false);
+        verify(findChild(list.currentItem, "focus-ring").visible, "the current card wears the ring");
     }
     function test_revokedCloseCapabilityCannotReuseConsent() {
         downloads.canCloseAfterFinalSaveFailure = true;
