@@ -718,6 +718,26 @@ TestCase {
         verify(corner.x >= -0.5, data.tag + ": the left of the ring starts at " + corner.x);
         verify(corner.x + ring.width <= viewport.width + 0.5, data.tag + ": the right of the ring ends at " + (corner.x + ring.width) + " of " + viewport.width);
     }
+    function test_theLinksPlaceholderStaysInsideTheFrameInTheMinimumWindow() {
+        shell.width = 720;
+        shell.height = 520;
+        const panel = openSearch();
+        const area = chooseLinks(panel);
+        // Take the focus away: the placeholder shows while the box is empty either way.
+        findChild(panel, "search-mode-1").forceActiveFocus(Qt.TabFocusReason);
+        verify(waitForPolish(shell));
+        const frame = findChild(panel, "textarea-frame");
+        compare(area.text, "");
+        let placeholder = null;
+        for (let index = 0; index < area.children.length; ++index) {
+            if (area.children[index].text === area.placeholderText)
+                placeholder = area.children[index];
+        }
+        verify(placeholder && placeholder.visible, "the placeholder shows");
+        verify(area.width <= frame.width + 0.5, "the empty box is " + area.width + " wide in a frame of " + frame.width);
+        verify(placeholder.width <= frame.width + 0.5, "the placeholder is " + placeholder.width + " wide in a frame of " + frame.width);
+        verify(placeholder.truncated || placeholder.implicitWidth <= frame.width, "a placeholder wider than the frame is elided");
+    }
     function test_manyLinkIssuesStayReachableInTheMinimumWindow() {
         shell.width = 720;
         shell.height = 520;

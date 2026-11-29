@@ -62,6 +62,10 @@ ColumnLayout {
             hoverEnabled: true
             opacity: interaction.opacity
             wrapMode: TextEdit.NoWrap
+            // The placeholder must not set the width of the empty box: it is elided inside the frame instead.
+            implicitWidth: contentWidth + leftPadding + rightPadding
+            // The frame draws the field; Basic high contrast would add a second border inside it.
+            background: null
             font.family: root.contract.bodyFontFamily
             font.pixelSize: root.contract.typeBody
             color: interaction.inactive && root.contract.highContrast ? root.contract.disabledTextColor : root.contract.textPrimaryColor

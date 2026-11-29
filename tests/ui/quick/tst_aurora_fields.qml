@@ -455,6 +455,8 @@ TestCase {
         const input = child(a, "notes");
         compare(input, a.input);
         compare(input.Accessible.id, "notes");
+        // The frame draws the field, so high contrast cannot add a second border from the Basic background.
+        compare(input.background, null);
         compare(input.Accessible.name, "Links");
         compare(input.placeholderText, "Um link por linha");
         sameColor(input.placeholderTextColor, contract.textSecondaryColor, "placeholder");
@@ -473,7 +475,7 @@ TestCase {
         a.input.forceActiveFocus(Qt.TabFocusReason);
         a.text = lines.join("\n");
         a.input.cursorPosition = a.text.length;
-        wait(50);
+        verify(waitForPolish(a));
         compare(a.height, before);
         compare(frame.height, frameHeight);
         verify(a.input.contentHeight > frameHeight);
