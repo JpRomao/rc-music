@@ -1745,6 +1745,38 @@ TestCase {
         verify(list.activeFocus);
         verify(rowAt("playlist-entries", 1).Accessible.description.indexOf("Clique duas vezes para tocar.") >= 0);
     }
+    // While the player cannot open anything (a file chooser is open or the app is leaving), nothing plays now. Main
+    // binds openingEnabled; the test sets it on the page. Adding one track to the queue opens nothing, so it goes on (F29).
+    function test_closedOpeningHoldsPlayingButNotEnqueueing() {
+        openPanel();
+        page().openingEnabled = false;
+        const play = findChild(shell, "playlist-play");
+        verify(play.visible && !play.enabled, "Tocar agora waits");
+        verify(!page().playPlaylist());
+        const list = findChild(shell, "playlist-entries");
+        list.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(list, "activeFocus", true);
+        keyClick(Qt.Key_Down);
+        compare(list.currentIndex, 1);
+        keyClick(Qt.Key_Return);
+        const row = rowAt("playlist-entries", 2);
+        mouseDoubleClickSequence(row, row.width / 2, row.height / 2);
+        compare(list.currentIndex, 2);
+        compare(callsOf("playNow").length, 0);
+        compare(callsOf("playEntry").length, 0);
+        compare(backend.calls.length, 0);
+        verify(!feedbackLine().visible, "a held play says nothing");
+
+        const menu = openTrackMenuAt(1);
+        verify(!menuItem(menu, "playlist-track-menu-play").enabled);
+        choose(menu, "playlist-track-menu-enqueue");
+        closedMenu(menu);
+        compare(lastCall("enqueueEntry").args, ["1", "12"]);
+        verify(page().enqueueEntryAt(2));
+        compare(lastCall("enqueueEntry").args, ["1", "13"]);
+        compare(backend.calls.length, 2);
+        compare(callsOf("playEntry").length, 0);
+    }
     function test_trackMenuPlaysOrEnqueuesTheEntry() {
         backend.entries = [
             {
