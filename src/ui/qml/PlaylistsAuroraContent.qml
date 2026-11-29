@@ -338,7 +338,7 @@ Item {
                                     spacing: 4
                                     Layout.minimumWidth: 0
                                     Text {
-                                        text: "·"
+                                        text: libraryText.subtitleSeparator
                                         textFormat: Text.PlainText
                                         color: playlistRow.secondaryInk
                                         font.family: root.contract.bodyFontFamily
