@@ -19,16 +19,6 @@ AuroraDialog {
 
     signal copyRequested
 
-    function copyFeedback(): string {
-        switch (dialog.copyState) {
-        case DownloadInformationDialog.CopyState.Copied:
-            return dialog.labels.copied;
-        case DownloadInformationDialog.CopyState.Failed:
-            return dialog.labels.copyFailed;
-        }
-        return "";
-    }
-
     controlId: "download-information-dialog"
     title: dialog.labels.information
     preferredWidth: 560
@@ -48,7 +38,7 @@ AuroraDialog {
         objectName: "download-copy-feedback"
         contract: dialog.contract
         tone: dialog.copyState === DownloadInformationDialog.CopyState.Failed ? AuroraFeedback.Error : AuroraFeedback.Success
-        text: dialog.copyFeedback()
+        text: dialog.labels.copyFeedback(dialog.copyState)
         maximumWidth: parent ? parent.width : -1
     }
 

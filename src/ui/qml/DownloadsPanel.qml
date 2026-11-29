@@ -18,7 +18,7 @@ PageSurface {
     property string informationText: ""
     // How the last copy of the information went; the fixture shows it as text.
     property int copyState: DownloadInformationDialog.CopyState.None
-    readonly property string copyFeedback: copyFeedbackText(copyState)
+    readonly property string copyFeedback: labels.copyFeedback(copyState)
     property Item informationRestoreFocusItem: null
     property var discardConsentOwner: null
     property string discardConsentJobId: ""
@@ -124,15 +124,6 @@ PageSurface {
         const copied = owner.copyDownloadInformation(jobId) === true;
         if (dialogOpened(DownloadsPanel.DialogKind.Information) && informationOwner === owner && downloads === owner && informationJobId === jobId)
             copyState = copied ? DownloadInformationDialog.CopyState.Copied : DownloadInformationDialog.CopyState.Failed;
-    }
-    function copyFeedbackText(state: int): string {
-        switch (state) {
-        case DownloadInformationDialog.CopyState.Copied:
-            return labels.copied;
-        case DownloadInformationDialog.CopyState.Failed:
-            return labels.copyFailed;
-        }
-        return "";
     }
 
     function canPromptArchive() {

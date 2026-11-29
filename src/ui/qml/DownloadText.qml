@@ -73,6 +73,16 @@ QtObject {
     function destinationsLine(places) {
         return places.reduce((line, place) => navigation.fillTwo(destinationsPair, line, place));
     }
+    // What the information dialog says about the last copy (DownloadInformationDialog.CopyState).
+    function copyFeedback(state: int): string {
+        switch (state) {
+        case DownloadInformationDialog.CopyState.Copied:
+            return copied;
+        case DownloadInformationDialog.CopyState.Failed:
+            return copyFailed;
+        }
+        return "";
+    }
     function lyricsToReview(count) {
         return qsTr("%n faixa baixada tem letra para revisar", "Faixas baixadas com letra para revisar", count);
     }
