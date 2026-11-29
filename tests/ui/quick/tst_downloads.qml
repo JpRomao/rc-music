@@ -1138,6 +1138,63 @@ TestCase {
         downloads.downloadDirectoryPending = false;
         tryCompare(openFolder, "enabled", true);
     }
+    function test_noticeActionThatGoesAwayLeavesTheFocusInThePage_data() {
+        return [
+            {
+                tag: "notice-gone",
+                focused: "downloads-attention-primary",
+                warning: "",
+                folder: true,
+                next: "downloads-open-folder"
+            },
+            {
+                tag: "primary-gone-notice-stays",
+                focused: "downloads-attention-primary",
+                warning: "Nada será apagado.",
+                folder: true,
+                next: "downloads-open-folder"
+            },
+            {
+                tag: "more-gone",
+                focused: "downloads-attention-more",
+                warning: "",
+                folder: true,
+                next: "downloads-open-folder"
+            },
+            {
+                tag: "more-gone-without-folder",
+                focused: "downloads-attention-more",
+                warning: "",
+                folder: false,
+                next: "downloads-attention-primary"
+            }
+        ];
+    }
+    // The action under the focus leaves with the capability: the first stop of the page takes the focus.
+    function test_noticeActionThatGoesAwayLeavesTheFocusInThePage(data) {
+        addJob("done", "completed", "Concluído", false, false, false, 1);
+        if (!data.folder)
+            downloads.downloadDirectoryText = "";
+        downloads.warningText = data.warning;
+        downloads.canRetryStartup = data.focused === "downloads-attention-more";
+        downloads.canRetryAdmission = true;
+        const panel = openDownloads();
+        const focused = findChild(shell, data.focused);
+        verifyTarget(focused);
+        focused.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(focused, "activeFocus", true);
+        downloads.canRetryAdmission = false;
+        tryVerify(() => !focused.visible || !focused.enabled, 2000, "the focused action goes away");
+        const next = findChild(shell, data.next);
+        verify(next, data.next);
+        tryCompare(next, "activeFocus", true);
+        verify(findChild(next, "focus-ring").visible, "the stop that took the focus shows its ring");
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => {
+            const item = testCase.shell.activeFocusItem;
+            return item !== null && item !== next && testCase.inside(item, panel.contentItem);
+        }, 2000, "Tab goes on inside the page");
+    }
     function test_historyCapacityReportsExactCountersAtMinimumWindow() {
         downloads.historyCapacityText = "Histórico: 3/64 pedidos · 5/128 itens · 2048/1048576 bytes de pedidos";
         const panel = openDownloads();

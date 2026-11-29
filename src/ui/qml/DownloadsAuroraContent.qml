@@ -207,6 +207,15 @@ ColumnLayout {
         if (root.panel.opened && fellBack)
             root.focusInitial();
     }
+    function leaveGoneNoticeAction(action) {
+        if (action.activeFocus && !root.usable(action))
+            Qt.callLater(root.focusInitialFrom, action);
+    }
+    // Only when the gone action still holds the focus: nothing else took it meanwhile.
+    function focusInitialFrom(action) {
+        if (root.panel.opened && action.activeFocus && !root.usable(action))
+            root.focusInitial();
+    }
     function focusAttention(): bool {
         const target = [attentionNotice.primaryButton, attentionMore()].find(item => root.usable(item));
         if (!target)
@@ -331,6 +340,26 @@ ColumnLayout {
             const item = root.Window.window.activeFocusItem;
             if (root.panel.opened && item && !item.visible)
                 Qt.callLater(root.reclaimFocus);
+        }
+    }
+    // The notice's action under the focus leaves with its capability, or the notice with the last one. Qt keeps
+    // the focus on the hidden button, so the first stop of the page takes it, once the change is done.
+    Connections {
+        target: attentionNotice.primaryButton
+        function onVisibleChanged() {
+            root.leaveGoneNoticeAction(attentionNotice.primaryButton);
+        }
+        function onEnabledChanged() {
+            root.leaveGoneNoticeAction(attentionNotice.primaryButton);
+        }
+    }
+    Connections {
+        target: attentionNotice.moreButton
+        function onVisibleChanged() {
+            root.leaveGoneNoticeAction(attentionNotice.moreButton);
+        }
+        function onEnabledChanged() {
+            root.leaveGoneNoticeAction(attentionNotice.moreButton);
         }
     }
     Connections {
