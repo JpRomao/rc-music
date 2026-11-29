@@ -1361,4 +1361,48 @@ TestCase {
         for (const name of ["playlist-row-name", "playlist-row-meta", "playlist-row-room-text"])
             verifyContrast(Qt.color(findChild(other, name).color), canvas, 4.5, name + " on the high contrast canvas, " + data.tag);
     }
+
+    function test_playlistHighContrastMissingCurrentEntry_data() {
+        return [
+            {
+                tag: "dark",
+                light: false
+            },
+            {
+                tag: "light",
+                light: true
+            }
+        ];
+    }
+    function test_playlistHighContrastMissingCurrentEntry(data) {
+        const panel = openPlaylistsPage(false);
+        driver.setHighContrast(true, data.light);
+        const hc = shell.uiContract;
+        tryVerify(() => hc.highContrast);
+        verify(waitForPolish(shell));
+        restRows();
+        const canvas = Qt.darker(hc.canvasColor, 1);
+        const surface = composite(Qt.color(findChild(panel, "playlist-card").color), canvas, 1);
+        // The missing file is the current row of the focused track list: its warning ink and Localizar need a ground they read on.
+        const list = findChild(panel, "playlist-entries");
+        const gone = playlistEntry(panel, 1);
+        tryVerify(() => !gone.available);
+        list.currentIndex = 1;
+        list.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => gone.cursorFocused);
+        verify(waitForPolish(shell));
+        const ground = composite(Qt.color(findChild(gone, "playlist-entry-background").color), surface, 1);
+        for (const name of ["playlist-entry-number", "playlist-entry-title", "playlist-entry-detail"]) {
+            const text = findChild(gone, name);
+            verify(text && text.visible, name);
+            verifyContrast(Qt.color(text.color), ground, 4.5, name + " on the missing current row, " + data.tag);
+        }
+        verifyContrast(Qt.color(findChild(gone, "playlist-entry-detail-icon").color), ground, 3, "warning icon on the missing current row, " + data.tag);
+        const locate = findChild(gone, "playlist-entry-locate");
+        verify(locate.visible);
+        const locateGround = findChild(locate, "button-background");
+        const fill = locateGround.color.a > 0 ? composite(Qt.color(locateGround.color), ground, 1) : ground;
+        verifyContrast(Qt.color(findChild(locate, "button-label").color), fill, 4.5, "Localizar on the missing current row, " + data.tag);
+        verifyContrast(Qt.color(findChild(locate, "button-icon").color), fill, 3, "Localizar icon on the missing current row, " + data.tag);
+    }
 }

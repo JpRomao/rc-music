@@ -34,7 +34,9 @@ ItemDelegate {
 
     readonly property bool actionsShown: rowHover.hovered || cursorFocused
     // In high contrast the current row of a focused list wears the system selection: its ground and its ink.
-    readonly property bool selected: contract.highContrast && cursorFocused
+    // A row whose file is gone keeps the window ground and the outline: its warning ink and Localizar do not read on
+    // the selection.
+    readonly property bool selected: contract.highContrast && cursorFocused && available
     readonly property color secondaryInk: {
         if (selected)
             return contract.accentTextColor;
