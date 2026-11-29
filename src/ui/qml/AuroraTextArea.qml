@@ -27,7 +27,6 @@ ColumnLayout {
         objectName: "textarea-frame"
         Layout.fillWidth: true
         Layout.preferredHeight: root.visibleLines * metrics.lineSpacing + area.topPadding + area.bottomPadding
-        clip: true
 
         background: Rectangle {
             objectName: "field-background"

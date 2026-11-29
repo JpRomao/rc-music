@@ -526,4 +526,19 @@ TestCase {
         a.input.forceActiveFocus(Qt.TabFocusReason);
         sameColor(bg.border.color, contract.accentColor, "contorno com foco");
     }
+    function test_textAreaFocusRingIsNotClipped() {
+        const a = hostArea({
+            label: "Links"
+        });
+        a.input.forceActiveFocus(Qt.TabFocusReason);
+        const ring = child(a, "focus-ring");
+        verify(ring.visible);
+        const content = a.Window.window.contentItem;
+        verify(waitForRendering(content));
+        // The ring sits outside the frame: its left edge must be painted.
+        const p = ring.mapToItem(content, 1.5, ring.height / 2);
+        const image = grabImage(content);
+        const px = image.pixel(Math.round(p.x), Math.round(p.y));
+        sameColor(px, contract.focusColor, "pixel do anel fora do quadro");
+    }
 }
