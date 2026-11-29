@@ -1403,6 +1403,7 @@ TestCase {
         archive.confirmed();
         tryCompare(archive, "visible", false);
         archive.confirmed();
+        compare(downloads.archiveConfirmCalls, 0, "a late confirmation does not reach the binding");
         compare(downloads.archives, 0);
 
         triggerCardMenuItem(rowAt(1), "discard");
@@ -1414,6 +1415,7 @@ TestCase {
         discard.confirmed();
         tryCompare(discard, "visible", false);
         discard.confirmed();
+        compare(downloads.discardConfirmCalls, 0, "a late confirmation does not reach the binding");
         compare(downloads.discardedIds.length, 0);
 
         clickVisible(rowAt(0).primaryControl);
@@ -3105,6 +3107,9 @@ TestCase {
             property int archiveRequests: 0
             property int archiveRetries: 0
             property int archives: 0
+            // Every confirmation that reaches the binding, valid token or not.
+            property int archiveConfirmCalls: 0
+            property int discardConfirmCalls: 0
             property var onArchiveRequest: null
             property bool canArchiveSettled: false
             property bool canCloseAfterFinalSaveFailure: false
@@ -3188,6 +3193,7 @@ TestCase {
                     archiveConsentToken = "";
             }
             function confirmArchive(token) {
+                ++archiveConfirmCalls;
                 if (!canArchiveSettled || archiveConsentToken !== token)
                     return false;
                 ++archives;
@@ -3258,6 +3264,7 @@ TestCase {
                 return true;
             }
             function confirmDiscardPartials(jobId, token) {
+                ++discardConfirmCalls;
                 if (jobId !== discardConsentJobId || token !== discardConsentToken || token.length === 0)
                     return false;
                 discardConsentJobId = "";
