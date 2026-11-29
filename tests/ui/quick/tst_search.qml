@@ -740,6 +740,206 @@ TestCase {
         compare(finder.previews, ["Zz9_-Yy8Xx7"]);
         compare(finder.downloads, []);
     }
+    function resultMenu() {
+        return findChild(shell, "search-result-menu");
+    }
+    function openMenuOnRow(list, id) {
+        const row = rowOf(list, id);
+        mouseClick(row, row.width / 2, row.height / 2, Qt.RightButton);
+        const menu = resultMenu();
+        tryCompare(menu, "opened", true);
+        return menu;
+    }
+    function waitMenuGone(menu) {
+        tryVerify(() => !menu.visible);
+    }
+    function test_rightClickOpensTheResultMenu() {
+        const panel = openSearch();
+        const list = publish(panel, linkResults(3));
+        const menu = openMenuOnRow(list, "aB0-_Cd1EF1");
+        compare(menu.title, "Faixa 1");
+        compare(list.currentIndex, 1);
+        const download = findChild(menu, "search-menu-download");
+        const preview = findChild(menu, "search-menu-preview");
+        compare(download.text, "Baixar");
+        compare(download.iconName, "activity");
+        compare(preview.text, "Abrir no YouTube");
+        compare(preview.iconName, "youtube");
+        verify(download.enabled && preview.enabled);
+        verify(download.y < preview.y);
+        verify(!download.activeFocus && !preview.activeFocus);
+        const box = menu.contentItem.mapToItem(shell.contentItem, 0, 0);
+        verify(box.x >= 0 && box.y >= 0);
+        verify(box.x + menu.width <= shell.width + 1);
+        verify(box.y + menu.height <= shell.height + 1);
+        mouseClick(download);
+        compare(finder.downloads, ["aB0-_Cd1EF1"]);
+        waitMenuGone(menu);
+        tryVerify(() => list.activeFocus);
+        compare(finder.previews, []);
+    }
+    function test_menuKeyAndShiftF10OpenTheMenuOnTheCurrentRow() {
+        const panel = openSearch();
+        const list = publish(panel, linkResults(3));
+        mouseClick(rowOf(list, "aB0-_Cd1EF0"), 100, 30);
+        tryVerify(() => list.activeFocus);
+        keyClick(Qt.Key_Down);
+        compare(list.currentIndex, 1);
+        keyClick(Qt.Key_Menu);
+        const menu = resultMenu();
+        tryCompare(menu, "opened", true);
+        compare(menu.title, "Faixa 1");
+        tryVerify(() => findChild(menu, "search-menu-download").activeFocus);
+        keyClick(Qt.Key_Escape);
+        waitMenuGone(menu);
+        tryVerify(() => list.activeFocus);
+        compare(shell.currentPage, "search");
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        tryCompare(menu, "opened", true);
+        tryVerify(() => findChild(menu, "search-menu-download").activeFocus);
+        keyClick(Qt.Key_Down);
+        tryVerify(() => findChild(menu, "search-menu-preview").activeFocus);
+        keyClick(Qt.Key_Return);
+        compare(finder.previews, ["aB0-_Cd1EF1"]);
+        compare(finder.downloads, []);
+        waitMenuGone(menu);
+    }
+    function test_requestedResultMenuOffersOnlyThePreview() {
+        const panel = openSearch();
+        const rows = linkResults(2);
+        rows[1].requested = true;
+        rows[1].title = "Já pedida";
+        const list = publish(panel, rows);
+        mouseClick(rowOf(list, "aB0-_Cd1EF0"), 100, 30);
+        tryVerify(() => list.activeFocus);
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Menu);
+        const menu = resultMenu();
+        tryCompare(menu, "opened", true);
+        const download = findChild(menu, "search-menu-download");
+        verify(!download.enabled);
+        compare(download.Accessible.description, "Já pedida já está na Atividade");
+        tryVerify(() => findChild(menu, "search-menu-preview").activeFocus);
+        download.triggered();
+        compare(finder.downloads, []);
+    }
+    function test_doubleClickAndEnterDoNothing() {
+        const panel = openSearch();
+        const list = publish(panel, linkResults(2));
+        const row = rowOf(list, "aB0-_Cd1EF1");
+        mouseDoubleClickSequence(row, 100, 30);
+        tryVerify(() => list.activeFocus);
+        keyClick(Qt.Key_Return);
+        keyClick(Qt.Key_Enter);
+        compare(finder.downloads, []);
+        compare(finder.previews, []);
+        verify(resultMenu() === null || !resultMenu().visible);
+    }
+    function test_resultMenuClosesWhenTheResultsChange() {
+        const panel = openSearch();
+        const list = publish(panel, linkResults(2));
+        const menu = openMenuOnRow(list, "aB0-_Cd1EF1");
+        finder.results = [
+            {
+                videoId: "Zz9_-Yy8Xx7",
+                title: "Outra",
+                channel: "Canal",
+                durationText: "1:00",
+                requested: false
+            }
+        ];
+        waitMenuGone(menu);
+        findChild(menu, "search-menu-download").triggered();
+        findChild(menu, "search-menu-preview").triggered();
+        compare(finder.downloads, []);
+        compare(finder.previews, []);
+    }
+    function test_requestedWhileTheMenuIsOpenKeepsItOpenWithoutDownload() {
+        const panel = openSearch();
+        const list = publish(panel, linkResults(2));
+        const menu = openMenuOnRow(list, "aB0-_Cd1EF1");
+        verify(findChild(menu, "search-menu-download").enabled);
+        const changed = linkResults(2);
+        changed[1].requested = true;
+        finder.results = changed;
+        tryVerify(() => !findChild(menu, "search-menu-download").enabled);
+        verify(menu.visible);
+        findChild(menu, "search-menu-download").triggered();
+        compare(finder.downloads, []);
+    }
+    function test_theMenuClosesWhenTheSearchBecomesUnavailable() {
+        const panel = openSearch();
+        const list = publish(panel, linkResults(2));
+        const menu = openMenuOnRow(list, "aB0-_Cd1EF1");
+        finder.available = false;
+        waitMenuGone(menu);
+    }
+    function test_reopeningTheMenuOnAnotherRowTargetsThatRow() {
+        const panel = openSearch();
+        const list = publish(panel, linkResults(3));
+        let menu = openMenuOnRow(list, "aB0-_Cd1EF0");
+        keyClick(Qt.Key_Escape);
+        waitMenuGone(menu);
+        menu = openMenuOnRow(list, "aB0-_Cd1EF2");
+        compare(menu.title, "Faixa 2");
+        mouseClick(findChild(menu, "search-menu-download"));
+        compare(finder.downloads, ["aB0-_Cd1EF2"]);
+        waitMenuGone(menu);
+    }
+    function loadATrack() {
+        driver.enqueueLocalSelection(["C:/Fixture/Primeira.mp3", "C:/Fixture/Repetida.mp3"]);
+        findChild(shell, "open-audio").Accessible.pressAction();
+        tryCompare(presenter, "playbackState", PlayerPresenter.Loading);
+        driver.publishLocalPlaying();
+        driver.publishLocalPosition(41000, 180000);
+        tryCompare(presenter, "playbackState", PlayerPresenter.Playing);
+    }
+    function playbackCommands() {
+        return [driver.localLoadCount(), driver.localUnloadCount(), driver.localPlayCount(), driver.localPauseCount(), driver.localSeekCount()];
+    }
+    function keyState() {
+        return [presenter.currentOccurrenceId, presenter.playbackState, presenter.muted, presenter.shuffleQueueEnabled, presenter.repeatQueueEnabled, presenter.positionMs, shell.currentPage, shell.queueOpen].join();
+    }
+    function test_resultMenuOwnsItsKeys() {
+        loadATrack();
+        const panel = openSearch();
+        const list = publish(panel, linkResults(2));
+        const menu = openMenuOnRow(list, "aB0-_Cd1EF1");
+        compare(shell.windowContextFree, false, "an open result menu silences the window shortcuts");
+        const audio = playbackCommands();
+        const state = keyState();
+        keyClick(Qt.Key_Space);
+        keyClick(Qt.Key_M);
+        keyClick(Qt.Key_F1);
+        keyClick(Qt.Key_F2);
+        keyClick(Qt.Key_Right, Qt.ShiftModifier);
+        keyClick(Qt.Key_L, Qt.ControlModifier);
+        verify(menu.visible, "the menu is still open");
+        compare(playbackCommands(), audio);
+        compare(keyState(), state);
+        keyClick(Qt.Key_Escape);
+        waitMenuGone(menu);
+        compare(shell.currentPage, "search");
+    }
+    function test_whileARequestIsSentTheMenuWaits() {
+        const panel = openSearch();
+        const list = publish(panel, linkResults(2));
+        finder.requesting = true;
+        const menu = openMenuOnRow(list, "aB0-_Cd1EF0");
+        verify(!findChild(menu, "search-menu-download").enabled);
+        verify(findChild(menu, "search-menu-preview").enabled);
+        findChild(menu, "search-menu-download").triggered();
+        compare(finder.downloads, []);
+    }
+    function test_closingThePageClosesTheMenu() {
+        const panel = openSearch();
+        const list = publish(panel, linkResults(2));
+        const menu = openMenuOnRow(list, "aB0-_Cd1EF0");
+        mouseClick(findChild(shell, "preferences"));
+        waitMenuGone(menu);
+        tryVerify(() => !panel.visible);
+        compare(shell.currentPage, "preferences");
+    }
     function test_reviewedSearchCopy() {
         compare(searchText.unavailable, "A busca no YouTube só funciona com o componente de downloads ativo.");
         compare(searchText.requestedName.arg("Canção"), "Canção já está na Atividade");

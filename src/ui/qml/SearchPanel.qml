@@ -34,6 +34,12 @@ PageSurface {
     property bool linksChosen: false
     // True while the keyboard sat on the bar when a search started, so it can follow the search.
     property bool keyboardOnBar: false
+    blockingUiOpen: resultMenu.visible
+    onAvailableChanged: {
+        if (!available)
+            closeResultMenu();
+    }
+    onClosed: closeResultMenu()
     readonly property Item modeField: linksChosen ? linksField.input : queryField.input
     onSurfaceOpened: {
         if (available)
@@ -92,15 +98,45 @@ PageSurface {
                         resultsModel.setProperty(index, role, rows[index][role]);
                 }
             }
-            return;
+        } else {
+            // Back to the top first, so the view builds the new rows from its real start.
+            list.positionViewAtBeginning();
+            resultsModel.clear();
+            for (const row of rows)
+                resultsModel.append(row);
+            list.currentIndex = 0;
+            list.positionViewAtBeginning();
         }
-        // Back to the top first, so the view builds the new rows from its real start.
-        list.positionViewAtBeginning();
-        resultsModel.clear();
-        for (const row of rows)
-            resultsModel.append(row);
-        list.currentIndex = 0;
-        list.positionViewAtBeginning();
+        syncResultMenu();
+    }
+    // The menu follows its result: the same state as the row, and gone when the result left the list.
+    function syncResultMenu() {
+        if (!resultMenu.targetValid)
+            return;
+        const index = rowOf(resultMenu.videoId);
+        if (index < 0)
+            closeResultMenu();
+        else
+            resultMenu.requested = resultsModel.get(index).requested;
+    }
+    function closeResultMenu() {
+        resultMenu.close();
+        resultMenu.videoId = "";
+    }
+    function openResultMenu(row, index, keyboard) {
+        if (index < 0 || index >= resultsModel.count)
+            return;
+        const entry = resultsModel.get(index);
+        list.currentIndex = index;
+        resultMenu.videoId = entry.videoId;
+        resultMenu.title = entry.title;
+        resultMenu.requested = entry.requested;
+        resultMenu.openFrom(row, list, row.width - resultMenu.implicitWidth, row.height, keyboard);
+    }
+    function openMenuForCurrent() {
+        const row = list.currentItem;
+        if (row !== null)
+            openResultMenu(row, list.currentIndex, true);
     }
     function selectResult(index) {
         list.currentIndex = index;
@@ -131,6 +167,8 @@ PageSurface {
             moveResult(list.currentIndex + screen);
         else if (event.key === Qt.Key_PageUp)
             moveResult(list.currentIndex - screen);
+        else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)))
+            openMenuForCurrent();
         else
             event.accepted = false;
     }
@@ -387,6 +425,7 @@ PageSurface {
                 onClicked: root.selectResult(index)
                 onDownloadRequested: root.requestDownload(model.videoId)
                 onPreviewRequested: root.requestPreview(model.videoId)
+                onContextMenuRequested: opener => root.openResultMenu(opener, index, false)
             }
         }
         // While the list is hidden this keeps the header and the bar at the top of the page.
@@ -394,5 +433,15 @@ PageSurface {
             Layout.fillHeight: true
             visible: !list.visible
         }
+    }
+    SearchResultMenu {
+        id: resultMenu
+        objectName: "search-result-menu"
+        contract: root.contract
+        controlId: "search"
+        available: root.available
+        requesting: root.available && root.onlineSearch.requesting === true
+        onDownloadRequested: root.requestDownload(videoId)
+        onPreviewRequested: root.requestPreview(videoId)
     }
 }
