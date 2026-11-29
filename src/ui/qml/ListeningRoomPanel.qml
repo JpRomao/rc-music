@@ -1339,8 +1339,8 @@ PageSurface {
         onConfirmed: {
             if (!kickConfirmation.takeAnswer() || !root.stillHosting(kickConfirmation.fingerprint))
                 return;
-            root.pendingFocus = root.focusNextPerson;
-            root.room.kick(kickConfirmation.fingerprint);
+            // Refused, the person stays: the keyboard goes back to the person's ⋯.
+            root.pendingFocus = root.room.kick(kickConfirmation.fingerprint) ? root.focusNextPerson : root.focusNone;
         }
     }
     PersonConfirmation {
@@ -1352,8 +1352,8 @@ PageSurface {
         onConfirmed: {
             if (!blockConfirmation.takeAnswer() || !root.stillHosting(blockConfirmation.fingerprint))
                 return;
-            root.pendingFocus = root.focusNextPerson;
-            root.room.block(blockConfirmation.fingerprint);
+            // Refused, the person stays: the keyboard goes back to the person's ⋯.
+            root.pendingFocus = root.room.block(blockConfirmation.fingerprint) ? root.focusNextPerson : root.focusNone;
         }
     }
     RoomConfirmation {

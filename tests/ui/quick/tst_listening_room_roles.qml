@@ -136,14 +136,19 @@ TestCase {
             }
             return rows;
         }
-        // Like the binding, kicking and blocking take the person out of the room inside the call.
+        // Like the binding, kicking and blocking take the person out of the room inside the call, unless refused.
+        property bool refusesRemoval: false
         function kick(fingerprint) {
             record("kick:" + fingerprint);
+            if (refusesRemoval)
+                return false;
             replaceMembers(withoutMember(fingerprint));
             return true;
         }
         function block(fingerprint) {
             record("block:" + fingerprint);
+            if (refusesRemoval)
+                return false;
             replaceMembers(withoutMember(fingerprint));
             return true;
         }
@@ -242,6 +247,7 @@ TestCase {
         fakeRoom.refusedRoleName = "";
         fakeRoom.untilRevoked = false;
         fakeRoom.privacyNoticeRequired = false;
+        fakeRoom.refusesRemoval = false;
         fakeRoom.calls = [];
         fakeRoom.personRoleId = 1;
         fakeRoom.personOverrides = [-1, -1, -1, -1, -1, -1, -1];
@@ -999,6 +1005,31 @@ TestCase {
         compare(fakeRoom.calls[fakeRoom.calls.length - 1], "close");
         tryVerify(() => !confirmation.visible);
         tryVerify(() => testCase.findChild(testCase.shell, "room-create").activeFocus, 1000, "the start card after the room closes");
+        focusInPage(panel);
+    }
+
+    // The room refuses to take the person out: she stays, and the keyboard goes back to her ⋯, not to the next person.
+    function test_aRefusedRemovalKeepsTheKeyboardOnThePerson() {
+        fakeRoom.replaceMembers([hostRow(), liaRow(), biaRow()]);
+        fakeRoom.refusesRemoval = true;
+        createShell();
+        const panel = openPage();
+        let confirmation = askAbout("Lia", "room-member-kick", "room-kick-confirmation");
+        mouseClick(inDialog(confirmation, "room-kick-confirmation-confirm"));
+        compare(fakeRoom.calls, ["kick:fp-lia"]);
+        tryVerify(() => !confirmation.visible);
+        verify(panel.memberPresent("fp-lia"));
+        tryVerify(() => testCase.actionsOf("Lia").activeFocus, 1000, "Lia is still here: her ⋯");
+        verify(!testCase.actionsOf("Bia").activeFocus);
+        focusInPage(panel);
+
+        confirmation = askAbout("Lia", "room-member-block", "room-block-confirmation");
+        const block = inDialog(confirmation, "room-block-confirmation-confirm");
+        block.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        compare(fakeRoom.calls, ["kick:fp-lia", "block:fp-lia"]);
+        tryVerify(() => !confirmation.visible);
+        tryVerify(() => testCase.actionsOf("Lia").activeFocus, 1000, "Lia is still here: her ⋯");
         focusInPage(panel);
     }
 
