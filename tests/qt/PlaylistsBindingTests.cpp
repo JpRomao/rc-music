@@ -904,6 +904,154 @@ class PlaylistsBindingTests final : public QObject {
         QCOMPARE(store->saves.load(), 0);
         QVERIFY(binding.prepareExit());
     }
+    void playingAPlaylistSendsItsPathsInOrderWithDuplicates() {
+        auto store = std::make_shared<Store>();
+        const auto a = path("a.mp3"), b = path("b.flac");
+        store->disk = {{{{3, "Mix", {{1, a}, {2, b}, {3, a}}}, {4, "Vazia", {}}}}, PlaylistLoadStatus::Loaded};
+        int calls{};
+        PlaylistsBinding::Paths played;
+        PlaylistsBinding binding(store, [] { return PlaylistsBinding::Paths{}; }, [](auto) { return true; });
+        load(binding);
+        QVERIFY(!binding.playPlaylistNow("3")); // No QueuePlayer yet.
+        binding.setQueuePlayer([&](auto paths) {
+            ++calls;
+            played = std::move(paths);
+            return true;
+        });
+        const auto notice = binding.statusText();
+        QVERIFY(binding.playPlaylistNow("3"));
+        QCOMPARE(calls, 1);
+        QVERIFY(played == (PlaylistsBinding::Paths{a, b, a}));
+        QVERIFY(!binding.playPlaylistNow("4"));
+        QVERIFY(!binding.playPlaylistNow("99"));
+        QVERIFY(!binding.playPlaylistNow("abc"));
+        QVERIFY(!binding.playPlaylistNow(""));
+        QCOMPARE(calls, 1);
+        QCOMPARE(binding.statusText(), notice);
+    }
+    void playingOrEnqueuingAnEntrySendsOnlyThatOccurrence() {
+        auto store = std::make_shared<Store>();
+        const auto a = path("a.mp3"), b = path("b.flac");
+        store->disk = {{{{3, "Mix", {{1, a}, {2, b}, {3, a}}}, {4, "Outra", {{9, b}}}}}, PlaylistLoadStatus::Loaded};
+        PlaylistsBinding::Paths played, appended;
+        int plays{}, appends{};
+        PlaylistsBinding binding(
+            store, [] { return PlaylistsBinding::Paths{}; },
+            [&](auto paths) {
+                ++appends;
+                appended = std::move(paths);
+                return true;
+            });
+        binding.setQueuePlayer([&](auto paths) {
+            ++plays;
+            played = std::move(paths);
+            return true;
+        });
+        load(binding);
+        const auto notice = binding.statusText();
+        QVERIFY(binding.playEntryNow("3", "3"));
+        QVERIFY(played == (PlaylistsBinding::Paths{a}));
+        QVERIFY(binding.enqueueEntry("3", "2"));
+        QVERIFY(appended == (PlaylistsBinding::Paths{b}));
+        QCOMPARE(binding.statusText(), notice);
+        QVERIFY(!binding.playEntryNow("3", "9")); // Entry of another playlist.
+        QVERIFY(!binding.enqueueEntry("3", "9"));
+        QVERIFY(!binding.playEntryNow("3", "0"));
+        QVERIFY(!binding.enqueueEntry("x", "1"));
+        QCOMPARE(plays, 1);
+        QCOMPARE(appends, 1);
+        QVERIFY(binding.selectPlaylist("3"));
+        QVERIFY(binding.removeEntry("3", "2"));
+        QTRY_VERIFY_WITH_TIMEOUT(!binding.busy(), 2000);
+        QVERIFY(!binding.playEntryNow("3", "2")); // Removed entry.
+        QVERIFY(!binding.enqueueEntry("3", "2"));
+        QCOMPARE(plays, 1);
+        QCOMPARE(appends, 1);
+    }
+    void playingReadsTheConfirmedCatalogWhileASaveRuns() {
+        auto store = std::make_shared<Store>();
+        const auto a = path("a.mp3"), b = path("b.flac");
+        store->disk = {{{{3, "Mix", {{1, a}, {2, b}}}}}, PlaylistLoadStatus::Loaded};
+        PlaylistsBinding::Paths played, appended;
+        PlaylistsBinding binding(
+            store, [] { return PlaylistsBinding::Paths{}; },
+            [&](auto paths) {
+                appended = std::move(paths);
+                return true;
+            });
+        binding.setQueuePlayer([&](auto paths) {
+            played = std::move(paths);
+            return true;
+        });
+        load(binding);
+        QVERIFY(binding.selectPlaylist("3"));
+        store->release = false;
+        QVERIFY(binding.removeEntry("3", "2"));
+        QVERIFY(binding.busy());
+        QVERIFY(binding.hasPendingChange());
+        QVERIFY(binding.playPlaylistNow("3"));
+        QVERIFY(played == (PlaylistsBinding::Paths{a, b}));
+        QVERIFY(binding.playEntryNow("3", "2"));
+        QVERIFY(binding.enqueueEntry("3", "1"));
+        QVERIFY(appended == (PlaylistsBinding::Paths{a}));
+        QVERIFY(binding.enqueuePlaylist("3"));
+        QVERIFY(appended == (PlaylistsBinding::Paths{a, b}));
+        store->release = true;
+        QTRY_VERIFY_WITH_TIMEOUT(!binding.busy(), 2000);
+    }
+    void playEntryNowIsRefusedWhenThePlayerRefuses() {
+        auto store = std::make_shared<Store>();
+        store->disk = {{{{3, "Mix", {{1, path("a.mp3")}}}}}, PlaylistLoadStatus::Loaded};
+        bool accept{false}, throws{false};
+        int calls{};
+        PlaylistsBinding binding(store, [] { return PlaylistsBinding::Paths{}; }, [](auto) { return true; });
+        binding.setQueuePlayer([&](auto) {
+            ++calls;
+            if (throws)
+                throw std::runtime_error("player failed");
+            return accept;
+        });
+        load(binding);
+        QVERIFY(!binding.playEntryNow("3", "1"));
+        QVERIFY(!binding.playPlaylistNow("3"));
+        QCOMPARE(calls, 2);
+        throws = true;
+        QVERIFY(!binding.playEntryNow("3", "1"));
+        QVERIFY(!binding.playPlaylistNow("3"));
+        QCOMPARE(calls, 4);
+        QVERIFY(binding.interactionAllowed());
+        accept = true;
+        throws = false;
+        QVERIFY(binding.playEntryNow("3", "1"));
+    }
+    void playingIsClosedDuringExitAndInsideTheCallback() {
+        auto store = std::make_shared<Store>();
+        store->disk = {{{{3, "Mix", {{1, path("a.mp3")}}}}}, PlaylistLoadStatus::Loaded};
+        PlaylistsBinding* active{};
+        int calls{};
+        bool nested_play{true}, nested_entry{true}, nested_enqueue{true};
+        PlaylistsBinding binding(store, [] { return PlaylistsBinding::Paths{}; }, [](auto) { return true; });
+        active = &binding;
+        binding.setQueuePlayer([&](auto) {
+            ++calls;
+            nested_play = active->playPlaylistNow("3");
+            nested_entry = active->playEntryNow("3", "1");
+            nested_enqueue = active->enqueueEntry("3", "1");
+            return true;
+        });
+        load(binding);
+        QVERIFY(binding.playPlaylistNow("3"));
+        QCOMPARE(calls, 1);
+        QVERIFY(!nested_play);
+        QVERIFY(!nested_entry);
+        QVERIFY(!nested_enqueue);
+        QVERIFY(!binding.prepareExit()); // The first call only starts the exit.
+        QVERIFY(binding.prepareExit());
+        QVERIFY(!binding.playPlaylistNow("3"));
+        QVERIFY(!binding.playEntryNow("3", "1"));
+        QVERIFY(!binding.enqueueEntry("3", "1"));
+        QCOMPARE(calls, 1);
+    }
 };
 QTEST_GUILESS_MAIN(PlaylistsBindingTests)
 #include "PlaylistsBindingTests.moc"

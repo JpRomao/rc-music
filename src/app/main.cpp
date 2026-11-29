@@ -841,6 +841,8 @@ int main(int argc, char* argv[]) {
             },
             [&](auto paths) { return presenter.appendPlaylistSources(std::move(paths)); }, nullptr, playlist_picker,
             playlist_locator);
+        // Play now (a playlist or one of its tracks): the files enter right after the current track and start.
+        playlists_binding->setQueuePlayer([&presenter](auto paths) { return presenter.playSourcesNow(paths); });
         static_cast<void>(playlists_binding->retryLoad());
         // Listening room: profile.json and avatars/ live next to the playlists; loading never writes.
         profile_binding = std::make_unique<music_player::m0::ProfileBinding>(

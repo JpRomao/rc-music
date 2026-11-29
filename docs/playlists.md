@@ -23,6 +23,12 @@ Com o painel aberto, o leitor de tela anuncia mudanças de resultado, como a con
 
 Selecione a lista desejada e clique em **Adicionar à fila**. Suas faixas são acrescentadas ao fim da fila atual, na ordem salva, com novas ocorrências de fila. A ação preserva a seleção e a reprodução correntes; para tocar, escolha explicitamente uma ocorrência no player.
 
+### Tocar agora (camada de apresentação)
+
+`PlaylistsBinding` oferece `playPlaylistNow`, `playEntryNow` e `enqueueEntry`, que a página das playlists passa a usar quando o gesto aparecer na tela. Tocar agora insere os caminhos logo depois da faixa atual e começa a tocar a primeira faixa inserida que abrir, por `PlayerPresenter::playSourcesNow`; a playlist manda todos os caminhos, na ordem salva e com as duplicatas, e uma faixa manda só o dela. As três ações leem o catálogo confirmado e valem durante um salvamento. O convidado de uma sala continua recusado pelo presenter.
+
+Limitação: a regra "a primeira que abre" só é observável com o backend de teste, que recusa o arquivo na hora. O backend real aceita a abertura de um arquivo ausente e falha depois, de forma assíncrona; nesse caso a primeira faixa é a que toca e a falha aparece como erro do player naquela faixa, sem pular para a seguinte. Nada aqui promete pular arquivos ausentes com o backend real.
+
 Abrir uma playlist apenas mostra seu conteúdo. Salvar, editar, renomear ou excluir uma lista não inicia áudio, consulta remota ou download. A persistência da lista não depende da opção de restaurar a sessão do player.
 
 ## Salvamento e erros

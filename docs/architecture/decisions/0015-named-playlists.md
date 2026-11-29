@@ -23,7 +23,7 @@ O pedido antecipa playlists nomeadas antes da continuidade das integrações rem
 ### Operações e reprodução
 
 4. Oferecer criação de lista vazia, renomear, excluir, salvar a fila atual como outra playlist, adicionar arquivos locais ou a fila a uma lista existente e remover/reordenar entradas por ID. Essas operações não alteram a fila, a seleção nem a reprodução em andamento. Excluir uma playlist remove somente a lista, com confirmação na UI, sem apagar áudios.
-5. A seleção de uma lista apenas mostra seu conteúdo. **Adicionar à fila** copia suas faixas na ordem salva e usa o ingresso local existente, atribuindo ocorrências próprias da fila. Acrescenta ao fim sem selecionar faixa ou iniciar reprodução. Tocar uma ocorrência continua sendo uma ação explícita do player.
+5. A seleção de uma lista apenas mostra seu conteúdo. **Adicionar à fila** copia suas faixas na ordem salva e usa o ingresso local existente, atribuindo ocorrências próprias da fila. Acrescenta ao fim sem selecionar faixa ou iniciar reprodução. Tocar uma ocorrência continua sendo uma ação explícita do player; a revisão de 2026-11-28 acrescenta o gesto explícito **Tocar agora** de uma playlist ou de uma faixa dela.
 6. Manter o mesmo catálogo nas edições Lite e Completa, independente da sessão de reprodução e das opções de restauração da fila. Playlists funcionam offline e não iniciam consultas de metadata, letras ou downloads por serem abertas ou editadas.
 
 ### Armazenamento local
@@ -70,3 +70,13 @@ O [ADR-0022](0022-listening-room.md) aceita a sala de escuta. Para ela, cada pla
 5. A visibilidade não altera fila, seleção, reprodução nem a regra de que excluir uma playlist não apaga áudios.
 
 Esta revisão não reabre as demais decisões deste ADR. A implementação segue a fatia S11 do plano da sala.
+
+## Revisão de 2026-11-28: Tocar agora
+
+Esta nota não muda o estado do ADR. Ela acompanha o redesenho Aurora ([spec do redesenho Aurora, “Comportamento novo”, itens 3 e 4](../../superpowers/specs/2026-11-22-ui-redesign-design.md)).
+
+1. **Tocar agora** é um gesto explícito do usuário sobre uma playlist inteira ou sobre uma faixa dela. Ele insere os caminhos logo depois da faixa atual (no fim, sem faixa atual) e começa a tocar a primeira faixa inserida que abrir, pelo mesmo caso de uso do presenter que a Biblioteca usa (`PlayerPresenter::playSourcesNow`). Os caminhos da playlist saem na ordem salva, com as duplicatas. Uma faixa manda só o caminho dela.
+2. **Adicionar à fila** continua indo para o fim, sem tocar nada. Passa a existir também para uma única faixa da playlist, pelo mesmo ingresso local da decisão 5.
+3. Tocar agora e Adicionar à fila leem o catálogo confirmado e valem durante um salvamento ativo: o binding exige apenas que o catálogo esteja carregado e que a interação esteja aberta (sem saída, desligamento ou chamada reentrante). Editar continua exigindo ausência de salvamento e de edição pendente.
+4. O convidado de uma sala de escuta continua recusado pelo presenter (`localSourcesBlocked`), como em qualquer ingresso local.
+5. As demais decisões deste ADR, inclusive que abrir ou selecionar uma playlist nunca inicia áudio, permanecem.

@@ -32,12 +32,15 @@ class PlaylistsBinding final : public QObject {
     using Paths = std::vector<std::filesystem::path>;
     using QueueReader = std::function<Paths()>;
     using QueueAppender = std::function<bool(Paths)>;
+    // Plays the files right after the current track (PlayerPresenter::playSourcesNow).
+    using QueuePlayer = std::function<bool(Paths)>;
     // Passive construction. The caller retains the dedicated picker and locator.
     // Each file-I/O job retains the shared store.
     PlaylistsBinding(std::shared_ptr<PlaylistStore> store, QueueReader read_queue, QueueAppender append_queue,
                      QObject* parent = nullptr, AudioFilesPicker* picker = nullptr,
                      AudioFileLocator* locator = nullptr);
     ~PlaylistsBinding() override;
+    void setQueuePlayer(QueuePlayer player);
     [[nodiscard]] bool busy() const;
     [[nodiscard]] bool ready() const;
     [[nodiscard]] bool interactionAllowed() const;
@@ -73,7 +76,12 @@ class PlaylistsBinding final : public QObject {
     Q_INVOKABLE void cancelFileSelection();
     Q_INVOKABLE bool removeEntry(const QString& playlist_id, const QString& entry_id);
     Q_INVOKABLE bool moveEntry(const QString& playlist_id, const QString& entry_id, int destination);
+    // Enqueuing and playing read the confirmed catalog and also work while a save runs.
     Q_INVOKABLE bool enqueuePlaylist(const QString& id);
+    Q_INVOKABLE bool enqueueEntry(const QString& playlist_id, const QString& entry_id);
+    // Plays the whole playlist (every path, in order, duplicates included) or one entry right after the current track.
+    Q_INVOKABLE bool playPlaylistNow(const QString& id);
+    Q_INVOKABLE bool playEntryNow(const QString& playlist_id, const QString& entry_id);
     Q_INVOKABLE bool retrySave();
     // Reloads the document after an uncertain write; never claims a rollback.
     Q_INVOKABLE void discardPending();

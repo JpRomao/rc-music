@@ -2221,9 +2221,13 @@ bool PlayerPresenter::playSourcesNow(const std::vector<std::filesystem::path>& s
     // After the current track, whatever its state; at the end when the queue has no current track.
     const auto current = local_queue_.currentIndex();
     const std::size_t index = current.has_value() ? *current + 1 : local_queue_.size();
+    const std::size_t count = source_paths.size();
     if (!insertLocalOccurrences(source_paths, index))
         return false;
-    const PlaybackCommandResult result = loadInsertedOccurrence(index);
+    // Start the first inserted file that opens; the ones the backend rejects stay in the queue, unavailable.
+    PlaybackCommandResult result = PlaybackCommandResult::InvalidArgument;
+    for (std::size_t offset = 0; offset < count && result == PlaybackCommandResult::InvalidArgument; ++offset)
+        result = loadInsertedOccurrence(index + offset);
     const QPointer<PlayerPresenter> guard{this};
     sessionStructureDidChange();
     notifyLocalAdmission(source_paths);

@@ -44,6 +44,7 @@
 #include <functional>
 #include <limits>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <thread>
 #include <utility>
@@ -560,6 +561,9 @@ class PlayerPresenterTests final : public QObject {
     void playSourcesNowWithoutACurrentTrackAppendsAndStarts();
     void playSourcesNowInsertsAfterAFailedOrLoadingCurrentTrack();
     void playSourcesNowWithShuffleStartsTheInsertedTrack();
+    void playSourcesNowInsertsSeveralAfterTheCurrentTrackAndStartsTheFirst();
+    void playSourcesNowWithSeveralPathsAndShuffleStartsTheFirstThenDraws();
+    void playSourcesNowStartsTheFirstInsertedFileThatOpens();
     void playSourcesNowMarksARejectedFileUnavailable();
     void playSourcesNowRefusesInvalidInputAndGuestRooms();
     void playSourcesNowFollowsTheRoomPlayOrderForTheHost();
@@ -1148,6 +1152,126 @@ void PlayerPresenterTests::playSourcesNowWithShuffleStartsTheInsertedTrack() {
     QTRY_COMPARE(backend.play_calls, 1);
 }
 
+void PlayerPresenterTests::playSourcesNowInsertsSeveralAfterTheCurrentTrackAndStartsTheFirst() {
+    AvailableTrayPlatform platform;
+    PresenterPlaybackBackend backend;
+    PresenterMetadataReader metadata;
+    const auto a = localTestPath(u8"A.mp3"), b = localTestPath(u8"B.mp3"), c = localTestPath(u8"C.mp3"),
+               x = localTestPath(u8"X.mp3"), y = localTestPath(u8"Y.mp3"), z = localTestPath(u8"Z.mp3");
+    PlayerPresenter presenter(platform, backend, metadata, [=] { return std::vector<std::filesystem::path>{a, b, c}; });
+    QAbstractItemModel* const model = presenter.queueModelObject();
+    QVERIFY(presenter.openAudio());
+    backend.publish({.status = PlaybackStatus::Ready, .duration_ms = 2'000, .seekable = true, .generation = 1});
+    QTRY_COMPARE(backend.play_calls, 1);
+    QSignalSpy resets(model, &QAbstractItemModel::modelReset);
+    QSignalSpy inserted(model, &QAbstractItemModel::rowsInserted);
+
+    QVERIFY(presenter.playSourcesNow({x, y, z}));
+
+    QCOMPARE(queuePaths(presenter), (std::vector<std::filesystem::path>{a, x, y, z, b, c}));
+    QCOMPARE(backend.loaded_paths.back(), x);
+    QCOMPARE(resets.size(), 0);
+    QCOMPARE(inserted.size(), 1);
+    QCOMPARE(inserted.front().at(1).toInt(), 1);
+    QCOMPARE(inserted.front().at(2).toInt(), 3);
+    QCOMPARE(presenter.currentQueueIndex(), 1);
+    backend.publish({.status = PlaybackStatus::Ready, .duration_ms = 2'000, .seekable = true, .generation = 2});
+    QTRY_COMPARE(backend.play_calls, 2);
+    backend.publishEvent(PlaybackEventType::Ended, {.status = PlaybackStatus::Paused,
+                                                    .position_ms = 2'000,
+                                                    .duration_ms = 2'000,
+                                                    .seekable = true,
+                                                    .generation = 2});
+    QTRY_COMPARE(backend.loaded_paths.back(), y);
+    QCOMPARE(presenter.currentQueueIndex(), 2);
+}
+
+void PlayerPresenterTests::playSourcesNowWithSeveralPathsAndShuffleStartsTheFirstThenDraws() {
+    AvailableTrayPlatform platform;
+    PresenterMetadataReader metadata;
+    const auto a = localTestPath(u8"A.mp3"), b = localTestPath(u8"B.mp3"), c = localTestPath(u8"C.mp3"),
+               x = localTestPath(u8"X.mp3"), y = localTestPath(u8"Y.mp3"), z = localTestPath(u8"Z.mp3");
+    const std::set<std::filesystem::path> upcoming{y, z, b, c};
+    bool next_was_not_the_inserted_order{};
+    for (std::uint32_t seed = 0; seed < 20; ++seed) {
+        PresenterPlaybackBackend backend;
+        PlayerPresenter presenter(platform, backend, metadata,
+                                  [=] { return std::vector<std::filesystem::path>{a, b, c}; });
+        QVERIFY(presenter.openAudio());
+        presenter.setQueueShuffleSeedForTest(seed);
+        QVERIFY(presenter.toggleShuffleQueue());
+        QVERIFY(presenter.shuffleQueueEnabled());
+
+        QVERIFY(presenter.playSourcesNow({x, y, z}));
+
+        QCOMPARE(backend.loaded_paths.back(), x);
+        QCOMPARE(presenter.currentLocalSource(), std::optional{x});
+        std::set<std::filesystem::path> drawn;
+        for (int step = 0; step < 4; ++step) {
+            backend.publish({.status = PlaybackStatus::Ready,
+                             .duration_ms = 2'000,
+                             .seekable = true,
+                             .generation = backend.snapshot().generation});
+            QTRY_VERIFY(presenter.canGoNext());
+            QVERIFY2(presenter.nextTrack(), qPrintable(QStringLiteral("seed %1 step %2").arg(seed).arg(step)));
+            const auto next = presenter.currentLocalSource();
+            QVERIFY(next.has_value());
+            QVERIFY2(upcoming.contains(*next), "a draw must be one of the files that were not played yet");
+            if (step == 0 && *next != y)
+                next_was_not_the_inserted_order = true;
+            drawn.insert(*next);
+        }
+        QVERIFY(drawn == upcoming);
+    }
+    QVERIFY(next_was_not_the_inserted_order);
+}
+
+void PlayerPresenterTests::playSourcesNowStartsTheFirstInsertedFileThatOpens() {
+    AvailableTrayPlatform platform;
+    PresenterMetadataReader metadata;
+    const auto a = localTestPath(u8"A.mp3"), x = localTestPath(u8"X.mp3"), y = localTestPath(u8"Y.mp3");
+    {
+        PresenterPlaybackBackend backend;
+        PlayerPresenter presenter(platform, backend, metadata, [=] { return std::vector<std::filesystem::path>{a}; });
+        QAbstractItemModel* const model = presenter.queueModelObject();
+        QVERIFY(presenter.openAudio());
+        backend.publish({.status = PlaybackStatus::Ready, .duration_ms = 2'000, .seekable = true, .generation = 1});
+        QTRY_COMPARE(backend.play_calls, 1);
+        backend.load_results = {PlaybackCommandResult::InvalidArgument, PlaybackCommandResult::Accepted};
+
+        QVERIFY(presenter.playSourcesNow({x, y}));
+
+        QCOMPARE(queuePaths(presenter), (std::vector<std::filesystem::path>{a, x, y}));
+        QVERIFY(!model->data(model->index(1, 0), QueueListModel::AvailableRole).toBool());
+        QVERIFY(model->data(model->index(2, 0), QueueListModel::AvailableRole).toBool());
+        QCOMPARE(presenter.currentQueueIndex(), 2);
+        QCOMPARE(presenter.currentLocalSource(), std::optional{y});
+        QCOMPARE(backend.loaded_paths.back(), y);
+        backend.publish({.status = PlaybackStatus::Ready,
+                         .duration_ms = 2'000,
+                         .seekable = true,
+                         .generation = backend.snapshot().generation});
+        QTRY_COMPARE(backend.play_calls, 2);
+    }
+    PresenterPlaybackBackend backend;
+    PlayerPresenter presenter(platform, backend, metadata, [=] { return std::vector<std::filesystem::path>{a}; });
+    QAbstractItemModel* const model = presenter.queueModelObject();
+    QVERIFY(presenter.openAudio());
+    backend.publish({.status = PlaybackStatus::Ready, .duration_ms = 2'000, .seekable = true, .generation = 1});
+    QTRY_COMPARE(backend.play_calls, 1);
+    const auto before = presenter.currentOccurrenceId();
+    backend.load_results = {PlaybackCommandResult::InvalidArgument, PlaybackCommandResult::InvalidArgument};
+
+    QVERIFY(!presenter.playSourcesNow({x, y}));
+
+    QCOMPARE(queuePaths(presenter), (std::vector<std::filesystem::path>{a, x, y}));
+    QVERIFY(!model->data(model->index(1, 0), QueueListModel::AvailableRole).toBool());
+    QVERIFY(!model->data(model->index(2, 0), QueueListModel::AvailableRole).toBool());
+    QCOMPARE(presenter.currentOccurrenceId(), before);
+    QCOMPARE(presenter.currentLocalSource(), std::optional{a});
+    QCOMPARE(backend.play_calls, 1);
+}
+
 void PlayerPresenterTests::playSourcesNowMarksARejectedFileUnavailable() {
     AvailableTrayPlatform platform;
     PresenterPlaybackBackend backend;
@@ -1174,7 +1298,7 @@ void PlayerPresenterTests::playSourcesNowMarksARejectedFileUnavailable() {
 void PlayerPresenterTests::playSourcesNowRefusesInvalidInputAndGuestRooms() {
     AvailableTrayPlatform platform;
     PresenterMetadataReader metadata;
-    const auto a = localTestPath(u8"A.mp3"), x = localTestPath(u8"X.mp3");
+    const auto a = localTestPath(u8"A.mp3"), x = localTestPath(u8"X.mp3"), y = localTestPath(u8"Y.mp3");
     {
         PresenterPlaybackBackend backend;
         PlayerPresenter presenter(platform, backend, metadata, [=] { return std::vector<std::filesystem::path>{a}; });
@@ -1190,6 +1314,7 @@ void PlayerPresenterTests::playSourcesNowRefusesInvalidInputAndGuestRooms() {
         PlayerPresenterTestAccess::setDownloadImportCallInProgress(presenter, false);
         presenter.setRoomSessionGate({.blocks_local_sources = [] { return true; }});
         QVERIFY(!presenter.playSourcesNow({x}));
+        QVERIFY(!presenter.playSourcesNow({x, y}));
         QCOMPARE(queuePaths(presenter), queue);
         QCOMPARE(backend.loaded_paths.size(), loads);
         QCOMPARE(backend.play_calls, 0);

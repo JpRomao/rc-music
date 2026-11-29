@@ -49,6 +49,7 @@ struct PlaylistsBinding::Impl final {
     std::shared_ptr<PlaylistStore> store;
     QueueReader reader;
     QueueAppender appender;
+    QueuePlayer player;
     AudioFilesPicker* picker;
     AudioFileLocator* locator;
     PlaylistLibrary library;
@@ -66,6 +67,8 @@ struct PlaylistsBinding::Impl final {
         QObject::connect(&watcher, &QFutureWatcher<Job>::finished, &owner, [this] { finished(); });
     }
     bool allowed() const { return !exiting && !stopping && !callback_active; }
+    // Playing and enqueuing read the confirmed catalog, so a save in flight does not block them.
+    bool playable() const { return allowed() && ready; }
     bool catalogEditable() const { return allowed() && ready && !busy && !pending; }
     bool editable() const { return catalogEditable() && !file_selection; }
     const NamedPlaylist* replaceablePlaylist() const {
@@ -240,6 +243,19 @@ struct PlaylistsBinding::Impl final {
         else
             picker->cancel();
     }
+    // Path of one confirmed entry of one playlist, when the page may play or enqueue it now.
+    std::optional<std::filesystem::path> entryPath(const QString& playlist_text, const QString& entry_text) const {
+        const auto playlist_id = identifier(playlist_text), entry_id = identifier(entry_text);
+        if (!playable() || !playlist_id || !entry_id)
+            return {};
+        const auto* playlist = library.find(*playlist_id);
+        if (!playlist)
+            return {};
+        const auto found = std::ranges::find(playlist->entries, *entry_id, &PlaylistEntry::id);
+        if (found == playlist->entries.end())
+            return {};
+        return found->source_path;
+    }
     std::optional<Paths> readQueue() {
         if (!editable() || !reader)
             return {};
@@ -259,6 +275,7 @@ PlaylistsBinding::PlaylistsBinding(std::shared_ptr<PlaylistStore> store, QueueRe
                                    QObject* parent, AudioFilesPicker* picker, AudioFileLocator* locator)
     : QObject(parent),
       impl_(std::make_unique<Impl>(*this, std::move(store), std::move(reader), std::move(appender), picker, locator)) {}
+void PlaylistsBinding::setQueuePlayer(QueuePlayer player) { impl_->player = std::move(player); }
 PlaylistsBinding::~PlaylistsBinding() { impl_->cancelFileSelection(); }
 bool PlaylistsBinding::busy() const { return impl_->busy || impl_->file_selection.has_value(); }
 bool PlaylistsBinding::ready() const { return impl_->ready; }
@@ -450,9 +467,25 @@ bool PlaylistsBinding::moveEntry(const QString& playlist, const QString& entry, 
                },
                *id);
 }
+namespace {
+// Runs a queue port with the binding closed to re-entry. False when the port refuses or throws.
+template <typename Port>
+bool callQueuePort(const QPointer<PlaylistsBinding>& alive, bool& callback_active, const Port& port,
+                   PlaylistsBinding::Paths paths) {
+    callback_active = true;
+    bool accepted{};
+    try {
+        accepted = port(std::move(paths));
+    } catch (...) {
+    }
+    if (alive)
+        callback_active = false;
+    return accepted;
+}
+} // namespace
 bool PlaylistsBinding::enqueuePlaylist(const QString& value) {
     const auto id = identifier(value);
-    if (!id || !impl_->editable() || !impl_->appender)
+    if (!id || !impl_->playable() || !impl_->appender)
         return false;
     const auto* playlist = impl_->library.find(*id);
     if (!playlist || playlist->entries.empty())
@@ -461,19 +494,41 @@ bool PlaylistsBinding::enqueuePlaylist(const QString& value) {
     for (const auto& entry : playlist->entries)
         paths.push_back(entry.source_path);
     const auto alive = QPointer<PlaylistsBinding>(this);
-    impl_->callback_active = true;
-    bool accepted{};
-    try {
-        accepted = impl_->appender(std::move(paths));
-    } catch (...) {
-    }
+    const bool accepted = callQueuePort(alive, impl_->callback_active, impl_->appender, std::move(paths));
     if (!alive)
         return accepted;
-    impl_->callback_active = false;
     impl_->notice = accepted ? tr("Faixas adicionadas à fila. Escolha uma faixa para tocar.")
                              : tr("Não foi possível adicionar as faixas. Aguarde a operação atual e tente novamente.");
     emit changed();
     return accepted;
+}
+bool PlaylistsBinding::enqueueEntry(const QString& playlist, const QString& entry) {
+    if (!impl_->appender)
+        return false;
+    const auto path = impl_->entryPath(playlist, entry);
+    if (!path)
+        return false;
+    return callQueuePort(QPointer<PlaylistsBinding>(this), impl_->callback_active, impl_->appender, {*path});
+}
+bool PlaylistsBinding::playPlaylistNow(const QString& value) {
+    const auto id = identifier(value);
+    if (!id || !impl_->playable() || !impl_->player)
+        return false;
+    const auto* playlist = impl_->library.find(*id);
+    if (!playlist || playlist->entries.empty())
+        return false;
+    Paths paths;
+    for (const auto& entry : playlist->entries)
+        paths.push_back(entry.source_path);
+    return callQueuePort(QPointer<PlaylistsBinding>(this), impl_->callback_active, impl_->player, std::move(paths));
+}
+bool PlaylistsBinding::playEntryNow(const QString& playlist, const QString& entry) {
+    if (!impl_->player)
+        return false;
+    const auto path = impl_->entryPath(playlist, entry);
+    if (!path)
+        return false;
+    return callQueuePort(QPointer<PlaylistsBinding>(this), impl_->callback_active, impl_->player, {*path});
 }
 PlaylistLibrarySnapshot PlaylistsBinding::librarySnapshot() const {
     return impl_->ready ? impl_->library.snapshot() : PlaylistLibrarySnapshot{};
