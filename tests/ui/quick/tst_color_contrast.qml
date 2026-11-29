@@ -140,6 +140,7 @@ TestCase {
         property var recentModel: libraryRecent
         property bool canLocate: true
         property string artworkBase: ""
+        property var downloadJobs: []
         function enqueue(id) {
             return true;
         }
@@ -315,6 +316,80 @@ TestCase {
             lyrics: fakeLyrics
             playlists: playlistsFake
         }
+    }
+
+    // Just enough of the downloads binding for the Aurora Atividade page: a queued job, a failed one and a finished one
+    // that is not in the library yet.
+    ListModel {
+        id: activityJobs
+        function cancel(jobId) {
+            return true;
+        }
+        function retryImport(jobId) {
+            return true;
+        }
+    }
+    QtObject {
+        id: activityFake
+        property var jobsModel: activityJobs
+        property string statusText: "Downloads disponíveis"
+        property string warningText: ""
+        property string historyCapacityText: ""
+        property string downloadDirectoryText: "C:/Músicas"
+        property bool downloadDirectoryPending: false
+        property string downloadDirectoryStatus: ""
+        property bool downloadDirectoryProblem: false
+        property bool canArchiveSettled: false
+        property bool canCloseAfterFinalSaveFailure: false
+        property bool canRetryAdmission: false
+        property bool canRetryArchive: false
+        property bool canRetryFinalSave: false
+        property bool canRetryStartup: false
+        property bool canRenewNamespace: false
+        property string archiveConsentToken: ""
+        property string importConsentJobId: ""
+        property string importConsentToken: ""
+        property string discardConsentJobId: ""
+        property string discardConsentToken: ""
+        property bool discardConsentWithoutFiles: false
+        property var lyrics: null
+    }
+    Component {
+        id: activityShellComponent
+        Main {
+            uiContract: testProductUiContract // qmllint disable unqualified
+            presenter: testLocalPlayerPresenter // qmllint disable unqualified
+            lyrics: fakeLyrics
+            library: libraryFake
+            downloads: activityFake
+        }
+    }
+    function addActivityJob(jobId, state, status, error) {
+        activityJobs.append({
+            "jobId": jobId,
+            "title": "Áudio " + jobId,
+            "state": state,
+            "statusText": status,
+            "completedUnits": 0,
+            "totalUnits": 0,
+            "indeterminate": false,
+            "progressRatio": 0,
+            "errorText": error,
+            "canCancel": false,
+            "canRetryImport": false,
+            "canRetryDownload": false,
+            "retryDownloadReason": "",
+            "canReviewFiles": false,
+            "canDiscardPartials": false,
+            "recoveryWithoutFiles": false,
+            "canValidateMedia": false,
+            "canImportRecovered": false,
+            "canReleaseValidation": false,
+            "reviewText": "",
+            "reviewBusy": false,
+            "validationText": "",
+            "validationBusy": false
+        });
     }
 
     // Replaces the fixture shell with the Aurora one, with nothing opened yet.
@@ -1404,5 +1479,66 @@ TestCase {
         const fill = locateGround.color.a > 0 ? composite(Qt.color(locateGround.color), ground, 1) : ground;
         verifyContrast(Qt.color(findChild(locate, "button-label").color), fill, 4.5, "Localizar on the missing current row, " + data.tag);
         verifyContrast(Qt.color(findChild(locate, "button-icon").color), fill, 3, "Localizar icon on the missing current row, " + data.tag);
+    }
+
+    function test_activityCardInksKeepContrast_data() {
+        return themes();
+    }
+    function test_activityCardInksKeepContrast(data) {
+        shell.destroy();
+        shell = null;
+        driver.resetLocalScenario();
+        driver.setSystemAppearance(data.dark, true);
+        activityJobs.clear();
+        addActivityJob("waiting", "queued", "Aguardando", "");
+        addActivityJob("broken", "failed", "Falhou", "O servidor recusou o pedido.");
+        addActivityJob("done", "completed", "Concluído", "");
+        shell = createTemporaryObject(activityShellComponent, null);
+        verify(shell);
+        shell.width = 1440;
+        shell.height = 900;
+        shell.requestActivate();
+        tryVerify(() => testCase.shell.active);
+        const aurora = shell.uiContract;
+        compare(aurora.darkTheme, data.dark);
+        mouseClick(findChild(shell, "downloads"));
+        const panel = findChild(shell, "downloads-panel");
+        tryCompare(panel, "opened", true);
+        verify(waitForPolish(shell));
+        const list = findChild(panel, "downloads-list");
+        const card = function (index) {
+            tryVerify(() => list.itemAtIndex(index) !== null);
+            return list.itemAtIndex(index);
+        };
+        const canvas = Qt.darker(aurora.canvasColor, 1);
+        // The card is the surface; its texts sit on it.
+        const waiting = card(0);
+        const background = findChild(waiting, "download-card-background");
+        verify(Qt.colorEqual(background.color, aurora.surfaceColor), "a download is a card on the surface");
+        const surface = composite(Qt.color(background.color), canvas, 1);
+        verifyContrast(Qt.color(findChild(waiting, "download-status").color), surface, 4.5, "status on the card, " + data.tag);
+        // The clock of a queued job, in the secondary ink, on its selection-colored circle.
+        const circle = findChild(waiting, "download-state-icon");
+        compare(circle.iconName, "clock");
+        const clock = findChild(circle, "empty-icon");
+        verify(Qt.colorEqual(clock.color, aurora.textSecondaryColor));
+        verify(Qt.colorEqual(circle.color, aurora.selectionColor));
+        verifyContrast(Qt.color(clock.color), composite(Qt.color(circle.color), surface, 1), 3, "clock on its circle, " + data.tag);
+        const error = findChild(card(1), "download-error");
+        verify(error.visible && error.text.length > 0);
+        verifyContrast(Qt.color(error.color), surface, 4.5, "error on the card, " + data.tag);
+        // The chips: their own selection-colored ground over the card.
+        const done = card(2);
+        for (const name of ["download-chip-ready", "download-chip-library-pending"]) {
+            const chip = findChild(done, name);
+            verify(chip && chip.visible, name);
+            const chipGround = findChild(chip, "chip-background");
+            verify(Qt.colorEqual(chipGround.color, aurora.selectionColor), name);
+            const ground = composite(Qt.color(chipGround.color), surface, 1);
+            verifyContrast(Qt.color(findChild(chip, "chip-label").color), ground, 4.5, name + " label, " + data.tag);
+            verifyContrast(Qt.color(findChild(chip, "chip-icon").color), ground, 3, name + " icon, " + data.tag);
+        }
+        compare(findChild(done, "download-chip-ready").tone, AuroraChip.Success);
+        compare(findChild(done, "download-chip-library-pending").tone, AuroraChip.Neutral);
     }
 }

@@ -49,8 +49,10 @@ TestCase {
         shell = null;
         wait(0);
         downloads = null;
-        if (driver)
+        if (driver) {
             driver.setHighContrast(false, false);
+            driver.setSystemAppearance(false, false);
+        }
         if (scenario)
             verify(scenarioFactory.releaseDownloadsScenario(scenario));
         scenario = null;
@@ -132,26 +134,767 @@ TestCase {
         });
         return list.itemAtIndex(index);
     }
-    function test_auroraRowsSitOnTheCanvasWithAThinProgressBar() {
+    // The page has one download menu; its entries are found by name.
+    function cardMenu() {
+        const menu = findChild(shell, "download-menu");
+        verify(menu, "the page has the download menu");
+        return menu;
+    }
+    function menuEntry(name) {
+        return attentionMenuItem(cardMenu(), "download-menu-" + name);
+    }
+    function shownCardMenuEntries() {
+        const menu = cardMenu();
+        const shown = [];
+        for (let index = 0; index < menu.count; ++index) {
+            const entry = menu.itemAt(index);
+            if (entry && entry.visible && entry.height > 0)
+                shown.push(entry.objectName.replace("download-menu-", ""));
+        }
+        return shown;
+    }
+    // The page scrolls a card into view, as the keyboard does, before the pointer reaches it.
+    function revealCard(card) {
+        findChild(shell, "downloads-panel").revealFocusedItem(card);
+        verify(waitForPolish(shell));
+        return card;
+    }
+    function openCardMenu(card) {
+        const more = findChild(card, "download-more");
+        verify(more && more.visible && more.enabled, "the card offers more actions");
+        clickVisible(more);
+        const menu = cardMenu();
+        tryCompare(menu, "opened", true);
+        return menu;
+    }
+    function openCardMenuByKeyboard(card) {
+        const more = findChild(card, "download-more");
+        verify(more && more.visible && more.enabled, "the card offers more actions");
+        more.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        const menu = cardMenu();
+        tryCompare(menu, "opened", true);
+        return menu;
+    }
+    function triggerCardMenuItem(card, name) {
+        const menu = openCardMenu(card);
+        const entry = menuEntry(name);
+        verify(entry && entry.visible && entry.enabled, name);
+        mouseClick(entry);
+        tryCompare(menu, "visible", false);
+    }
+    function shownChips(card) {
+        return ["ready", "queue", "library", "library-pending"].filter(name => findChild(card, "download-chip-" + name).visible);
+    }
+    function test_cardShowsStateTitleStatusAndDestinations() {
+        const name = "Música 日本 %2 — uma gravação ao vivo com um nome comprido demais para caber numa linha do cartão";
         addJob("active", "downloading", "Baixando", true, false, false, 0.5);
+        jobs.setProperty(0, "title", name);
+        addJob("done", "completed", "Concluído", false, false, false, 1);
+        addJob("outside", "imported", "Adicionado à fila", false, false, false, 1);
+        libraryLedger.downloadJobs = ["done"];
+        shell.library = libraryLedger;
         const panel = openDownloads();
         verify(panel.embedded);
-        const row = rowAt(0);
-        findChild(shell, "downloads-open-folder").forceActiveFocus(Qt.TabFocusReason);
-        const card = findChild(row, "download-row-background");
-        verify(card);
-        compare(card.border.width, 0, "a job is a list item, not a bordered card");
-        compare(card.color.a, 0);
-        const divider = findChild(row, "download-row-divider");
-        verify(divider && divider.visible);
-        verify(Qt.colorEqual(divider.color, shell.uiContract.dividerColor));
-        const title = findChild(row, "download-title");
-        compare(title.font.family, shell.uiContract.headingFontFamily);
-        compare(title.font.pixelSize, shell.uiContract.typeSubtitle);
-        const progress = findChild(row, "download-progress");
+        const aurora = shell.uiContract;
+        const running = rowAt(0);
+        const ground = findChild(running, "download-card-background");
+        verify(Qt.colorEqual(ground.color, aurora.surfaceColor), "a download is a card on the surface");
+        compare(ground.radius, 12);
+        const icon = findChild(running, "download-state-icon");
+        compare(icon.width, 40);
+        compare(icon.height, 40);
+        compare(findChild(icon, "empty-icon").size, 20);
+        compare(icon.iconName, "activity");
+        verify(Qt.colorEqual(icon.iconColor, aurora.accentColor));
+        const title = findChild(running, "download-title");
+        compare(title.text, name);
+        compare(title.textFormat, Text.PlainText);
+        compare(title.font.family, aurora.headingFontFamily);
+        compare(title.font.pixelSize, aurora.typeSubtitle);
+        compare(title.elide, Text.ElideRight);
+        verify(title.truncated, "a long title ends in an ellipsis");
+        compare(running.Accessible.name, name, "the whole title is the card's name");
+        compare(findChild(running, "download-status").text, "Baixando");
+        const progress = findChild(running, "download-progress");
+        verify(progress.visible);
         compare(progress.height, 4);
-        compare(progress.background.border.width, 0);
-        verify(Qt.colorEqual(progress.background.color, shell.uiContract.dividerColor));
+        verify(Qt.colorEqual(progress.background.color, aurora.dividerColor));
+        verify(!findChild(running, "download-destinations").visible);
+        compare(shownChips(running), []);
+
+        const done = rowAt(1);
+        const doneIcon = findChild(done, "download-state-icon");
+        compare(doneIcon.iconName, "check-circle");
+        verify(Qt.colorEqual(doneIcon.iconColor, aurora.successColor));
+        verify(!findChild(done, "download-progress").visible, "a finished download has no bar");
+        compare(shownChips(done), ["ready", "queue", "library"]);
+        const texts = {
+            "ready": "MP3 pronto",
+            "queue": "Na fila",
+            "library": "Na biblioteca"
+        };
+        for (const chipName of Object.keys(texts)) {
+            const chip = findChild(done, "download-chip-" + chipName);
+            compare(chip.text, texts[chipName]);
+            compare(chip.tone, AuroraChip.Success, chipName);
+            compare(chip.iconName, "check", chipName);
+        }
+        compare(findChild(done, "download-destinations").Accessible.name, "MP3 pronto · Na fila · Na biblioteca");
+
+        const outside = rowAt(2);
+        compare(shownChips(outside), ["ready", "queue", "library-pending"]);
+        const pending = findChild(outside, "download-chip-library-pending");
+        compare(pending.text, "Ainda não está na biblioteca");
+        compare(pending.tone, AuroraChip.Neutral);
+        compare(pending.iconName, "clock");
+    }
+    function test_cardStateIconFollowsTheTable_data() {
+        return [
+            {
+                tag: "queued",
+                icon: "clock",
+                ink: "textSecondaryColor"
+            },
+            {
+                tag: "downloading",
+                icon: "activity",
+                ink: "accentColor"
+            },
+            {
+                tag: "publishing",
+                icon: "activity",
+                ink: "accentColor"
+            },
+            {
+                tag: "converting",
+                icon: "hourglass",
+                ink: "accentColor"
+            },
+            {
+                tag: "importing",
+                icon: "hourglass",
+                ink: "accentColor"
+            },
+            {
+                tag: "cancelling",
+                icon: "hourglass",
+                ink: "accentColor"
+            },
+            {
+                tag: "failed",
+                icon: "warning",
+                ink: "errorColor"
+            },
+            {
+                tag: "import_failed",
+                icon: "warning",
+                ink: "errorColor"
+            },
+            {
+                tag: "interrupted",
+                icon: "warning",
+                ink: "warningColor"
+            },
+            {
+                tag: "completed",
+                icon: "check-circle",
+                ink: "successColor"
+            },
+            {
+                tag: "imported",
+                icon: "check-circle",
+                ink: "successColor"
+            },
+            {
+                tag: "cancelled",
+                icon: "close",
+                ink: "textSecondaryColor"
+            }
+        ];
+    }
+    function test_cardStateIconFollowsTheTable(data) {
+        addJob("job", data.tag, "Estado", false, false, false, 0);
+        openDownloads();
+        const icon = findChild(rowAt(0), "download-state-icon");
+        compare(icon.iconName, data.icon);
+        verify(Qt.colorEqual(icon.iconColor, shell.uiContract[data.ink]), data.ink);
+    }
+    // What a binding call left behind, by the name the table gives it.
+    function recordedCalls(record) {
+        switch (record) {
+        case "cancelled":
+            return jobs.cancelledIds;
+        case "retried":
+            return jobs.retriedIds;
+        case "downloadRetries":
+            return downloads.downloadRetries;
+        case "importRequests":
+            return downloads.importRequests;
+        case "reviewed":
+            return downloads.reviewedIds;
+        }
+        return [];
+    }
+    function test_primaryActionFollowsTheState_data() {
+        return [
+            {
+                tag: "cancel",
+                state: "downloading",
+                caps: {
+                    "canCancel": true
+                },
+                primary: DownloadCard.PrimaryKind.Cancel,
+                text: "Cancelar",
+                kind: AuroraButton.Quiet,
+                icon: "",
+                enabled: true,
+                calls: "cancelled"
+            },
+            {
+                tag: "retry",
+                state: "failed",
+                caps: {
+                    "canRetryDownload": true
+                },
+                primary: DownloadCard.PrimaryKind.Retry,
+                text: "Tentar novamente",
+                kind: AuroraButton.Tonal,
+                icon: "retry",
+                enabled: true,
+                calls: "downloadRetries"
+            },
+            {
+                tag: "retry-unavailable",
+                state: "failed",
+                caps: {
+                    "retryDownloadReason": "Envie este item novamente pelo navegador."
+                },
+                primary: DownloadCard.PrimaryKind.Retry,
+                text: "Tentar novamente",
+                kind: AuroraButton.Tonal,
+                icon: "retry",
+                enabled: false,
+                description: "Envie este item novamente pelo navegador.",
+                calls: "downloadRetries"
+            },
+            {
+                tag: "retry-import",
+                state: "import_failed",
+                caps: {
+                    "canRetryImport": true
+                },
+                primary: DownloadCard.PrimaryKind.RetryImport,
+                text: "Adicionar à fila",
+                kind: AuroraButton.Tonal,
+                icon: "plus",
+                enabled: true,
+                calls: "retried"
+            },
+            {
+                tag: "import-recovered",
+                state: "interrupted",
+                caps: {
+                    "canImportRecovered": true
+                },
+                primary: DownloadCard.PrimaryKind.ImportRecovered,
+                text: "Adicionar à fila…",
+                kind: AuroraButton.Tonal,
+                icon: "plus",
+                enabled: true,
+                calls: "importRequests"
+            },
+            {
+                tag: "import-and-review",
+                state: "interrupted",
+                caps: {
+                    "canImportRecovered": true,
+                    "canReviewFiles": true
+                },
+                primary: DownloadCard.PrimaryKind.ImportRecovered,
+                text: "Adicionar à fila…",
+                kind: AuroraButton.Tonal,
+                icon: "plus",
+                enabled: true,
+                menuReview: "Verificar arquivos",
+                calls: "importRequests"
+            },
+            {
+                tag: "review",
+                state: "interrupted",
+                caps: {
+                    "canReviewFiles": true
+                },
+                primary: DownloadCard.PrimaryKind.Review,
+                text: "Verificar arquivos",
+                kind: AuroraButton.Tonal,
+                icon: "check-circle",
+                enabled: true,
+                menuReview: "",
+                calls: "reviewed"
+            },
+            {
+                tag: "review-again",
+                state: "interrupted",
+                caps: {
+                    "canReviewFiles": true,
+                    "reviewText": "Arquivos parciais encontrados e mantidos."
+                },
+                primary: DownloadCard.PrimaryKind.Review,
+                text: "Verificar novamente",
+                kind: AuroraButton.Tonal,
+                icon: "check-circle",
+                enabled: true,
+                calls: "reviewed"
+            },
+            {
+                tag: "reviewing",
+                state: "interrupted",
+                caps: {
+                    "reviewBusy": true
+                },
+                primary: DownloadCard.PrimaryKind.Review,
+                text: "Verificando arquivos…",
+                kind: AuroraButton.Tonal,
+                icon: "check-circle",
+                enabled: false,
+                calls: "reviewed"
+            },
+            {
+                tag: "imported",
+                state: "imported",
+                caps: {},
+                primary: DownloadCard.PrimaryKind.None,
+                text: "",
+                calls: ""
+            }
+        ];
+    }
+    function test_primaryActionFollowsTheState(data) {
+        addJob("job", data.state, "Estado", false, false, false, 0);
+        jobs.setProperty(0, "title", "Música 日本 %2");
+        for (const key of Object.keys(data.caps))
+            jobs.setProperty(0, key, data.caps[key]);
+        openDownloads();
+        const card = rowAt(0);
+        compare(card.primaryKind, data.primary);
+        const primary = findChild(card, "download-primary");
+        verify(primary);
+        if (data.primary === DownloadCard.PrimaryKind.None) {
+            verify(!primary.visible, "nothing to do: no action");
+            primary.clicked();
+            for (const record of ["cancelled", "retried", "downloadRetries", "importRequests", "reviewed"])
+                compare(recordedCalls(record).length, 0, record);
+            verify(findChild(card, "download-more").visible, "the information stays in the menu");
+            return;
+        }
+        verify(primary.visible);
+        verify(primary.compact);
+        compare(primary.text, data.text);
+        compare(primary.kind, data.kind);
+        compare(primary.iconName, data.icon);
+        compare(primary.Accessible.name, "Música 日本 %2: " + data.text);
+        compare(primary.enabled, data.enabled);
+        compare(primary.Accessible.description, data.description || "");
+        if (data.menuReview !== undefined) {
+            const menu = openCardMenu(card);
+            const review = menuEntry("review");
+            compare(review.visible, data.menuReview.length > 0, "the review is in the menu only when it is not the action");
+            if (data.menuReview.length > 0) {
+                compare(review.text, data.menuReview);
+                verify(review.enabled);
+            }
+            keyClick(Qt.Key_Escape);
+            tryCompare(menu, "visible", false);
+        }
+        if (data.enabled)
+            clickVisible(primary);
+        else
+            primary.clicked();
+        compare(recordedCalls(data.calls), data.enabled ? ["job"] : []);
+    }
+    function test_cardMenuHasOnlyWhatApplies() {
+        addJob("plain", "failed", "Falhou", false, false, false, 0);
+        addJob("recovery", "interrupted", "Interrompido", false, false, false, 0);
+        for (const key of ["canValidateMedia", "canReleaseValidation", "canDiscardPartials"])
+            jobs.setProperty(1, key, true);
+        openDownloads();
+        let menu = openCardMenu(rowAt(0));
+        compare(menu.title, "Áudio plain");
+        compare(shownCardMenuEntries(), ["information"], "no separator without a dangerous item");
+        const information = menuEntry("information");
+        compare(information.text, "Informações do download");
+        compare(information.iconName, "info");
+        verify(information.enabled);
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+
+        menu = openCardMenu(rowAt(1));
+        compare(menu.title, "Áudio recovery");
+        compare(shownCardMenuEntries(), ["information", "validate", "release", "separator", "discard"]);
+        const validate = menuEntry("validate");
+        compare(validate.text, "Validar MP3");
+        compare(validate.iconName, "file-audio");
+        verify(validate.enabled);
+        const release = menuEntry("release");
+        compare(release.text, "Liberar validação");
+        compare(release.iconName, "close");
+        verify(release.enabled);
+        const discard = menuEntry("discard");
+        compare(discard.text, "Encerrar recuperação…");
+        compare(discard.iconName, "trash");
+        verify(discard.danger);
+        verify(discard.enabled);
+        // The end of the recovery asks only once the menu is gone.
+        const popup = findChild(shell, "downloads-discard-confirmation");
+        let shownWithTheMenu = false;
+        const watch = function () {
+            shownWithTheMenu = shownWithTheMenu || popup.visible;
+        };
+        discard.triggered.connect(watch);
+        menu.aboutToHide.connect(watch);
+        mouseClick(discard);
+        tryCompare(menu, "visible", false);
+        tryCompare(popup, "opened", true);
+        discard.triggered.disconnect(watch);
+        menu.aboutToHide.disconnect(watch);
+        verify(!shownWithTheMenu, "the confirmation waits for the menu's closed");
+        compare(downloads.discardConsentJobId, "recovery");
+        keyClick(Qt.Key_Escape);
+        tryCompare(popup, "visible", false);
+
+        // A validation running: no second one, and the release cancels it.
+        jobs.setProperty(1, "validationBusy", true);
+        menu = openCardMenu(rowAt(1));
+        verify(menuEntry("validate").visible);
+        verify(!menuEntry("validate").enabled, "no second validation while one runs");
+        compare(menuEntry("release").text, "Cancelar validação");
+        verify(menuEntry("release").enabled);
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+
+        // A review running: the end of the recovery waits for it.
+        jobs.setProperty(1, "validationBusy", false);
+        jobs.setProperty(1, "reviewBusy", true);
+        menu = openCardMenu(rowAt(1));
+        verify(menuEntry("discard").visible);
+        verify(!menuEntry("discard").enabled, "no end of the recovery while the files are checked");
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+        compare(downloads.validatedIds.length, 0);
+        compare(downloads.discardRevision, 1, "only the first end of the recovery reached the binding");
+    }
+    function test_cardsAreOneTabStopWithTheirActions() {
+        addJob("cancel-first", "queued", "Aguardando", true, false, true, 0);
+        addJob("retry-second", "import_failed", "Baixado · falta adicionar à fila", false, true, false, 1);
+        addJob("history-third", "imported", "Adicionado à fila", false, false, false, 1);
+        for (let index = 3; index < 12; ++index)
+            addJob("job-" + index, "queued", "Aguardando", true, false, true, 0);
+        downloads.canArchiveSettled = true;
+        const panel = openDownloads();
+        const list = findChild(shell, "downloads-list");
+        const archive = findChild(shell, "downloads-archive");
+        archive.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        tryCompare(list, "activeFocus", true);
+        compare(list.currentIndex, 0);
+        const top = rowAt(0);
+        const next = rowAt(1);
+        verify(top.cursorFocused && !next.cursorFocused);
+        compare(top.Accessible.role, Accessible.ListItem);
+        compare(top.Accessible.focused, true);
+        compare(top.Accessible.name, "Áudio cancel-first");
+        compare(next.Accessible.focused, false);
+        const ring = findChild(top, "focus-ring");
+        verify(ring && ring.visible, "the current card of the focused list shows the ring");
+        compare(ring.border.width, 3);
+        verify(!findChild(next, "focus-ring").visible);
+        // Only the current card puts its buttons in the Tab order.
+        verify(top.primaryControl.activeFocusOnTab && top.moreControl.activeFocusOnTab);
+        verify(!next.primaryControl.activeFocusOnTab && !next.moreControl.activeFocusOnTab);
+
+        keyClick(Qt.Key_Down);
+        tryCompare(list, "currentIndex", 1);
+        verify(!top.cursorFocused && next.cursorFocused);
+        compare(top.Accessible.focused, false);
+        compare(next.Accessible.focused, true);
+        verify(!top.primaryControl.activeFocusOnTab && next.primaryControl.activeFocusOnTab);
+        keyClick(Qt.Key_Return);
+        keyClick(Qt.Key_Enter);
+        compare(jobs.cancelledIds.length, 0, "Enter on the list does nothing");
+        compare(jobs.retriedIds.length, 0);
+        keyClick(Qt.Key_End);
+        tryCompare(list, "currentIndex", 11);
+        keyClick(Qt.Key_Home);
+        tryCompare(list, "currentIndex", 0);
+        keyClick(Qt.Key_PageDown);
+        tryVerify(() => list.currentIndex > 0, 5000, "PageDown moves a screen");
+        keyClick(Qt.Key_PageUp);
+        tryCompare(list, "currentIndex", 0);
+        verify(list.activeFocus);
+
+        // Tab: the action of the current card, its ⋯, then out of the page; Shift+Tab comes back the same way.
+        // The cards that left the view on the way were destroyed: read the current one again.
+        keyClick(Qt.Key_Down);
+        tryCompare(list, "currentIndex", 1);
+        const second = list.currentItem;
+        keyClick(Qt.Key_Tab);
+        tryCompare(second.primaryControl, "activeFocus", true);
+        compare(second.primaryControl.text, "Adicionar à fila");
+        keyClick(Qt.Key_Tab);
+        tryCompare(second.moreControl, "activeFocus", true);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => !inside(shell.activeFocusItem, panel.contentItem));
+        keyClick(Qt.Key_Backtab);
+        tryCompare(second.moreControl, "activeFocus", true);
+        keyClick(Qt.Key_Backtab);
+        tryCompare(second.primaryControl, "activeFocus", true);
+        keyClick(Qt.Key_Backtab);
+        tryCompare(shell, "activeFocusItem", second);
+        verify(list.activeFocus && second.cursorFocused);
+        compare(list.currentIndex, 1);
+        keyClick(Qt.Key_Backtab);
+        tryCompare(archive, "activeFocus", true);
+
+        // A card with no action goes straight to its ⋯.
+        keyClick(Qt.Key_Tab);
+        tryCompare(list, "activeFocus", true);
+        keyClick(Qt.Key_Down);
+        tryCompare(list, "currentIndex", 2);
+        const third = list.currentItem;
+        verify(!third.primaryControl.visible);
+        keyClick(Qt.Key_Tab);
+        tryCompare(third.moreControl, "activeFocus", true);
+        keyClick(Qt.Key_Backtab);
+        tryCompare(shell, "activeFocusItem", third);
+
+        // The action works from the keyboard, and the ⋯ keeps the focus when the action goes away.
+        keyClick(Qt.Key_Home);
+        tryCompare(list, "currentIndex", 0);
+        const first = list.currentItem;
+        keyClick(Qt.Key_Tab);
+        tryCompare(first.primaryControl, "activeFocus", true);
+        keyClick(Qt.Key_Return);
+        compare(jobs.cancelledIds, ["cancel-first"]);
+        jobs.setProperty(0, "canCancel", false);
+        tryCompare(first.moreControl, "activeFocus", true);
+        verify(!first.primaryControl.visible);
+        compare(jobs.retriedIds.length, 0);
+    }
+    function test_cardMenuOpensFromKeyboardAndRightClick() {
+        addJob("first", "queued", "Aguardando", true, false, true, 0);
+        addJob("second", "failed", "Falhou", false, false, false, 0);
+        addJob("third", "completed", "Concluído", false, false, false, 1);
+        const panel = openDownloads();
+        const list = findChild(shell, "downloads-list");
+        const menu = cardMenu();
+        list.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(list, "activeFocus", true);
+        keyClick(Qt.Key_Menu);
+        tryCompare(menu, "opened", true);
+        compare(menu.title, "Áudio first");
+        tryCompare(menuEntry("information"), "activeFocus", true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+        // Back to the list's navigation focus, on the card of the menu.
+        tryCompare(shell, "activeFocusItem", list.currentItem);
+        verify(list.currentItem.cursorFocused);
+        verify(panel.opened, "Esc closes only the menu");
+
+        keyClick(Qt.Key_Down);
+        tryCompare(list, "currentIndex", 1);
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        tryCompare(menu, "opened", true);
+        compare(menu.title, "Áudio second");
+        tryCompare(menuEntry("information"), "activeFocus", true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+        // Back to the list's navigation focus, on the card of the menu.
+        tryCompare(shell, "activeFocusItem", list.currentItem);
+        verify(list.currentItem.cursorFocused);
+        keyClick(Qt.Key_F10, Qt.ControlModifier | Qt.ShiftModifier);
+        verify(!menu.visible, "Ctrl+Shift+F10 is not the menu key");
+
+        // The right button makes the card current and opens its menu.
+        const third = revealCard(rowAt(2));
+        mouseClick(third, third.width / 2, third.height / 2, Qt.RightButton);
+        tryCompare(menu, "opened", true);
+        compare(list.currentIndex, 2);
+        compare(menu.title, "Áudio third");
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+        // Back to the list's navigation focus, on the card of the menu.
+        tryCompare(shell, "activeFocusItem", list.currentItem);
+        verify(list.currentItem.cursorFocused);
+        verify(panel.opened);
+    }
+    function test_cardMenuClosesWhenItsDownloadLeaves_data() {
+        return [
+            {
+                tag: "archived"
+            },
+            {
+                tag: "filtered"
+            },
+            {
+                tag: "state"
+            },
+            {
+                tag: "page-closed"
+            }
+        ];
+    }
+    function test_cardMenuClosesWhenItsDownloadLeaves(data) {
+        addJob("other", "queued", "Aguardando", true, false, true, 0);
+        addJob("leaving", "interrupted", "Interrompido", false, false, false, 0);
+        jobs.setProperty(1, "canDiscardPartials", true);
+        const panel = openDownloads();
+        const menu = openCardMenu(rowAt(1));
+        compare(menu.title, "Áudio leaving");
+        const discard = menuEntry("discard");
+        verify(discard.visible && discard.enabled);
+        switch (data.tag) {
+        case "archived":
+            jobs.remove(1);
+            break;
+        case "filtered":
+            panel.jobFilter = 3;
+            break;
+        case "state":
+            jobs.setProperty(1, "state", "cancelled");
+            break;
+        case "page-closed":
+            panel.close();
+            break;
+        }
+        tryCompare(menu, "visible", false);
+        verify(!discard.enabled, "a menu that lost its download cannot act");
+        discard.triggered();
+        verify(!findChild(shell, "downloads-discard-confirmation").visible);
+        compare(downloads.discardConsentToken, "");
+        compare(downloads.discardRevision, 0);
+    }
+    function test_cardMenuOwnsItsKeys() {
+        driver.enqueueLocalSelection(["C:/Music/A.mp3", "C:/Music/B.mp3"]);
+        findChild(shell, "open-audio").Accessible.pressAction();
+        tryCompare(presenter, "playbackState", PlayerPresenter.Loading);
+        driver.publishLocalPlaying();
+        tryCompare(presenter, "playbackState", PlayerPresenter.Playing);
+        addJob("waiting", "queued", "Aguardando", true, false, true, 0);
+        const panel = openDownloads();
+        const menu = openCardMenu(rowAt(0));
+        const state = function () {
+            return [presenter.playbackState, presenter.muted, presenter.shuffleQueueEnabled, presenter.repeatQueueEnabled, shell.queueOpen, driver.localPauseCount(), driver.localSeekCount(), driver.localLoadCount()].join();
+        };
+        const before = state();
+        keyClick(Qt.Key_Space);
+        keyClick(Qt.Key_M);
+        keyClick(Qt.Key_F1);
+        keyClick(Qt.Key_F2);
+        keyClick(Qt.Key_L, Qt.ControlModifier);
+        verify(menu.visible, "the menu is still open");
+        compare(state(), before);
+        compare(jobs.cancelledIds.length, 0);
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+        verify(panel.opened, "Esc closes the menu, not the page");
+        compare(state(), before);
+    }
+    function test_reducedMotionKeepsTheProgressStill_data() {
+        return [
+            {
+                tag: "moving",
+                reduced: false,
+                contrast: false,
+                running: true
+            },
+            {
+                tag: "reduced-motion",
+                reduced: true,
+                contrast: false,
+                running: false
+            },
+            {
+                tag: "high-contrast",
+                reduced: false,
+                contrast: true,
+                running: false
+            }
+        ];
+    }
+    function test_reducedMotionKeepsTheProgressStill(data) {
+        driver.setSystemAppearance(false, data.reduced);
+        driver.setHighContrast(data.contrast, false);
+        compare(shell.uiContract.panelTransitionMs > 0, !data.reduced);
+        addJob("active", "downloading", "Baixando", true, false, true, 0);
+        openDownloads();
+        const card = rowAt(0);
+        verify(findChild(card, "download-progress").indeterminate);
+        const sweep = findChild(card, "download-progress-sweep");
+        verify(sweep, "the indeterminate bar has its sweep");
+        compare(sweep.running, data.running);
+    }
+    function test_minimumWindowKeepsTheActivityReachable_data() {
+        return [
+            {
+                tag: "without-notice",
+                notice: false
+            },
+            {
+                tag: "with-notice",
+                notice: true
+            }
+        ];
+    }
+    function test_minimumWindowKeepsTheActivityReachable(data) {
+        const count = 12;
+        for (let index = 0; index < count; ++index) {
+            addJob("job-" + index, "queued", "Aguardando", true, false, true, 0);
+            jobs.setProperty(index, "title", "Música 日本 %2 — uma gravação ao vivo com um nome comprido demais " + index);
+        }
+        downloads.canArchiveSettled = true;
+        if (data.notice) {
+            downloads.canRenewNamespace = true;
+            downloads.warningText = "Não foi possível conferir o histórico de downloads. Use Recuperar histórico para verificar novamente. Nada será apagado. Um texto mais longo continua aqui para passar de duas linhas.";
+        }
+        const panel = openDownloads();
+        compare(shell.width, 720);
+        compare(shell.height, 520);
+        compare(findChild(shell, "downloads-attention").visible, data.notice);
+        // The toolbar wraps rather than spill out of the window.
+        for (const name of ["downloads-filters", "downloads-archive"]) {
+            const item = findChild(shell, name);
+            verify(item && item.visible, name);
+            const p = item.mapToItem(shell.contentItem, 0, 0);
+            verify(p.x >= 0, name);
+            verify(p.x + item.width <= shell.width + 0.5, name + " fits the width");
+        }
+        const list = findChild(shell, "downloads-list");
+        const viewport = findChild(panel, "page-viewport");
+        verify(viewport);
+        // One scroll only: the list scrolls inside a page that does not, or the page scrolls a list that does not.
+        const pageScrolls = viewport.contentHeight > viewport.height + 0.5;
+        compare(list.interactive, !pageScrolls, "nothing scrolls inside something that scrolls");
+        if (pageScrolls)
+            verify(list.height >= list.contentHeight - 0.5, "a list that does not scroll shows every card");
+        const title = findChild(rowAt(0), "download-title");
+        verify(title.truncated, "a long title ends in an ellipsis");
+        compare(rowAt(0).Accessible.name, jobs.get(0).title);
+        list.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(list, "activeFocus", true);
+        keyClick(Qt.Key_End);
+        tryCompare(list, "currentIndex", count - 1);
+        verify(waitForPolish(shell));
+        const card = list.currentItem;
+        verify(card.cursorFocused);
+        verify(findChild(card, "focus-ring").visible);
+        const footer = findChild(shell, "player-footer");
+        tryVerify(function () {
+            const inList = card.mapToItem(list, 0, 0);
+            const inPage = card.mapToItem(viewport, 0, 0);
+            const inWindow = card.mapToItem(shell.contentItem, 0, 0);
+            return inList.y >= -0.5 && inList.y + card.height <= list.height + 0.5 && inPage.y >= -0.5 && inPage.y + card.height <= viewport.height + 0.5 && inWindow.y + card.height <= footer.y + 0.5;
+        }, 5000, "the current card and its ring are whole in view");
     }
     function test_failedDownloadRetryUsesOnlyCurrentExactRowIdentity() {
         addJob("failed-a", "failed", "Falhou", false, false, false, 0);
@@ -159,10 +902,11 @@ TestCase {
         jobs.setProperty(0, "retryDownloadReason", "Uma nova tentativa será salva antes de iniciar.");
         const panel = openDownloads();
         const row = rowAt(0);
-        const retry = findChild(row, "download-retry");
+        const retry = findChild(row, "download-primary");
         verify(retry && retry.visible && retry.enabled, "Failed downloads need a distinct retry action");
         verifyTarget(retry);
-        compare(retry.Accessible.name, "Tentar novamente");
+        compare(retry.text, "Tentar novamente");
+        compare(retry.Accessible.name, "Áudio failed-a: Tentar novamente");
         retry.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Return);
         compare(downloads.downloadRetries, ["failed-a"]);
@@ -184,9 +928,11 @@ TestCase {
         jobs.setProperty(0, "retryDownloadReason", "Envie este item novamente pelo navegador.");
         openDownloads();
         const row = rowAt(0);
-        const information = findChild(row, "download-information");
+        const more = findChild(row, "download-more");
+        openCardMenuByKeyboard(row);
+        const information = menuEntry("information");
         verify(information && information.visible && information.enabled, "History needs selectable/copyable information");
-        information.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(information, "activeFocus", true);
         keyClick(Qt.Key_Return);
         const dialog = findChild(shell, "download-information-dialog");
         const text = findChild(shell, "download-information-text");
@@ -214,16 +960,14 @@ TestCase {
         keyClick(Qt.Key_Tab);
         tryCompare(close, "activeFocus", true);
         keyClick(Qt.Key_Escape);
-        tryCompare(information, "activeFocus", true);
+        tryCompare(more, "activeFocus", true);
         verify(!dialog.visible);
         compare(presenter.playbackState, PlayerPresenter.Unloaded);
     }
     function test_informationRevokesRemovedHistoryAndChangedBackend() {
         addJob("history-a", "failed", "Falhou", false, false, false, 0);
         openDownloads();
-        const information = findChild(rowAt(0), "download-information");
-        verify(information);
-        clickVisible(information);
+        triggerCardMenuItem(rowAt(0), "information");
         const dialog = findChild(shell, "download-information-dialog");
         const copy = findChild(shell, "download-copy-information");
         tryCompare(dialog, "opened", true);
@@ -235,10 +979,9 @@ TestCase {
         const replacementRow = rowAt(0);
         compare(replacementRow.jobId, "history-b");
         verify(replacementRow.validationIdentityCurrent(), "New history must have a current delegate identity");
-        const replacementInformation = findChild(replacementRow, "download-information");
-        verify(replacementInformation.enabled, "New history must enable information");
-        verifyTarget(replacementInformation);
-        clickVisible(replacementInformation);
+        verifyTarget(findChild(replacementRow, "download-more"));
+        // triggerCardMenuItem checks that the new history enables its information.
+        triggerCardMenuItem(replacementRow, "information");
         tryCompare(dialog, "opened", true);
         const old = downloads;
         shell.downloads = createTemporaryObject(bindingComponent, testCase);
@@ -484,14 +1227,21 @@ TestCase {
         addJob("running", "downloading", "Baixando", true, false, false, 0.3);
         shell.library = libraryLedger;
         openDownloads();
-        compare(findChild(rowAt(0), "download-destinations").text, "MP3 pronto · Na fila de reprodução · Na biblioteca");
-        compare(findChild(rowAt(1), "download-destinations").text, "MP3 pronto · Na fila de reprodução · Biblioteca pendente");
-        compare(findChild(rowAt(2), "download-destinations").text, "MP3 pronto · Biblioteca pendente");
+        compare(findChild(rowAt(0), "download-destinations").Accessible.name, "MP3 pronto · Na fila · Na biblioteca");
+        compare(shownChips(rowAt(0)), ["ready", "queue", "library"]);
+        compare(findChild(rowAt(1), "download-destinations").Accessible.name, "MP3 pronto · Na fila · Ainda não está na biblioteca");
+        compare(shownChips(rowAt(1)), ["ready", "queue", "library-pending"]);
+        compare(findChild(rowAt(2), "download-destinations").Accessible.name, "MP3 pronto · Ainda não está na biblioteca");
+        compare(shownChips(rowAt(2)), ["ready", "library-pending"]);
         verify(!findChild(rowAt(3), "download-destinations").visible);
         libraryLedger.downloadJobs = ["in-library", "pending"];
-        tryCompare(findChild(rowAt(1), "download-destinations"), "text", "MP3 pronto · Na fila de reprodução · Na biblioteca");
+        const second = findChild(rowAt(1), "download-destinations");
+        tryVerify(() => second.Accessible.name === "MP3 pronto · Na fila · Na biblioteca", 5000, second.Accessible.name);
+        compare(shownChips(rowAt(1)), ["ready", "queue", "library"]);
         shell.library = null;
-        tryCompare(findChild(rowAt(0), "download-destinations"), "text", "MP3 pronto · Na fila de reprodução");
+        const first = findChild(rowAt(0), "download-destinations");
+        tryVerify(() => first.Accessible.name === "MP3 pronto · Na fila", 5000, first.Accessible.name);
+        compare(shownChips(rowAt(0)), ["ready", "queue"]);
     }
     function shownJobIds() {
         const list = findChild(shell, "downloads-list");
@@ -548,7 +1298,7 @@ TestCase {
         // Actions keep using the stable job ID of the filtered row.
         clickVisible(active);
         compare(shownJobIds(), ["waiting", "converting"]);
-        const cancel = findChild(rowAt(1), "download-cancel");
+        const cancel = findChild(rowAt(1), "download-primary");
         clickVisible(cancel);
         compare(jobs.cancelledIds, ["converting"]);
 
@@ -609,10 +1359,13 @@ TestCase {
         compare(findChild(row, "download-status").text, "Adicionado à fila");
         compare(findChild(row, "download-progress").value, 1);
         verify(!findChild(row, "download-progress").indeterminate);
-        const cancel = findChild(row, "download-cancel");
-        const retry = findChild(row, "download-retry-import");
-        verify(!cancel.visible || !cancel.enabled);
-        verify(!retry.visible || !retry.enabled);
+        const primary = findChild(row, "download-primary");
+        verify(!primary.visible, "imported history has no action");
+        primary.clicked();
+        const menu = openCardMenu(row);
+        compare(shownCardMenuEntries(), ["information"]);
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
         verify(!visibleText(row).includes("never-show-me"));
         compare(jobs.cancelledIds.length, 0);
         compare(jobs.retriedIds.length, 0);
@@ -622,9 +1375,12 @@ TestCase {
         jobs.setProperty(0, "canReviewFiles", true);
         openDownloads();
         const row = rowAt(0);
-        const review = findChild(row, "download-review-files");
+        const review = findChild(row, "download-primary");
+        const more = findChild(row, "download-more");
         verifyTarget(review);
         compare(review.text, "Verificar arquivos");
+        compare(review.Accessible.name, "Áudio interrupted-a: Verificar arquivos");
+        compare(review.iconName, "check-circle");
         review.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Return);
         compare(downloads.reviewedIds.length, 1);
@@ -633,17 +1389,18 @@ TestCase {
         jobs.setProperty(0, "canReviewFiles", false);
         jobs.setProperty(0, "reviewText", "Verificando arquivos locais; nada será alterado.");
         tryCompare(review, "enabled", false);
+        compare(review.text, "Verificando arquivos…");
+        tryCompare(more, "activeFocus", true);
         verify(visibleText(row).includes("Verificando arquivos locais"));
         jobs.setProperty(0, "reviewBusy", false);
         jobs.setProperty(0, "canReviewFiles", true);
         jobs.setProperty(0, "reviewText", "Arquivo final encontrado, ainda não validado nem adicionado à fila.");
-        tryCompare(review, "text", "Reverificar arquivos");
+        tryCompare(review, "text", "Verificar novamente");
         verify(!visibleText(row).includes("never-show-me"));
         compare(jobs.cancelledIds.length, 0);
         compare(jobs.retriedIds.length, 0);
         compare(presenter.playbackState, PlayerPresenter.Unloaded);
-        keyClick(Qt.Key_Tab);
-        tryCompare(row.informationControl, "activeFocus", true);
+        verify(more.activeFocus);
         keyClick(Qt.Key_Tab);
         tryVerify(function () {
             return !inside(shell.activeFocusItem, findChild(shell, "downloads-panel").contentItem);
@@ -655,12 +1412,16 @@ TestCase {
         jobs.setProperty(0, "canDiscardPartials", true);
         jobs.setProperty(0, "reviewText", "Arquivos parciais encontrados e mantidos.");
         openDownloads();
-        const discard = findChild(rowAt(0), "download-discard-partials");
-        verifyTarget(discard);
+        const card = rowAt(0);
+        const more = findChild(card, "download-more");
+        verifyTarget(more);
+        const menu = openCardMenuByKeyboard(card);
+        const discard = menuEntry("discard");
         compare(discard.text, "Encerrar recuperação…");
         compare(discard.Accessible.name, discard.text);
         discard.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Return);
+        tryCompare(menu, "visible", false);
         compare(downloads.discardedIds.length, 0);
         const popup = findChild(shell, "downloads-discard-confirmation");
         verify(popup);
@@ -681,7 +1442,8 @@ TestCase {
         });
         compare(downloads.discardedIds.length, 0);
         compare(downloads.discardConsentToken, "");
-        clickVisible(discard);
+        tryCompare(more, "activeFocus", true);
+        triggerCardMenuItem(card, "discard");
         tryVerify(function () {
             return popup.opened;
         });
@@ -699,9 +1461,7 @@ TestCase {
         jobs.setProperty(0, "canDiscardPartials", true);
         jobs.setProperty(0, "recoveryWithoutFiles", true);
         openDownloads();
-        const discard = findChild(rowAt(0), "download-discard-partials");
-        discard.forceActiveFocus(Qt.TabFocusReason);
-        keyClick(Qt.Key_Return);
+        triggerCardMenuItem(rowAt(0), "discard");
         const popup = findChild(shell, "downloads-discard-confirmation");
         const cancel = findChild(shell, "download-discard-cancel");
         const confirm = findChild(shell, "download-discard-confirm");
@@ -735,7 +1495,7 @@ TestCase {
                 panel.close();
             }
         };
-        clickVisible(findChild(rowAt(0), "download-discard-partials"));
+        triggerCardMenuItem(rowAt(0), "discard");
         verify(!findChild(shell, "downloads-discard-confirmation").visible);
         compare(original.discardConsentToken, "");
         compare(original.discardedIds.length, 0);
@@ -760,7 +1520,7 @@ TestCase {
         addJob("partials-a", "interrupted", "Interrompido", false, false, false, 0);
         jobs.setProperty(0, "canDiscardPartials", true);
         openDownloads();
-        clickVisible(findChild(rowAt(0), "download-discard-partials"));
+        triggerCardMenuItem(rowAt(0), "discard");
         const popup = findChild(shell, "downloads-discard-confirmation");
         tryVerify(function () {
             return popup.opened;
@@ -771,7 +1531,7 @@ TestCase {
             return !popup.visible;
         });
         compare(previous.discardedIds.length, 0);
-        clickVisible(findChild(rowAt(0), "download-discard-partials"));
+        triggerCardMenuItem(rowAt(0), "discard");
         tryVerify(function () {
             return popup.opened;
         });
@@ -793,7 +1553,7 @@ TestCase {
         addJob("retry-b", "import_failed", "Baixado · falta adicionar à fila", false, true, false, 1);
         openDownloads();
         const first = rowAt(0);
-        const cancel = findChild(first, "download-cancel");
+        const cancel = findChild(first, "download-primary");
         verifyTarget(cancel);
         verify(cancel.enabled);
         clickVisible(cancel);
@@ -801,8 +1561,9 @@ TestCase {
         compare(jobs.cancelledIds[0], "cancel-a");
         jobs.remove(0);
         const second = rowAt(0);
-        const retry = findChild(second, "download-retry-import");
+        const retry = findChild(second, "download-primary");
         verifyTarget(retry);
+        compare(retry.text, "Adicionar à fila");
         clickVisible(retry);
         compare(jobs.retriedIds.length, 1);
         compare(jobs.retriedIds[0], "retry-b");
@@ -877,43 +1638,6 @@ TestCase {
         });
         verify(shell.windowShortcutsEnabled);
     }
-    function test_keyboardShowsWhichVisibleDownloadOwnsItsActions() {
-        addJob("cancel-first", "queued", "Aguardando", true, false, true, 0);
-        addJob("retry-second", "import_failed", "Baixado · falta adicionar à fila", false, true, false, 1);
-        openDownloads();
-        const list = findChild(shell, "downloads-list");
-        tryCompare(findChild(shell, "downloads-open-folder"), "activeFocus", true);
-        keyClick(Qt.Key_Tab);
-        tryCompare(filterOption(0), "activeFocus", true);
-        keyClick(Qt.Key_Tab);
-        tryCompare(list, "activeFocus", true);
-        const first = rowAt(0);
-        // Unfocused rows: no border on the Aurora canvas, a 1 px card in the legacy dialog.
-        const restingBorder = findChild(shell, "downloads-panel").embedded ? 0 : 1;
-        const second = rowAt(1);
-        compare(first.children[0].border.width, 3);
-        compare(second.children[0].border.width, restingBorder);
-        compare(first.Accessible.role, Accessible.ListItem);
-        compare(first.Accessible.focused, true);
-        compare(first.Accessible.name, "Áudio cancel-first");
-        compare(second.Accessible.focused, false);
-
-        keyClick(Qt.Key_Down);
-        tryCompare(list, "currentIndex", 1);
-        compare(first.children[0].border.width, restingBorder);
-        compare(second.children[0].border.width, 3);
-        compare(first.Accessible.focused, false);
-        compare(second.Accessible.focused, true);
-        compare(second.Accessible.name, "Áudio retry-second");
-        keyClick(Qt.Key_Tab);
-        tryCompare(second.retryControl, "activeFocus", true);
-        compare(second.Accessible.focused, false);
-        keyClick(Qt.Key_Home);
-        compare(list.currentIndex, 1);
-        keyClick(Qt.Key_Return);
-        compare(jobs.cancelledIds.length, 0);
-        compare(jobs.retriedIds, ["retry-second"]);
-    }
     function test_keyboardHomeAndEndReachDownloadsOutsideTheVisibleRows() {
         const count = 40;
         for (let index = 0; index < count; ++index)
@@ -935,11 +1659,13 @@ TestCase {
         compare(jobs.cancelledIds.length, 0);
         const last = list.currentItem;
         keyClick(Qt.Key_Tab);
-        tryCompare(last.cancelControl, "activeFocus", true);
+        tryCompare(last.primaryControl, "activeFocus", true);
         keyClick(Qt.Key_Return);
         compare(jobs.cancelledIds, ["job-39"]);
         keyClick(Qt.Key_Backtab);
+        // Back to the card: the list's navigation focus.
         tryCompare(shell, "activeFocusItem", last);
+        verify(last.cursorFocused);
         keyClick(Qt.Key_Home);
         tryCompare(list, "currentIndex", 0);
         tryVerify(function () {
@@ -1392,10 +2118,17 @@ TestCase {
         compare(findChild(empty, "empty-icon").iconName, "activity");
         verify(!findChild(empty, "downloads-empty-primary").visible, "the empty state has no action of its own");
         verify(!findChild(empty, "downloads-empty-secondary").visible);
+        const list = findChild(shell, "downloads-list");
+        verify(list.activeFocusOnTab, "the empty list is still the list's stop");
+        compare(list.Accessible.role, Accessible.List);
+        compare(list.Accessible.name, "Atividade");
+        compare(list.Accessible.description, "Nenhum download ainda.");
         clickVisible(filterOption(3));
         tryCompare(findChild(empty, "empty-title"), "text", "Nenhum download aguardando.");
+        compare(list.Accessible.description, "Nenhum download aguardando.");
         addJob("waiting", "queued", "Aguardando", true, false, true, 0);
         tryCompare(empty, "visible", false);
+        compare(list.Accessible.description, "");
     }
     function test_revokedCloseCapabilityCannotReuseConsent() {
         downloads.canCloseAfterFinalSaveFailure = true;
@@ -1457,7 +2190,8 @@ TestCase {
         compare(panel.background.color.a, 1);
         verify(Qt.colorEqual(findChild(rowAt(0), "download-title").color, shell.uiContract.textPrimaryColor));
         verifyTarget(findChild(shell, "downloads-open-folder"));
-        verifyTarget(findChild(rowAt(0), "download-cancel"));
+        verifyTarget(findChild(rowAt(0), "download-primary"));
+        verifyTarget(findChild(rowAt(0), "download-more"));
         if (data.contrast)
             verify(panel.embedded ? panel.background.border.width === 0 : panel.background.border.width >= 2);
     }
@@ -1486,33 +2220,42 @@ TestCase {
         jobs.setProperty(0, "reviewText", "Arquivo final encontrado, ainda não validado nem adicionado à fila.");
         openDownloads();
         const row = rowAt(0);
-        const validate = row.validateControl;
-        verifyTarget(validate);
+        const more = findChild(row, "download-more");
+        verifyTarget(more);
+        compare(downloads.validatedIds.length, 0, "Opening the panel never validates media");
+        let menu = openCardMenuByKeyboard(row);
+        const validate = menuEntry("validate");
         compare(validate.text, "Validar MP3");
         compare(validate.Accessible.name, "Validar MP3");
-        compare(downloads.validatedIds.length, 0, "Opening the panel never validates media");
-        validate.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Down);
+        tryCompare(validate, "activeFocus", true);
         keyClick(Qt.Key_Return);
+        tryCompare(menu, "visible", false);
         compare(downloads.validatedIds.length, 1);
         compare(downloads.validatedIds[0], "final-a");
+        tryCompare(more, "activeFocus", true);
         jobs.setProperty(0, "canValidateMedia", false);
         jobs.setProperty(0, "validationBusy", true);
         jobs.setProperty(0, "canReleaseValidation", true);
         jobs.setProperty(0, "validationText", "Validando MP3 local; nada será adicionado à fila.");
-        tryVerify(function () {
-            return !validate.visible || !validate.enabled;
-        });
-        const release = row.releaseValidationControl;
         verify(waitForPolish(shell));
-        verifyTarget(release);
         verify(!findChild(row, "download-review-status").visible, "Validation supersedes its stale observation text");
+        menu = openCardMenu(row);
+        verify(!menuEntry("validate").visible);
+        const release = menuEntry("release");
+        verify(release.visible && release.enabled);
         compare(release.text, "Cancelar validação");
         compare(release.Accessible.name, "Cancelar validação");
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
         jobs.setProperty(0, "validationBusy", false);
         const message = "<b>MP3 validado localmente; ainda fora da fila.</b>";
         jobs.setProperty(0, "validationText", message);
-        tryCompare(release, "text", "Liberar validação");
+        menu = openCardMenu(row);
+        compare(release.text, "Liberar validação");
         compare(release.Accessible.name, "Liberar validação");
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
         const status = findChild(row, "download-validation-status");
         verify(status);
         compare(status.text, message);
@@ -1523,7 +2266,7 @@ TestCase {
         compare(findChild(row, "download-status").text, "Interrompido · precisa de revisão");
         verify(!visibleText(row).includes("never-show-me"));
         verify(!visibleText(row).includes("token=secret"));
-        clickVisible(release);
+        triggerCardMenuItem(row, "release");
         compare(downloads.releasedIds.length, 1);
         compare(downloads.releasedIds[0], "final-a");
         compare(jobs.retriedIds.length, 0);
@@ -1535,12 +2278,18 @@ TestCase {
         addJob("final-a", "interrupted", "Interrompido", false, false, false, 0);
         openDownloads();
         const row = rowAt(0);
-        verify(row.validateControl !== undefined, "The row exposes the guarded validation control");
-        verify(row.releaseValidationControl !== undefined, "The row exposes the guarded release control");
-        verify(!row.validateControl.visible || !row.validateControl.enabled);
-        verify(!row.releaseValidationControl.visible || !row.releaseValidationControl.enabled);
-        row.validateControl.clicked();
-        row.releaseValidationControl.clicked();
+        const menu = openCardMenu(row);
+        const validate = menuEntry("validate");
+        const release = menuEntry("release");
+        verify(validate !== null, "The menu holds the guarded validation item");
+        verify(release !== null, "The menu holds the guarded release item");
+        verify(!validate.visible && !validate.enabled);
+        verify(!release.visible && !release.enabled);
+        compare(shownCardMenuEntries(), ["information"]);
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+        validate.triggered();
+        release.triggered();
         compare(downloads.validatedIds.length, 0);
         compare(downloads.releasedIds.length, 0);
         const status = findChild(row, "download-validation-status");
@@ -1552,44 +2301,53 @@ TestCase {
         jobs.setProperty(0, "canValidateMedia", true);
         openDownloads();
         const list = findChild(shell, "downloads-list");
+        const panel = findChild(shell, "downloads-panel");
         const row = rowAt(0);
-        const validate = row.validateControl;
-        verifyTarget(validate);
+        const more = row.moreControl;
+        verifyTarget(more);
         list.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Tab);
-        tryCompare(validate, "activeFocus", true);
+        tryCompare(more, "activeFocus", true);
+        keyClick(Qt.Key_Return);
+        const menu = cardMenu();
+        tryCompare(menu, "opened", true);
+        tryCompare(menuEntry("information"), "activeFocus", true);
+        keyClick(Qt.Key_Down);
+        tryCompare(menuEntry("validate"), "activeFocus", true);
+        keyClick(Qt.Key_Up);
+        tryCompare(menuEntry("information"), "activeFocus", true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+        tryCompare(more, "activeFocus", true);
         keyClick(Qt.Key_Tab);
-        tryCompare(row.informationControl, "activeFocus", true);
-        keyClick(Qt.Key_Tab);
-        tryVerify(() => !inside(shell.activeFocusItem, findChild(shell, "downloads-panel").contentItem));
+        tryVerify(() => !inside(shell.activeFocusItem, panel.contentItem));
         keyClick(Qt.Key_Backtab);
-        tryCompare(row.informationControl, "activeFocus", true);
+        tryCompare(more, "activeFocus", true);
         keyClick(Qt.Key_Backtab);
-        tryCompare(validate, "activeFocus", true);
-        keyClick(Qt.Key_Backtab);
-        tryCompare(list, "activeFocus", true);
+        tryCompare(shell, "activeFocusItem", row);
         jobs.setProperty(0, "canValidateMedia", false);
         jobs.setProperty(0, "canReleaseValidation", true);
         jobs.setProperty(0, "validationBusy", true);
-        const release = row.releaseValidationControl;
         verify(waitForPolish(shell));
-        verifyTarget(release);
-        list.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Tab);
-        tryCompare(release, "activeFocus", true);
+        tryCompare(more, "activeFocus", true);
         keyClick(Qt.Key_Return);
+        tryCompare(menu, "opened", true);
+        tryCompare(menuEntry("information"), "activeFocus", true);
+        // The hidden validation is skipped: the next item is the release.
+        keyClick(Qt.Key_Down);
+        tryCompare(menuEntry("release"), "activeFocus", true);
+        keyClick(Qt.Key_Return);
+        tryCompare(menu, "visible", false);
         compare(downloads.releasedIds.length, 1);
         compare(downloads.releasedIds[0], "final-a");
+        tryCompare(more, "activeFocus", true);
         keyClick(Qt.Key_Tab);
-        tryCompare(row.informationControl, "activeFocus", true);
-        keyClick(Qt.Key_Tab);
-        tryVerify(() => !inside(shell.activeFocusItem, findChild(shell, "downloads-panel").contentItem));
+        tryVerify(() => !inside(shell.activeFocusItem, panel.contentItem));
         keyClick(Qt.Key_Backtab);
-        tryCompare(row.informationControl, "activeFocus", true);
+        tryCompare(more, "activeFocus", true);
         keyClick(Qt.Key_Backtab);
-        tryCompare(release, "activeFocus", true);
-        keyClick(Qt.Key_Backtab);
-        tryCompare(list, "activeFocus", true);
+        tryCompare(shell, "activeFocusItem", row);
     }
     function test_validationActionsRecheckLiveCapabilitiesRowIdentityAndOwner() {
         addJob("final-a", "interrupted", "Interrompido", false, false, false, 0);
@@ -1597,65 +2355,41 @@ TestCase {
         jobs.setProperty(0, "canReleaseValidation", true);
         openDownloads();
         const row = rowAt(0);
-        const validate = row.validateControl;
-        const release = row.releaseValidationControl;
-        verifyTarget(validate);
-        verifyTarget(release);
+        let menu = openCardMenu(row);
+        const validate = menuEntry("validate");
+        const release = menuEntry("release");
+        verify(validate.enabled && release.enabled);
+        // Revoked capabilities close the menu, and its items stay quiet.
         jobs.setProperty(0, "canValidateMedia", false);
         jobs.setProperty(0, "canReleaseValidation", false);
-        validate.clicked();
-        release.clicked();
+        tryCompare(menu, "visible", false);
+        validate.triggered();
+        release.triggered();
         compare(downloads.validatedIds.length, 0);
         compare(downloads.releasedIds.length, 0);
         jobs.setProperty(0, "canValidateMedia", true);
         jobs.setProperty(0, "canReleaseValidation", true);
+        menu = openCardMenu(row);
         jobs.setProperty(0, "jobId", "replacement-row");
-        validate.clicked();
-        release.clicked();
-        compare(downloads.validatedIds.length, 0, "A recycled row cannot retarget a previous validation control");
+        tryCompare(menu, "visible", false);
+        validate.triggered();
+        release.triggered();
+        compare(downloads.validatedIds.length, 0, "A recycled row cannot retarget a previous validation item");
         compare(downloads.releasedIds.length, 0, "A recycled row cannot release another job");
         jobs.setProperty(0, "jobId", "final-a");
+        menu = openCardMenu(rowAt(0));
         const previous = downloads;
         const replacement = createTemporaryObject(bindingComponent, testCase);
         verify(replacement);
         downloads = replacement;
         shell.downloads = replacement;
-        validate.clicked();
-        release.clicked();
+        tryCompare(menu, "visible", false);
+        validate.triggered();
+        release.triggered();
         compare(previous.validatedIds.length, 0);
         compare(previous.releasedIds.length, 0);
         compare(replacement.validatedIds.length, 0, "An old delegate cannot act on its replacement owner");
         compare(replacement.releasedIds.length, 0);
-    }
-    function test_validationActionsWrapAndKeepTheEightControlFocusOrder() {
-        addJob("all-actions", "interrupted", "Interrompido", true, true, false, 0);
-        jobs.setProperty(0, "canReviewFiles", true);
-        jobs.setProperty(0, "canDiscardPartials", true);
-        jobs.setProperty(0, "canValidateMedia", true);
-        jobs.setProperty(0, "canImportRecovered", true);
-        jobs.setProperty(0, "canReleaseValidation", true);
-        openDownloads();
-        const row = rowAt(0);
-        const controls = [row.cancelControl, row.retryControl, row.reviewControl, row.discardControl, row.validateControl, row.importRecoveredControl, row.releaseValidationControl, row.informationControl];
-        for (let index = 0; index < controls.length; ++index) {
-            verifyTarget(controls[index]);
-            verify(controls[index].Accessible.name.length > 0);
-        }
-        controls[0].forceActiveFocus(Qt.TabFocusReason);
-        for (let index = 1; index < controls.length; ++index) {
-            keyClick(Qt.Key_Tab);
-            tryCompare(controls[index], "activeFocus", true);
-        }
-        keyClick(Qt.Key_Tab);
-        tryVerify(() => !inside(shell.activeFocusItem, findChild(shell, "downloads-panel").contentItem));
-        for (let index = controls.length - 1; index >= 0; --index) {
-            keyClick(Qt.Key_Backtab);
-            tryCompare(controls[index], "activeFocus", true);
-        }
-        keyClick(Qt.Key_Backtab);
-        tryCompare(findChild(shell, "downloads-list"), "activeFocus", true);
-        compare(downloads.validatedIds.length, 0);
-        compare(downloads.releasedIds.length, 0);
     }
     function test_recoveredImportRequiresSeparateOneShotConsentWithoutAutoplay() {
         addJob("final-a", "interrupted", "Interrompido", false, false, false, 1);
@@ -1664,10 +2398,10 @@ TestCase {
         jobs.setProperty(0, "validationText", "MP3 validado; ainda fora da fila.");
         openDownloads();
         const row = rowAt(0);
-        const action = row.importRecoveredControl;
+        const action = row.primaryControl;
         verifyTarget(action);
-        compare(action.text, "Adicionar à fila");
-        compare(action.Accessible.name, "Adicionar à fila");
+        compare(action.text, "Adicionar à fila…");
+        compare(action.Accessible.name, "Áudio final-a: Adicionar à fila…");
         compare(downloads.importedIds.length, 0);
         clickVisible(action);
         const popup = findChild(shell, "download-import-confirmation");
@@ -1719,7 +2453,7 @@ TestCase {
         addJob("final-a", "interrupted", "Interrompido", false, false, false, 1);
         jobs.setProperty(0, "canImportRecovered", true);
         openDownloads();
-        const action = rowAt(0).importRecoveredControl;
+        const action = rowAt(0).primaryControl;
         verifyTarget(action);
         clickVisible(action);
         const popup = findChild(shell, "download-import-confirmation");
@@ -1780,16 +2514,19 @@ TestCase {
         addJob("final-a", "interrupted", "Interrompido", false, false, false, 1);
         openDownloads();
         const row = rowAt(0);
-        verify(row.importRecoveredControl !== undefined);
-        verify(!row.importRecoveredControl.visible || !row.importRecoveredControl.enabled);
-        row.importRecoveredControl.clicked();
+        const action = row.primaryControl;
+        verify(action !== undefined);
+        verify(!action.visible || !action.enabled);
+        action.clicked();
         compare(downloads.importRequests.length, 0);
         jobs.setProperty(0, "state", "importing");
         jobs.setProperty(0, "validationBusy", true);
         jobs.setProperty(0, "validationText", "Aguardando a confirmação da fila; o arquivo continua protegido.");
         jobs.setProperty(0, "canReleaseValidation", false);
-        row.importRecoveredControl.clicked();
-        row.releaseValidationControl.clicked();
+        action.clicked();
+        const release = menuEntry("release");
+        verify(!release.visible || !release.enabled);
+        release.triggered();
         compare(downloads.importRequests.length, 0);
         compare(downloads.importedIds.length, 0);
         compare(downloads.releasedIds.length, 0);
@@ -1805,13 +2542,13 @@ TestCase {
         downloads.warningText = "Não foi possível salvar o histórico.";
         const panel = openDownloads();
         const row = rowAt(0);
-        clickVisible(row.importRecoveredControl);
+        clickVisible(row.primaryControl);
         const popup = findChild(shell, "download-import-confirmation");
         verify(popup);
         tryVerify(function () {
             return popup.opened;
         });
-        panel.requestDiscardConsent("all-actions", row.discardControl);
+        panel.requestDiscardConsent("all-actions", row.moreControl);
         panel.requestCloseWithoutSave();
         verify(!findChild(shell, "downloads-discard-confirmation").visible);
         verify(!findChild(shell, "downloads-exit-confirmation").visible);
@@ -1819,12 +2556,12 @@ TestCase {
         tryVerify(function () {
             return !popup.visible;
         });
-        clickVisible(row.discardControl);
+        triggerCardMenuItem(row, "discard");
         const discardPopup = findChild(shell, "downloads-discard-confirmation");
         tryVerify(function () {
             return discardPopup.opened;
         });
-        row.importRecoveredControl.clicked();
+        row.primaryControl.clicked();
         verify(!popup.visible);
         compare(downloads.importedIds.length, 0);
     }
@@ -1836,13 +2573,13 @@ TestCase {
         jobs.setProperty(0, "canReleaseValidation", true);
         openDownloads();
         const row = rowAt(0);
-        const action = row.importRecoveredControl;
-        const release = row.releaseValidationControl;
+        const action = row.primaryControl;
+        const more = row.moreControl;
         verifyTarget(action);
-        verifyTarget(release);
+        verifyTarget(more);
         action.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Tab);
-        tryCompare(release, "activeFocus", true);
+        tryCompare(more, "activeFocus", true);
         keyClick(Qt.Key_Backtab);
         tryCompare(action, "activeFocus", true);
         keyClick(Qt.Key_Return);
@@ -1902,8 +2639,17 @@ TestCase {
         const panel = openDownloads();
         const row = rowAt(0);
         verify(panel.width <= 672 && panel.height <= 472);
-        verifyTarget(row.reviewControl);
-        verifyTarget(data.retained ? row.releaseValidationControl : row.validateControl);
+        verifyTarget(row.primaryControl);
+        compare(row.primaryControl.text, "Verificar arquivos");
+        verifyTarget(row.moreControl);
+        const menu = openCardMenu(row);
+        const entry = menuEntry(data.retained ? "release" : "validate");
+        verify(entry.visible && entry.enabled);
+        const corner = entry.mapToItem(shell.contentItem, 0, 0);
+        verify(corner.x >= 0 && corner.y >= 0);
+        verify(corner.x + entry.width <= shell.width + 0.5 && corner.y + entry.height <= shell.height + 0.5, "the menu fits the window");
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
         const status = findChild(row, "download-validation-status");
         verify(status);
         compare(status.textFormat, Text.PlainText);

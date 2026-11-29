@@ -22,7 +22,7 @@ ColumnLayout {
         Lyrics
     }
 
-    readonly property bool blockingUiOpen: attentionMenu.visible || informationDialog.visible || archiveConfirmation.visible || discardConfirmation.visible || importConfirmation.visible || exitConfirmation.visible
+    readonly property bool blockingUiOpen: attentionMenu.visible || cardMenu.visible || informationDialog.visible || archiveConfirmation.visible || discardConfirmation.visible || importConfirmation.visible || exitConfirmation.visible
     readonly property var jobsList: jobsListView
     required property var panel
 
@@ -55,6 +55,13 @@ ColumnLayout {
     // A menu item that opens an app dialog waits for the menu's closed.
     property bool exitPending: false
     property bool lyricsPending: false
+    property bool informationPending: false
+    property bool discardPending: false
+    // The card the download menu opened for, and the state it had then.
+    property DownloadCard menuCard: null
+    property string menuStateToken: ""
+    // The menu still names a download that is in the list, in the state it had, under the same binding.
+    readonly property bool menuCardCurrent: cardMenu.targetValid && root.menuCard !== null && root.menuCard.jobId === cardMenu.jobId && root.menuCard.stateToken === root.menuStateToken && root.menuCard.validationIdentityCurrent() && root.panel.opened && jobsListView.itemAtIndex(root.menuCard.index) === root.menuCard
 
     objectName: "downloads-aurora-content"
     spacing: root.panel.compact ? 12 : 16
@@ -175,23 +182,12 @@ ColumnLayout {
         target.forceActiveFocus(Qt.TabFocusReason);
         return true;
     }
-    function firstRowControl() {
-        const controls = rowControls(jobsListView.currentItem);
-        return controls.length > 0 ? controls[0] : root.panel.focusRelayAfter;
-    }
-    function rowControls(row) {
-        if (!row)
-            return [];
-        return [row.cancelControl, row.retryControl, row.downloadRetryControl, row.reviewControl, row.discardControl, row.validateControl, row.importRecoveredControl, row.releaseValidationControl, row.informationControl].filter(function (item) {
-            return item && item.visible && item.enabled;
-        });
-    }
-    function nextRowControl(row, item, backwards) {
-        const controls = rowControls(row);
-        const index = controls.indexOf(item);
-        if (backwards)
-            return index > 0 ? controls[index - 1] : row;
-        return index >= 0 && index + 1 < controls.length ? controls[index + 1] : root.panel.focusRelayAfter;
+    // Tab from the list: the action of the current card, else its ⋯.
+    function firstCardControl() {
+        const card = jobsListView.currentItem as DownloadCard;
+        if (!card)
+            return root.panel.focusRelayAfter;
+        return root.usable(card.primaryControl) ? card.primaryControl : card.moreControl;
     }
     // The stop right before the list; the bindings read what decides it, so they follow it.
     function lastTopControl() {
@@ -209,11 +205,81 @@ ColumnLayout {
         else
             root.focusInitial();
     }
-    function showRow(index) {
-        jobsListView.currentIndex = index;
-        jobsListView.positionViewAtIndex(index, ListView.Contain);
+    function moveCursor(index) {
+        if (jobsListView.count === 0)
+            return;
+        jobsListView.currentIndex = Math.max(0, Math.min(index, jobsListView.count - 1));
+        jobsListView.positionViewAtIndex(jobsListView.currentIndex, ListView.Contain);
+        // When the page scrolls instead of the list, the page brings the card into view.
+        if (!jobsListView.scrollsItself)
+            root.panel.revealFocusedItem(jobsListView.currentItem);
     }
-
+    function cardsPerScreen(): int {
+        const card = jobsListView.currentItem;
+        const screen = Math.min(jobsListView.height, root.panel.height - 2 * root.panel.padding);
+        return card ? Math.max(1, Math.floor(screen / (card.height + jobsListView.spacing))) : 1;
+    }
+    // Read with the empty list, which stays a stop: what the filter shows nothing of.
+    function emptyListDescription(): string {
+        if (jobsListView.count > 0)
+            return "";
+        return root.panel.emptyText();
+    }
+    // Every action checks the card's row identity and its own live state first, as the buttons of the fixture do.
+    function runPrimary(card, opener) {
+        root.moveCursor(card.index);
+        if (!card.primaryEnabled || !root.panel.rowActionAllowed(card))
+            return;
+        const downloads = root.panel.downloads;
+        switch (card.primaryKind) {
+        case DownloadCard.PrimaryKind.Cancel:
+            downloads.jobsModel.cancel(card.jobId);
+            break;
+        case DownloadCard.PrimaryKind.Retry:
+            if (typeof downloads.retryDownload === "function")
+                downloads.retryDownload(card.jobId);
+            break;
+        case DownloadCard.PrimaryKind.RetryImport:
+            downloads.jobsModel.retryImport(card.jobId);
+            break;
+        case DownloadCard.PrimaryKind.ImportRecovered:
+            root.panel.requestRecoveredImportConsent(card.validationJobId, opener, card);
+            break;
+        case DownloadCard.PrimaryKind.Review:
+            downloads.reviewFiles(card.jobId);
+            break;
+        }
+    }
+    // The menu hangs from the card and gives the focus back to the ⋯ that opened it, else to the card: the list's
+    // navigation focus (the list is a focus scope and would hand it to the button it last held).
+    function openCardMenu(card, index, keyboard) {
+        if (!card || index < 0 || jobsListView.itemAtIndex(index) !== card || !root.panel.rowActionAllowed(card))
+            return;
+        root.moveCursor(index);
+        const target = card.moreControl.activeFocus ? card.moreControl : card;
+        root.menuCard = card;
+        root.menuStateToken = card.stateToken;
+        cardMenu.jobId = card.jobId;
+        cardMenu.openFrom(card, target, card.width - cardMenu.implicitWidth, card.height, keyboard);
+    }
+    function closeStaleCardMenu() {
+        if (!root.menuCardCurrent && cardMenu.targetValid)
+            root.closeCardMenu();
+    }
+    // The menu no longer names its download: it closes, and nothing it holds can act.
+    function closeCardMenu() {
+        cardMenu.jobId = "";
+        root.menuCard = null;
+        root.menuStateToken = "";
+        root.informationPending = false;
+        root.discardPending = false;
+        cardMenu.close();
+    }
+    // Later, not inside the change: closing writes what the binding reads. Until then the items are already off.
+    onMenuCardCurrentChanged: {
+        if (!menuCardCurrent && cardMenu.targetValid)
+            Qt.callLater(root.closeStaleCardMenu);
+    }
     onAttentionShownChanged: {
         if (!attentionShown)
             attentionMenu.close();
@@ -241,6 +307,7 @@ ColumnLayout {
             root.exitPending = false;
             root.lyricsPending = false;
             attentionMenu.close();
+            root.closeCardMenu();
         }
     }
 
@@ -390,440 +457,124 @@ ColumnLayout {
         // Shift+Tab leaves the list for the last stop above it. Keys, not KeyNavigation: KeyNavigation would
         // also give that stop a Tab back to the list, and the stops of the pieces keep their own order.
         readonly property Item backtabItem: root.lastTopControl()
+        // The page reveals the current card, not the whole list, when the list takes the focus.
+        readonly property Item revealItem: currentItem !== null ? currentItem : jobsListView
+        // Room under the top of the page, and the least the list needs: one card (its ring is inside), or the empty state.
+        readonly property real room: root.panel.height - 2 * root.panel.padding - y
+        readonly property real minimum: count > 0 && currentItem !== null ? currentItem.height : emptyState.implicitHeight
+        // One scroll only: the list scrolls when a card fits under the top of the page; otherwise the page scrolls
+        // and the list shows every card.
+        readonly property bool scrollsItself: room >= minimum
 
         Accessible.focusable: true
         Accessible.focused: navigationFocused && currentItem === null
-        Accessible.name: labels.title
+        Accessible.name: navigationLabels.activity
+        Accessible.description: root.emptyListDescription()
         Accessible.role: Accessible.List
-        KeyNavigation.tab: root.firstRowControl()
         Layout.fillHeight: true
         Layout.fillWidth: true
-        Layout.minimumHeight: root.panel.embedded ? 120 : 0
+        Layout.minimumHeight: scrollsItself ? minimum : Math.max(contentHeight, minimum)
+        Layout.preferredHeight: Layout.minimumHeight
         activeFocusOnTab: true
+        boundsBehavior: Flickable.StopAtBounds
+        cacheBuffer: 0
         clip: true
-        keyNavigationWraps: true
+        interactive: scrollsItself
+        keyNavigationEnabled: false
         model: root.panel.downloads !== null && !!root.panel.downloads.jobsModel ? root.panel.filteredJobsModel : null
         objectName: "downloads-list"
-        spacing: root.panel.contract.spacingUnit * 2
+        spacing: 8
 
-        ScrollBar.vertical: ScrollBar {}
-        delegate: Item {
-            id: row
+        ScrollBar.vertical: AccessibleScrollBar {
+            contract: root.panel.contract
+        }
+        delegate: DownloadCard {
+            id: card
 
-            required property bool canCancel
-            required property bool canRetryImport
-            required property bool canRetryDownload
-            required property string retryDownloadReason
-            required property var model
-            readonly property string jobState: model.state
-            required property bool canReviewFiles
-            required property bool canDiscardPartials
-            required property bool canValidateMedia
-            required property bool canImportRecovered
-            required property bool canReleaseValidation
-            property alias cancelControl: cancelButton
-            required property string errorText
-            required property bool indeterminate
-            required property int index
-            required property string jobId
-            required property real progressRatio
-            property alias retryControl: retryButton
-            property alias downloadRetryControl: downloadRetryButton
-            property alias informationControl: informationButton
-            property alias reviewControl: reviewButton
-            property alias discardControl: discardButton
-            property alias validateControl: validateButton
-            property alias importRecoveredControl: importRecoveredButton
-            property alias releaseValidationControl: releaseValidationButton
-            required property bool reviewBusy
-            required property string reviewText
-            required property bool validationBusy
-            required property string validationText
-            required property string statusText
-            required property string title
-            readonly property bool cursorFocused: jobsListView.navigationFocused && ListView.isCurrentItem
-            property var validationOwner: null
-            property string validationJobId: ""
-
-            Accessible.focusable: true
-            Accessible.focused: cursorFocused
-            Accessible.name: row.title
-            Accessible.role: Accessible.ListItem
-            KeyNavigation.tab: root.firstRowControl()
-
-            function validationIdentityCurrent() {
-                return root.panel.downloads !== null && validationOwner === root.panel.downloads && validationJobId.length > 0 && validationJobId === jobId;
-            }
-
-            Component.onCompleted: {
-                validationOwner = root.panel.downloads;
-                validationJobId = jobId;
-            }
-
-            height: rowLayout.implicitHeight + root.panel.contract.spacingUnit * 4
             width: jobsListView.width
+            contract: root.panel.contract
+            downloads: root.panel.downloads
+            library: root.panel.library
+            pageOpened: root.panel.opened
+            cursorFocused: jobsListView.navigationFocused && ListView.isCurrentItem
+            actionsInTab: ListView.isCurrentItem
+            tabExit: root.panel.focusRelayAfter
 
-            Rectangle {
-                // Aurora: a list item on the canvas (focus ring only); legacy: a bordered card.
-                objectName: "download-row-background"
-                anchors.fill: parent
-                border.color: row.cursorFocused ? root.panel.contract.focusColor : root.panel.contract.borderColor
-                border.width: row.cursorFocused ? 3 : (root.panel.embedded ? 0 : 1)
-                color: root.panel.embedded ? "transparent" : root.panel.contract.surfaceColor
-                radius: root.panel.contract.radiusSmall
+            onClicked: {
+                root.moveCursor(card.index);
+                card.forceActiveFocus(Qt.MouseFocusReason);
             }
-            Rectangle {
-                objectName: "download-row-divider"
-                visible: root.panel.embedded
-                anchors.top: parent.top
-                width: parent.width
-                height: 1
-                color: root.panel.contract.highContrast ? root.panel.contract.borderColor : root.panel.contract.dividerColor
-                Accessible.ignored: true
-            }
-            ColumnLayout {
-                id: rowLayout
-
-                anchors.left: parent.left
-                anchors.margins: root.panel.contract.spacingUnit * 2
-                anchors.right: parent.right
-                anchors.top: parent.top
-                spacing: root.panel.contract.spacingUnit
-
-                Text {
-                    Accessible.name: text
-                    Accessible.role: Accessible.StaticText
-                    Layout.fillWidth: true
-                    color: root.panel.contract.textPrimaryColor
-                    font: root.panel.embedded ? Qt.font({
-                        family: root.panel.contract.headingFontFamily,
-                        pixelSize: root.panel.contract.typeSubtitle
-                    }) : Qt.font({
-                        bold: true
-                    })
-                    objectName: "download-title"
-                    text: row.title
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                }
-                Text {
-                    Accessible.name: text
-                    Accessible.role: Accessible.StaticText
-                    Layout.fillWidth: true
-                    color: root.panel.contract.textSecondaryColor
-                    objectName: "download-status"
-                    text: row.statusText
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                }
-                Text {
-                    // Where a finished MP3 went: ready, in the playback queue, in the library.
-                    readonly property bool fileReady: row.jobState === "completed" || row.jobState === "imported" || row.jobState === "import_failed"
-                    readonly property bool queued: row.jobState === "completed" || row.jobState === "imported"
-                    readonly property bool inLibrary: root.panel.library !== null && root.panel.library.downloadJobs.indexOf(row.jobId) >= 0
-                    Accessible.name: text
-                    Accessible.role: Accessible.StaticText
-                    Layout.fillWidth: true
-                    visible: fileReady
-                    color: root.panel.contract.textSecondaryColor
-                    objectName: "download-destinations"
-                    text: [labels.mp3Ready, queued ? labels.inQueue : "", inLibrary ? labels.inLibrary : (root.panel.library !== null ? labels.libraryPending : "")].filter(part => part.length > 0).join(" · ")
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                }
-                ProgressBar {
-                    id: progress
-
-                    Accessible.description: row.statusText
-                    Accessible.name: labels.progress
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: root.panel.embedded ? 4 : 12
-                    from: 0
-                    indeterminate: row.indeterminate
-                    objectName: "download-progress"
-                    to: 1
-                    value: row.progressRatio
-
-                    background: Rectangle {
-                        // Aurora: thin track in the divider tone; legacy: bordered 12 px bar.
-                        border.color: root.panel.contract.borderColor
-                        border.width: root.panel.embedded && !root.panel.contract.highContrast ? 0 : 1
-                        color: root.panel.embedded && !root.panel.contract.highContrast ? root.panel.contract.dividerColor : root.panel.contract.surfaceRaisedColor
-                        implicitHeight: root.panel.embedded ? 4 : 12
-                        radius: root.panel.embedded ? 2 : 3
-                    }
-                    contentItem: Item {
-                        property real sweep: 0
-
-                        clip: true
-
-                        NumberAnimation on sweep {
-                            duration: 1000
-                            from: -progress.width / 3
-                            loops: Animation.Infinite
-                            running: progress.indeterminate && progress.visible && root.panel.visible && !root.panel.contract.highContrast && root.panel.contract.panelTransitionMs > 0
-                            to: progress.width
-                        }
-
-                        Rectangle {
-                            color: root.panel.contract.accentColor
-                            height: parent.height
-                            radius: root.panel.embedded ? 2 : 3
-                            width: progress.indeterminate ? parent.width / 3 : parent.width * progress.visualPosition
-                            x: progress.indeterminate ? parent.sweep : 0
-                        }
-                    }
-                }
-                Text {
-                    Accessible.name: text
-                    Accessible.role: Accessible.StaticText
-                    Layout.fillWidth: true
-                    color: root.panel.contract.highContrast ? root.panel.contract.textPrimaryColor : root.panel.contract.errorColor
-                    objectName: "download-error"
-                    text: row.errorText
-                    textFormat: Text.PlainText
-                    visible: text.length > 0
-                    wrapMode: Text.Wrap
-                }
-                Text {
-                    Accessible.name: text
-                    Accessible.role: Accessible.StaticText
-                    Layout.fillWidth: true
-                    color: root.panel.contract.textSecondaryColor
-                    objectName: "download-review-status"
-                    text: row.reviewText
-                    textFormat: Text.PlainText
-                    visible: text.length > 0 && row.validationText.length === 0
-                    wrapMode: Text.Wrap
-                }
-                Text {
-                    Accessible.name: text
-                    Accessible.role: Accessible.StaticText
-                    Layout.fillWidth: true
-                    color: root.panel.contract.textSecondaryColor
-                    objectName: "download-validation-status"
-                    text: row.validationText
-                    textFormat: Text.PlainText
-                    visible: text.length > 0
-                    wrapMode: Text.Wrap
-                }
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: root.panel.contract.spacingUnit
-                    visible: true
-
-                    AccessibleTransportButton {
-                        id: cancelButton
-
-                        KeyNavigation.backtab: root.nextRowControl(row, cancelButton, true)
-                        KeyNavigation.tab: root.nextRowControl(row, cancelButton, false)
-                        contract: root.panel.contract
-                        enabled: row.canCancel
-                        objectName: "download-cancel"
-                        text: labels.cancel
-                        visible: row.canCancel
-
-                        onActiveFocusChanged: {
-                            if (activeFocus)
-                                root.showRow(row.index);
-                        }
-                        onClicked: {
-                            if (row.canCancel && root.panel.downloads !== null)
-                                root.panel.downloads.jobsModel.cancel(row.jobId);
-                        }
-                    }
-                    AccessibleTransportButton {
-                        id: retryButton
-
-                        KeyNavigation.backtab: root.nextRowControl(row, retryButton, true)
-                        KeyNavigation.tab: root.nextRowControl(row, retryButton, false)
-                        contract: root.panel.contract
-                        enabled: row.canRetryImport
-                        objectName: "download-retry-import"
-                        text: labels.retryImport
-                        visible: row.canRetryImport
-
-                        onActiveFocusChanged: {
-                            if (activeFocus)
-                                root.showRow(row.index);
-                        }
-                        onClicked: {
-                            if (row.canRetryImport && root.panel.downloads !== null)
-                                root.panel.downloads.jobsModel.retryImport(row.jobId);
-                        }
-                    }
-                    AccessibleTransportButton {
-                        id: downloadRetryButton
-
-                        KeyNavigation.backtab: root.nextRowControl(row, downloadRetryButton, true)
-                        KeyNavigation.tab: root.nextRowControl(row, downloadRetryButton, false)
-                        contract: root.panel.contract
-                        enabled: row.canRetryDownload && root.panel.opened && row.validationIdentityCurrent()
-                        objectName: "download-retry"
-                        text: labels.retryDownload
-                        visible: row.jobState === "failed"
-                        onActiveFocusChanged: {
-                            if (activeFocus)
-                                root.showRow(row.index);
-                        }
-                        onClicked: {
-                            if (row.canRetryDownload && root.panel.rowActionAllowed(row) && typeof root.panel.downloads.retryDownload === "function")
-                                root.panel.downloads.retryDownload(row.jobId);
-                        }
-                    }
-                    AccessibleTransportButton {
-                        id: reviewButton
-
-                        KeyNavigation.backtab: root.nextRowControl(row, reviewButton, true)
-                        KeyNavigation.tab: root.nextRowControl(row, reviewButton, false)
-                        contract: root.panel.contract
-                        enabled: row.canReviewFiles && !row.reviewBusy
-                        objectName: "download-review-files"
-                        text: row.reviewBusy ? labels.reviewingFiles : row.reviewText.length > 0 ? labels.reviewFilesAgain : labels.reviewFiles
-                        visible: row.canReviewFiles || row.reviewBusy
-
-                        onActiveFocusChanged: {
-                            if (activeFocus)
-                                root.showRow(row.index);
-                        }
-                        onClicked: {
-                            if (row.canReviewFiles && !row.reviewBusy && root.panel.downloads !== null)
-                                root.panel.downloads.reviewFiles(row.jobId);
-                        }
-                    }
-                    AccessibleTransportButton {
-                        id: discardButton
-
-                        KeyNavigation.backtab: root.nextRowControl(row, discardButton, true)
-                        KeyNavigation.tab: root.nextRowControl(row, discardButton, false)
-                        contract: root.panel.contract
-                        enabled: row.canDiscardPartials && !row.reviewBusy
-                        objectName: "download-discard-partials"
-                        text: labels.discardPartials
-                        visible: row.canDiscardPartials
-
-                        onActiveFocusChanged: {
-                            if (activeFocus)
-                                root.showRow(row.index);
-                        }
-                        onClicked: {
-                            if (row.canDiscardPartials && !row.reviewBusy)
-                                root.panel.requestDiscardConsent(row.jobId, discardButton);
-                        }
-                    }
-                    AccessibleTransportButton {
-                        id: validateButton
-
-                        KeyNavigation.backtab: root.nextRowControl(row, validateButton, true)
-                        KeyNavigation.tab: root.nextRowControl(row, validateButton, false)
-                        contract: root.panel.contract
-                        enabled: row.canValidateMedia && !row.validationBusy && row.validationIdentityCurrent()
-                        objectName: "download-validate-media"
-                        text: labels.validateMedia
-                        visible: row.canValidateMedia
-
-                        onActiveFocusChanged: {
-                            if (activeFocus)
-                                root.showRow(row.index);
-                        }
-                        onClicked: {
-                            if (root.panel.opened && row.canValidateMedia && !row.validationBusy && row.validationIdentityCurrent() && jobsListView.itemAtIndex(row.index) === row)
-                                root.panel.downloads.validateMedia(row.validationJobId);
-                        }
-                    }
-                    AccessibleTransportButton {
-                        id: importRecoveredButton
-
-                        KeyNavigation.backtab: root.nextRowControl(row, importRecoveredButton, true)
-                        KeyNavigation.tab: root.nextRowControl(row, importRecoveredButton, false)
-                        contract: root.panel.contract
-                        enabled: row.canImportRecovered && !row.validationBusy && row.validationIdentityCurrent()
-                        objectName: "download-import-recovered"
-                        text: labels.importRecovered
-                        visible: row.canImportRecovered
-
-                        onActiveFocusChanged: {
-                            if (activeFocus)
-                                root.showRow(row.index);
-                        }
-                        onClicked: {
-                            if (root.panel.opened && row.canImportRecovered && !row.validationBusy && row.validationIdentityCurrent() && jobsListView.itemAtIndex(row.index) === row)
-                                root.panel.requestRecoveredImportConsent(row.validationJobId, importRecoveredButton, row);
-                        }
-                    }
-                    AccessibleTransportButton {
-                        id: releaseValidationButton
-
-                        KeyNavigation.backtab: root.nextRowControl(row, releaseValidationButton, true)
-                        KeyNavigation.tab: root.nextRowControl(row, releaseValidationButton, false)
-                        contract: root.panel.contract
-                        enabled: row.canReleaseValidation && row.validationIdentityCurrent()
-                        objectName: "download-release-validation"
-                        text: row.validationBusy ? labels.cancelValidation : labels.releaseValidation
-                        visible: row.canReleaseValidation
-
-                        onActiveFocusChanged: {
-                            if (activeFocus)
-                                root.showRow(row.index);
-                        }
-                        onClicked: {
-                            if (root.panel.opened && row.canReleaseValidation && row.validationIdentityCurrent() && jobsListView.itemAtIndex(row.index) === row)
-                                root.panel.downloads.releaseValidation(row.validationJobId);
-                        }
-                    }
-                    AccessibleTransportButton {
-                        id: informationButton
-
-                        KeyNavigation.backtab: root.nextRowControl(row, informationButton, true)
-                        KeyNavigation.tab: root.nextRowControl(row, informationButton, false)
-                        contract: root.panel.contract
-                        enabled: root.panel.opened && row.validationIdentityCurrent() && typeof root.panel.downloads.downloadInformation === "function"
-                        objectName: "download-information"
-                        text: labels.information
-                        onActiveFocusChanged: {
-                            if (activeFocus)
-                                root.showRow(row.index);
-                        }
-                        onClicked: root.panel.showInformation(row, informationButton)
-                    }
-                }
-                Text {
-                    Accessible.name: text
-                    Accessible.role: Accessible.StaticText
-                    Layout.fillWidth: true
-                    color: root.panel.contract.textSecondaryColor
-                    objectName: "download-retry-reason"
-                    text: row.retryDownloadReason
-                    textFormat: Text.PlainText
-                    visible: (row.jobState === "failed" || row.jobState === "interrupted") && text.length > 0
-                    wrapMode: Text.Wrap
-                }
+            onPrimaryTriggered: opener => root.runPrimary(card, opener)
+            onMoreRequested: opener => root.openCardMenu(card, card.index, card.moreByKeyboard)
+            onContextMenuRequested: opener => {
+                card.forceActiveFocus(Qt.MouseFocusReason);
+                root.openCardMenu(card, card.index, false);
             }
         }
 
         Keys.onPressed: event => {
-            // The row's Shift+Tab reaches the list too: both leave for the stop above.
+            // A card's Shift+Tab reaches the list too: both leave for the stop above.
             if (event.key === Qt.Key_Backtab) {
                 root.lastTopControl().forceActiveFocus(Qt.BacktabFocusReason);
                 event.accepted = true;
-            } else if (navigationFocused && count > 0 && (event.modifiers === Qt.NoModifier || event.modifiers === Qt.KeypadModifier) && (event.key === Qt.Key_Home || event.key === Qt.Key_End)) {
-                root.showRow(event.key === Qt.Key_Home ? 0 : count - 1);
-                event.accepted = true;
-            } else if (event.key === Qt.Key_Space || event.key === Qt.Key_M || event.key === Qt.Key_F1 || event.key === Qt.Key_F2) {
-                event.accepted = true;
+                return;
             }
+            // Tab goes to the current card's action. Keys, not KeyNavigation: KeyNavigation would also make the list
+            // the Shift+Tab of that action, over the card the action names.
+            if (event.key === Qt.Key_Tab) {
+                root.firstCardControl().forceActiveFocus(Qt.TabFocusReason);
+                event.accepted = true;
+                return;
+            }
+            // The player's keys stay out of the page, wherever the focus is in the list.
+            if (event.key === Qt.Key_Space || event.key === Qt.Key_M || event.key === Qt.Key_F1 || event.key === Qt.Key_F2) {
+                event.accepted = true;
+                return;
+            }
+            if (!navigationFocused || count === 0)
+                return;
+            if (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier) {
+                root.openCardMenu(currentItem, currentIndex, true);
+                event.accepted = true;
+                return;
+            }
+            if (event.modifiers !== Qt.NoModifier && event.modifiers !== Qt.KeypadModifier)
+                return;
+            switch (event.key) {
+            case Qt.Key_Up:
+                root.moveCursor(currentIndex - 1);
+                break;
+            case Qt.Key_Down:
+                root.moveCursor(currentIndex + 1);
+                break;
+            case Qt.Key_Home:
+                root.moveCursor(0);
+                break;
+            case Qt.Key_End:
+                root.moveCursor(count - 1);
+                break;
+            case Qt.Key_PageUp:
+                root.moveCursor(currentIndex - root.cardsPerScreen());
+                break;
+            case Qt.Key_PageDown:
+                root.moveCursor(currentIndex + root.cardsPerScreen());
+                break;
+            case Qt.Key_Menu:
+                root.openCardMenu(currentItem, currentIndex, true);
+                break;
+            case Qt.Key_Return:
+            case Qt.Key_Enter:
+                // Enter does nothing, so no download is cancelled by mistake.
+                break;
+            default:
+                return;
+            }
+            event.accepted = true;
         }
 
-        Rectangle {
-            Accessible.ignored: true
-            anchors.fill: parent
-            border.color: root.panel.contract.focusColor
-            border.width: jobsListView.navigationFocused && jobsListView.currentItem === null ? 3 : 0
-            color: "transparent"
-            radius: root.panel.contract.radiusSmall
-            z: 2
-        }
         AuroraEmptyState {
+            id: emptyState
+
             // On the list itself, not on its content, so it stays centered in the visible area.
             parent: jobsListView
             anchors.centerIn: parent
@@ -1056,6 +807,59 @@ ColumnLayout {
                     if (!root.focusAttentionMore())
                         root.focusInitial();
                 });
+            }
+        }
+        DownloadMenu {
+            id: cardMenu
+
+            contract: root.panel.contract
+            controlId: "download"
+            title: root.menuCard?.title ?? ""
+            identityCurrent: root.menuCardCurrent
+            reviewShown: root.menuCard !== null && root.menuCard.reviewApplies && root.menuCard.primaryKind !== DownloadCard.PrimaryKind.Review
+            reviewText: root.menuCard?.reviewActionText ?? ""
+            reviewEnabled: root.menuCard !== null && root.menuCard.canReviewFiles && !root.menuCard.reviewBusy
+            reviewBusy: root.menuCard !== null && root.menuCard.reviewBusy
+            canValidateMedia: root.menuCard !== null && root.menuCard.canValidateMedia
+            validationBusy: root.menuCard !== null && root.menuCard.validationBusy
+            canReleaseValidation: root.menuCard !== null && root.menuCard.canReleaseValidation
+            releaseText: root.menuCard !== null && root.menuCard.validationBusy ? labels.cancelValidation : labels.releaseValidation
+            canDiscardPartials: root.menuCard !== null && root.menuCard.canDiscardPartials
+
+            // Information and the end of the recovery open a dialog: they wait for the menu's closed.
+            onInformationRequested: {
+                if (root.menuCardCurrent && root.panel.rowActionAllowed(root.menuCard))
+                    root.informationPending = true;
+            }
+            onDiscardRequested: {
+                if (root.menuCardCurrent && root.panel.rowActionAllowed(root.menuCard))
+                    root.discardPending = true;
+            }
+            onReviewRequested: {
+                const card = root.menuCard;
+                if (root.menuCardCurrent && root.panel.rowActionAllowed(card) && card.canReviewFiles && !card.reviewBusy)
+                    root.panel.downloads.reviewFiles(card.jobId);
+            }
+            onValidateRequested: {
+                const card = root.menuCard;
+                if (root.menuCardCurrent && root.panel.rowActionAllowed(card) && card.canValidateMedia && !card.validationBusy)
+                    root.panel.downloads.validateMedia(card.validationJobId);
+            }
+            onReleaseRequested: {
+                const card = root.menuCard;
+                if (root.menuCardCurrent && root.panel.rowActionAllowed(card) && card.canReleaseValidation)
+                    root.panel.downloads.releaseValidation(card.validationJobId);
+            }
+            onClosed: {
+                const card = root.menuCard;
+                const opener = cardMenu.focusTarget;
+                const information = root.informationPending && root.menuCardCurrent;
+                const discard = root.discardPending && root.menuCardCurrent && card.canDiscardPartials && !card.reviewBusy;
+                root.closeCardMenu();
+                if (information)
+                    root.panel.showInformation(card, opener);
+                else if (discard)
+                    root.panel.requestDiscardConsent(card.jobId, opener);
             }
         }
         AuroraMenu {

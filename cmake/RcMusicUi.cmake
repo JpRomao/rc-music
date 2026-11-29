@@ -200,6 +200,8 @@ function(rc_music_add_ui target support qml_output)
             DownloadLyricsPanel.qml
             BrowserText.qml
             DownloadText.qml
+            DownloadCard.qml
+            DownloadMenu.qml
             DownloadsLegacyContent.qml
             DownloadsAuroraContent.qml
             ProfileText.qml

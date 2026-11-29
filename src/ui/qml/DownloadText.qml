@@ -29,16 +29,17 @@ QtObject {
     readonly property string discardPartialsAdvice: qsTr("Após nova verificação, o RC Music poderá remover os arquivos temporários ainda presentes deste download. O MP3 final, se existir, será preservado. Quando todos os itens estiverem encerrados, você poderá arquivar o pedido.")
     readonly property string discardWithoutFilesAdvice: qsTr("A verificação confirmou a ausência dos arquivos locais esperados. O RC Music fará uma nova verificação antes de registrar o encerramento. Depois de encerrar todos os itens, você poderá arquivar o pedido.")
     readonly property string reviewFiles: qsTr("Verificar arquivos")
-    readonly property string reviewingFiles: qsTr("Verificando arquivos")
-    readonly property string reviewFilesAgain: qsTr("Reverificar arquivos")
+    readonly property string reviewingFiles: qsTr("Verificando arquivos…")
+    readonly property string reviewFilesAgain: qsTr("Verificar novamente")
     readonly property string validateMedia: qsTr("Validar MP3")
     readonly property string releaseValidation: qsTr("Liberar validação")
     readonly property string importRecovered: qsTr("Adicionar à fila")
+    readonly property string importRecoveredAction: qsTr("Adicionar à fila…")
     readonly property string importRecoveredAdvice: qsTr("Adicionar este áudio validado à fila? A inclusão aguardará a confirmação de gravação e não iniciará a reprodução. O arquivo será preservado.")
     readonly property string retryAdmission: qsTr("Tentar salvar o download novamente")
     readonly property string retryArchive: qsTr("Tentar arquivar novamente")
     readonly property string retryFinalSave: qsTr("Tentar salvar o histórico novamente")
-    readonly property string retryImport: qsTr("Tentar importar novamente")
+    readonly property string retryImport: qsTr("Tentar adicionar à fila novamente")
     readonly property string retryDownload: qsTr("Tentar novamente")
     readonly property string information: qsTr("Informações do download")
     readonly property string copyInformation: qsTr("Copiar informações")
@@ -52,10 +53,16 @@ QtObject {
     readonly property string reviewLyricsName: qsTr("Revisar letras das faixas baixadas")
     readonly property string title: qsTr("Downloads")
     readonly property string mp3Ready: qsTr("MP3 pronto")
-    readonly property string inQueue: qsTr("Na fila de reprodução")
+    readonly property string inQueue: qsTr("Na fila")
     readonly property string inLibrary: qsTr("Na biblioteca")
-    readonly property string libraryPending: qsTr("Biblioteca pendente")
+    readonly property string libraryPending: qsTr("Ainda não está na biblioteca")
+    // The accessible name of a card action: the download, then the action.
+    readonly property string actionFor: qsTr("%1: %2")
+    property NavigationText navigation: NavigationText {}
 
+    function actionName(title, action) {
+        return navigation.fillTwo(actionFor, title, action);
+    }
     function lyricsToReview(count) {
         return qsTr("%n faixa baixada tem letra para revisar", "Faixas baixadas com letra para revisar", count);
     }

@@ -195,6 +195,23 @@ QQuickItem* visualControl(QQuickItem* parent, const QString& name) {
             return found;
     return nullptr;
 }
+
+// Opens the card's Mais ações menu with the pointer and clicks one of its items.
+bool clickMenuItem(QQuickWindow& window, const QString& name) {
+    // A menu still fading out from the last item would take the press on the more button as a press outside it.
+    auto* menu = window.findChild<QObject*>(QStringLiteral("download-menu"));
+    if (menu == nullptr || !QTest::qWaitFor([&] { return !menu->property("visible").toBool(); }, 5'000) ||
+        !click(window, visualControl(window.contentItem(), QStringLiteral("download-more"))))
+        return false;
+    QQuickItem* item = nullptr;
+    const auto shown = QTest::qWaitFor(
+        [&] {
+            item = visualControl(window.contentItem(), name);
+            return menu->property("opened").toBool() && item != nullptr && item->isVisible() && item->isEnabled();
+        },
+        5'000);
+    return shown && click(window, item);
+}
 } // namespace
 
 class DownloadRecoveryReviewCompositionTests final : public QObject {
@@ -381,7 +398,7 @@ class DownloadRecoveryReviewCompositionTests final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(panel->property("opened").toBool(), 5'000);
         QQuickItem* review_button = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(
-            (review_button = visualControl(window->contentItem(), QStringLiteral("download-review-files"))) != nullptr,
+            (review_button = visualControl(window->contentItem(), QStringLiteral("download-primary"))) != nullptr,
             5'000);
         QTRY_VERIFY_WITH_TIMEOUT(review_button->isVisible() && review_button->isEnabled(), 5'000);
         QCOMPARE(review_button->property("text").toString(), QStringLiteral("Verificar arquivos"));
@@ -395,7 +412,7 @@ class DownloadRecoveryReviewCompositionTests final : public QObject {
         auto* review_status = visualControl(window->contentItem(), QStringLiteral("download-review-status"));
         QVERIFY(review_status != nullptr);
         QVERIFY(review_status->property("text").toString().contains(QStringLiteral("Arquivo final encontrado")));
-        QCOMPARE(review_button->property("text").toString(), QStringLiteral("Reverificar arquivos"));
+        QCOMPARE(review_button->property("text").toString(), QStringLiteral("Verificar novamente"));
         QCOMPARE(readOwnedFile(final_path), original);
         QCOMPARE(readOwnedFile(checkpoint_path), checkpoint_before);
         QCOMPARE(readOwnedFile(ownership_path), ownership_before);
@@ -563,17 +580,12 @@ class DownloadRecoveryReviewCompositionTests final : public QObject {
         QVERIFY(click(*window, root->findChild<QQuickItem*>(QStringLiteral("downloads"))));
         QQuickItem* review_button = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(
-            (review_button = visualControl(window->contentItem(), QStringLiteral("download-review-files"))) &&
+            (review_button = visualControl(window->contentItem(), QStringLiteral("download-primary"))) &&
                 review_button->isVisible() && review_button->isEnabled(),
             5'000);
         QVERIFY(click(*window, review_button));
         QTRY_VERIFY_WITH_TIMEOUT(model->data(index, DownloadJobsModel::CanDiscardPartialsRole).toBool(), 5'000);
-        QQuickItem* discard_button = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(
-            (discard_button = visualControl(window->contentItem(), QStringLiteral("download-discard-partials"))) &&
-                discard_button->isVisible() && discard_button->isEnabled(),
-            5'000);
-        QVERIFY(click(*window, discard_button));
+        QVERIFY(clickMenuItem(*window, QStringLiteral("download-menu-discard")));
         QTRY_VERIFY_WITH_TIMEOUT(!binding.discardConsentToken().isEmpty(), 5'000);
         const auto cancelled_token = binding.discardConsentToken();
         QQuickItem* cancel_button = nullptr;
@@ -592,7 +604,7 @@ class DownloadRecoveryReviewCompositionTests final : public QObject {
         QVERIFY(!QFile::exists(final_path));
         QCOMPARE(readOwnedFile(ownership_path), ownership_before);
         QVERIFY(!binding.confirmDiscardPartials(QString::fromLatin1(old_job), cancelled_token));
-        QVERIFY(click(*window, discard_button));
+        QVERIFY(clickMenuItem(*window, QStringLiteral("download-menu-discard")));
         QTRY_VERIFY_WITH_TIMEOUT(!binding.discardConsentToken().isEmpty(), 5'000);
         QVERIFY(binding.discardConsentToken() != cancelled_token);
         QByteArray replacement{"unowned replacement after consent"};

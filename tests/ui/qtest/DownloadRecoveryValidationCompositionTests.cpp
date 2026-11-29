@@ -301,6 +301,23 @@ QQuickItem* visualControl(QQuickItem* parent, const QString& name) {
             return found;
     return nullptr;
 }
+
+// Opens the card's Mais ações menu with the pointer and clicks one of its items.
+bool clickMenuItem(QQuickWindow& window, const QString& name) {
+    // A menu still fading out from the last item would take the press on the more button as a press outside it.
+    auto* menu = window.findChild<QObject*>(QStringLiteral("download-menu"));
+    if (menu == nullptr || !QTest::qWaitFor([&] { return !menu->property("visible").toBool(); }, 5'000) ||
+        !click(window, visualControl(window.contentItem(), QStringLiteral("download-more"))))
+        return false;
+    QQuickItem* item = nullptr;
+    const auto shown = QTest::qWaitFor(
+        [&] {
+            item = visualControl(window.contentItem(), name);
+            return menu->property("opened").toBool() && item != nullptr && item->isVisible() && item->isEnabled();
+        },
+        5'000);
+    return shown && click(window, item);
+}
 } // namespace
 
 class DownloadRecoveryValidationCompositionTests final : public QObject {
@@ -427,17 +444,12 @@ class DownloadRecoveryValidationCompositionTests final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(panel->property("opened").toBool(), 5'000);
         QQuickItem* review_button = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(
-            (review_button = visualControl(window->contentItem(), QStringLiteral("download-review-files"))) != nullptr,
+            (review_button = visualControl(window->contentItem(), QStringLiteral("download-primary"))) != nullptr,
             5'000);
         QTRY_VERIFY_WITH_TIMEOUT(review_button->isVisible() && review_button->isEnabled(), 5'000);
         QVERIFY(click(*window, review_button));
         QTRY_VERIFY_WITH_TIMEOUT(model->data(index, DownloadJobsModel::CanValidateMediaRole).toBool(), 5'000);
-        QQuickItem* validate_button = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((validate_button = visualControl(
-                                      window->contentItem(), QStringLiteral("download-validate-media"))) != nullptr,
-                                 5'000);
-        QTRY_VERIFY_WITH_TIMEOUT(validate_button->isVisible() && validate_button->isEnabled(), 5'000);
-        QVERIFY(click(*window, validate_button));
+        QVERIFY(clickMenuItem(*window, QStringLiteral("download-menu-validate")));
         QTRY_VERIFY_WITH_TIMEOUT(model->data(index, DownloadJobsModel::ValidationTextRole)
                                      .toString()
                                      .contains(QStringLiteral("MP3 validado")),
@@ -460,12 +472,7 @@ class DownloadRecoveryValidationCompositionTests final : public QObject {
         QCOMPARE(readOwnedFile(ownership_path), ownership_before);
         QCOMPARE(checkpoint_writes.load(), 0);
 
-        QQuickItem* release_button = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((release_button = visualControl(
-                                      window->contentItem(), QStringLiteral("download-release-validation"))) != nullptr,
-                                 5'000);
-        QTRY_VERIFY_WITH_TIMEOUT(release_button->isVisible() && release_button->isEnabled(), 5'000);
-        QVERIFY(click(*window, release_button));
+        QVERIFY(clickMenuItem(*window, QStringLiteral("download-menu-release")));
         QTRY_VERIFY_WITH_TIMEOUT(model->data(index, DownloadJobsModel::CanValidateMediaRole).toBool(), 5'000);
         QVERIFY(canOpenForWriting(final_path));
         QVERIFY(!model->data(index, DownloadJobsModel::CanReleaseValidationRole).toBool());
@@ -476,8 +483,7 @@ class DownloadRecoveryValidationCompositionTests final : public QObject {
 
         // A new validation uses fresh proof. Retain this second capability and
         // exit through the real presenter/binding instead of releasing in UI.
-        QTRY_VERIFY_WITH_TIMEOUT(validate_button->isVisible() && validate_button->isEnabled(), 5'000);
-        QVERIFY(click(*window, validate_button));
+        QVERIFY(clickMenuItem(*window, QStringLiteral("download-menu-validate")));
         QTRY_VERIFY_WITH_TIMEOUT(model->data(index, DownloadJobsModel::ValidationTextRole)
                                      .toString()
                                      .contains(QStringLiteral("MP3 validado")),
@@ -636,19 +642,18 @@ class DownloadRecoveryValidationCompositionTests final : public QObject {
         QVERIFY(QTest::qWaitForWindowExposed(window));
         QVERIFY(click(*window, root->findChild<QQuickItem*>(QStringLiteral("downloads"))));
         QQuickItem* review_button = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((review_button = visualControl(window->contentItem(),
-                                                                QStringLiteral("download-review-files"))) != nullptr &&
-                                     review_button->isVisible() && review_button->isEnabled(),
-                                 5'000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (review_button = visualControl(window->contentItem(), QStringLiteral("download-primary"))) != nullptr &&
+                review_button->isVisible() && review_button->isEnabled(),
+            5'000);
         QVERIFY(click(*window, review_button));
         QTRY_VERIFY_WITH_TIMEOUT(model->data(index, DownloadJobsModel::CanValidateMediaRole).toBool(), 5'000);
-        auto* validate_button = visualControl(window->contentItem(), QStringLiteral("download-validate-media"));
-        QVERIFY(click(*window, validate_button));
+        QVERIFY(clickMenuItem(*window, QStringLiteral("download-menu-validate")));
         QTRY_VERIFY_WITH_TIMEOUT(model->data(index, DownloadJobsModel::CanImportRecoveredRole).toBool(), 10'000);
         QCOMPARE(presenter.queueModelObject()->rowCount(), 0);
         QCOMPARE(importer.begins, 0);
         QVERIFY(!canOpenForWriting(final_path));
-        auto* import_button = visualControl(window->contentItem(), QStringLiteral("download-import-recovered"));
+        auto* import_button = visualControl(window->contentItem(), QStringLiteral("download-primary"));
         QVERIFY(click(*window, import_button));
         auto* consent = root->findChild<QObject*>(QStringLiteral("download-import-confirmation"));
         QVERIFY(consent != nullptr);
@@ -699,7 +704,7 @@ class DownloadRecoveryValidationCompositionTests final : public QObject {
             QCOMPARE(autosave.savedRevision(), SessionRevision{0});
             QVERIFY(!canOpenForWriting(final_path));
             QTRY_VERIFY_WITH_TIMEOUT(model->data(index, DownloadJobsModel::CanImportRecoveredRole).toBool(), 5'000);
-            import_button = visualControl(window->contentItem(), QStringLiteral("download-import-recovered"));
+            import_button = visualControl(window->contentItem(), QStringLiteral("download-primary"));
             QVERIFY(click(*window, import_button));
             QTRY_VERIFY_WITH_TIMEOUT(consent->property("opened").toBool(), 5'000);
             QVERIFY(click(*window, visualControl(window->contentItem(), QStringLiteral("download-import-confirm"))));
