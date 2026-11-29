@@ -139,6 +139,7 @@ ItemDelegate {
             contract: root.contract
             controlId: "search-preview"
             iconName: "youtube"
+            tonal: root.selected
             drawnSize: 36
             enabled: root.previewEnabled
             activeFocusOnTab: false
@@ -167,6 +168,7 @@ ItemDelegate {
             visible: root.requested
             contract: root.contract
             tone: AuroraFeedback.Success
+            inkColor: root.selected ? root.contract.accentTextColor : toneColor
             text: labels.requested
             Accessible.name: labels.requestedName.replace(/%1/g, () => root.title)
         }

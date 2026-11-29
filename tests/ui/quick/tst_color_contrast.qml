@@ -1034,6 +1034,47 @@ TestCase {
         verifyContrast(Qt.color(findChild(playingRow, "track-row-title").color), rowGround(playingRow, canvas), 4.5, "playing title on the canvas, " + data.tag);
     }
 
+    function test_searchHighContrastCurrentRow_data() {
+        return [
+            {
+                tag: "light",
+                light: true
+            },
+            {
+                tag: "dark",
+                light: false
+            }
+        ];
+    }
+    function test_searchHighContrastCurrentRow(data) {
+        const panel = openSearchPage(false);
+        driver.setHighContrast(true, data.light);
+        const hc = shell.uiContract;
+        tryVerify(() => hc.highContrast);
+        verify(waitForPolish(shell));
+        restRows();
+        const list = findChild(panel, "search-results");
+        list.forceActiveFocus(Qt.TabFocusReason);
+        const asked = searchRow(panel, "Zz9_-Yy8Xx7");
+        const plain = searchRow(panel, "aB0-_Cd1EF2");
+        // The current row of the focused list wears the system selection: every icon and text sits on it.
+        for (const current of [plain, asked]) {
+            list.currentIndex = current.number - 1;
+            tryVerify(() => current.selected);
+            const preview = findChild(current, "search-preview");
+            const icon = preview.contentItem.children[0];
+            verify(icon.visible);
+            // The button carries its own canvas fill on the selection, so the icon is measured on that fill.
+            verify(preview.hasFill, "preview fill, " + data.tag);
+            verifyContrast(Qt.color(icon.color), Qt.color(preview.fillColor), 3, "youtube icon on the current row, " + data.tag);
+        }
+        const askedGround = composite(Qt.color(findChild(asked, "search-result-background").color), Qt.darker(hc.canvasColor, 1), 1);
+        const requested = findChild(asked, "search-requested");
+        verify(requested.visible);
+        verifyContrast(Qt.color(findChild(requested, "feedback-text").color), askedGround, 4.5, "Pedido on the current row, " + data.tag);
+        verifyContrast(Qt.color(findChild(requested, "feedback-icon").color), askedGround, 3, "Pedido icon on the current row, " + data.tag);
+    }
+
     function test_searchResultContrast_data() {
         return themes();
     }
