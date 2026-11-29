@@ -223,6 +223,16 @@ TestCase {
             room: fakeRoom
         }
     }
+    // The captures paint with the product contract, which follows the theme preference of the local presenter.
+    property bool themeChanged: false
+    Component {
+        id: productShellComponent
+        Main {
+            uiContract: testProductUiContract // qmllint disable unqualified
+            presenter: testCase.localPresenter
+            room: fakeRoom
+        }
+    }
 
     function init() {
         fakeRoom.available = true;
@@ -247,9 +257,16 @@ TestCase {
         fakeRoom.canAddPlaylist = false;
         fakeRoom.canUploadOwnTracks = false;
         fakeRoom.uploading = false;
+        fakeRoom.rosterUnsaved = false;
+        fakeRoom.roomPlaying = false;
+        fakeRoom.roomHasCurrent = false;
         fakeRoom.calls = [];
     }
     function cleanup() {
+        if (themeChanged) {
+            localPresenter.setThemePreference(PlayerPresenter.SystemTheme);
+            themeChanged = false;
+        }
         if (shell)
             shell.destroy();
         shell = null;
@@ -1916,5 +1933,196 @@ TestCase {
         tryVerify(() => leave.activeFocus);
         tabThrough(panel, [leave, visibleChild("room-guest-output-offset"), visibleChild("room-upload-own")]);
         verify(scrollers(panel.contentItem, []).length === 0, "nothing scrolls inside the page");
+    }
+
+    // Captures of the room (slice 10): no room with the host form, the host, the guest, a person's dialog and the
+    // close confirmation. They are evidence for visual review; no scene plays sound or opens the network.
+    function test_roomCaptures_data() {
+        const rows = [];
+        for (const scene of ["start", "host", "guest", "member", "close"]) {
+            for (const size of [[1440, 900], [720, 520]]) {
+                for (const dark of [false, true]) {
+                    rows.push({
+                        tag: scene + "-" + size[0] + "-" + (dark ? "dark" : "light"),
+                        scene: scene,
+                        width: size[0],
+                        height: size[1],
+                        dark: dark
+                    });
+                }
+            }
+        }
+        return rows;
+    }
+    // The room's people, roles and the people the host knows, for the host scenes.
+    function fillHostRoom() {
+        openAsHost();
+        fakeRoom.untilRevoked = true;
+        fakeRoom.maxListeners = 5;
+        addMember("Joao", true, true);
+        fakeRoom.members.append({
+            fingerprint: "fp-Lia",
+            nickname: "Lia",
+            avatarSource: "qrc:/rc_music/avatars/avatar-02.svg",
+            isHost: false,
+            isSelf: false,
+            hasSyncDrift: true,
+            syncDriftMs: 35
+        });
+        addMember("Ana", false, false);
+        fakeRoom.roles.append({
+            roleId: 1,
+            name: "Ouvinte",
+            permissions: 0,
+            initial: true,
+            holders: 1
+        });
+        fakeRoom.roles.append({
+            roleId: 2,
+            name: "DJ",
+            permissions: 127,
+            initial: false,
+            holders: 1
+        });
+        addKnown("fp-Lia", "Lia", "DJ", true, false);
+        addKnown("fp-Ana", "Ana", "Ouvinte", true, false);
+        addKnown("fp-Duda", "Duda", "Ouvinte", false, true);
+    }
+    // The bars of the page and of the dialogs fade on their own: a capture waits for them to rest.
+    function scrollBarsSettled(): bool {
+        const roots = [shell.contentItem];
+        for (const name of ["room-member-dialog", "room-close-confirmation"]) {
+            const popup = findChild(shell, name);
+            if (popup && popup.visible)
+                roots.push(popup.contentItem);
+        }
+        for (const root of roots) {
+            for (const view of scrollers(root, [])) {
+                if (view.moving)
+                    return false;
+                const bar = view.ScrollBar.vertical;
+                if (bar && bar.contentItem && bar.contentItem.opacity !== 0 && bar.contentItem.opacity !== 1)
+                    return false;
+            }
+        }
+        return true;
+    }
+    function test_roomCaptures(data) {
+        const state = localPresenter.playbackState;
+        const plays = driver.localPlayCount();
+        if (data.scene === "host" || data.scene === "member" || data.scene === "close")
+            fillHostRoom();
+        if (data.scene === "host") {
+            fakeRoom.pendingRequests.append({
+                fingerprint: "fp-Bia",
+                nickname: "Bia",
+                avatarSource: "qrc:/rc_music/avatars/avatar-05.svg",
+                isHost: false,
+                isSelf: false
+            });
+            // The warning of the roles that were not saved, and the success of a copied link.
+            fakeRoom.rosterUnsaved = true;
+        } else if (data.scene === "member") {
+            fakeRoom.personRoleId = 2;
+            fakeRoom.personOverrides = [-1, 0, -1, -1, -1, -1, -1];
+        } else if (data.scene === "guest") {
+            joinAsGuest();
+            addMember("Lia", false, true);
+            fakeRoom.canAddFromRoom = true;
+            fakeRoom.canAddPlaylist = true;
+            fakeRoom.canUploadOwnTracks = true;
+            fakeRoom.catalog.append(catalogRow("playlist", "5", "", "Festa de sábado", "", "", 2));
+            fakeRoom.catalog.append(catalogRow("entry", "5", "6", "", "Canção do Mar", "Lia Campos", 0));
+            fakeRoom.catalog.append(catalogRow("entry", "5", "7", "", "Maré Alta", "Vento Lento", 0));
+            fakeRoom.catalog.append(catalogRow("playlist", "9", "", "Calma", "", "", 1));
+            fakeRoom.catalog.append(catalogRow("entry", "9", "10", "", "Fio da Manhã", "", 0));
+        }
+        // The product contract, as the app paints it, with the theme of the local presenter.
+        shell = createTemporaryObject(productShellComponent, null);
+        verify(shell);
+        shell.width = data.width;
+        shell.height = data.height;
+        shell.requestActivate();
+        tryVerify(() => testCase.shell.active);
+        themeChanged = true;
+        localPresenter.setThemePreference(data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme);
+        tryCompare(shell.uiContract, "darkTheme", data.dark);
+        tryCompare(shell.contentItem, "width", data.width);
+        tryCompare(shell.contentItem, "height", data.height);
+        const panel = openPage();
+        tryCompare(panel, "compact", data.width === 720);
+        if (data.scene === "start") {
+            const create = visibleChild("room-create");
+            tryVerify(() => create.activeFocus);
+            mouseClick(create);
+            const capacity = findChild(shell, "room-capacity");
+            tryVerify(() => capacity.fieldFocused);
+            visibleChild("room-host-form");
+            // At 720×520 the form is under the start card: Tab to Abrir sala shows the duration and the actions.
+            if (data.width === 720)
+                tabThrough(panel, [capacity, visibleChild("room-duration-0"), visibleChild("room-open")]);
+        } else if (data.scene === "host") {
+            tryVerify(() => testCase.memberRows().length === 3);
+            visibleChild("room-requests");
+            tryVerify(() => testCase.visibleNamed("room-unblock").length === 1);
+            tryCompare(findItem(memberRows()[1], "room-member-role-chip"), "text", "DJ");
+            visibleChild("room-roster-unsaved");
+            tryVerify(() => findChild(testCase.shell, "room-copy-link").activeFocus);
+            keyClick(Qt.Key_Return);
+            visibleChild("room-link-copied");
+        } else if (data.scene === "guest") {
+            tryVerify(() => testCase.memberRows().length === 2);
+            panel.togglePlaylist("9");
+            tryVerify(() => !findItem(testCase.shell.contentItem, "room-catalog-entry-10").visible);
+            verify(findItem(shell.contentItem, "room-catalog-entry-6").visible, "Festa de sábado stays open");
+            compare(visibleChild("room-guest-status").text, "Você está na sala de Joao.");
+            visibleChild("room-upload-own");
+            // The room's track in the player, "playing" by the fake room and the fake driver's published state: no
+            // sound.
+            fakeRoom.roomHasCurrent = true;
+            fakeRoom.roomPlaying = true;
+            verify(driver.followRoom("Primeira", "Artista", "", 180000));
+            driver.publishRoomPlayback(true, 42000, 180000);
+            tryCompare(localPresenter, "playbackState", PlayerPresenter.Playing);
+            tryVerify(() => findChild(testCase.shell, "player-track-title").text.startsWith("Primeira"));
+            tryVerify(() => findChild(testCase.shell, "room-leave").activeFocus);
+        } else if (data.scene === "member") {
+            tryVerify(() => testCase.memberRows().length === 3);
+            const actions = findItem(memberRows()[1], "room-member-actions");
+            actions.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Return);
+            const dialog = findChild(shell, "room-member-dialog");
+            verify(dialog);
+            tryCompare(dialog, "opened", true);
+            compare(findItem(dialog.contentItem, "room-member-permissions-title").text, "Permissões de Lia");
+            compare(findItem(dialog.contentItem, "room-member-override-1").currentIndex, 2, "Pausar is denied for Lia");
+        } else {
+            const more = visibleChild("room-host-more");
+            mouseClick(more);
+            const menu = findChild(shell, "room-host-menu");
+            tryCompare(menu, "opened", true);
+            mouseClick(menuItem(menu, "room-host-menu-close"));
+            const confirmation = findChild(shell, "room-close-confirmation");
+            verify(confirmation);
+            tryCompare(confirmation, "opened", true);
+            tryVerify(() => !menu.visible);
+        }
+        tryVerify(scrollBarsSettled, 2000, "the scroll bars stopped fading");
+        verify(waitForPolish(shell));
+        shell.update();
+        verify(waitForRendering(shell.contentItem));
+        const image = grabImage(shell.contentItem);
+        compare(image.width, data.width);
+        compare(image.height, data.height);
+        const artifact = driver.artifactPath("aurora-ouvir-junto-" + data.scene + "-" + data.width + "-" + (data.dark ? "dark" : "light") + ".png");
+        if (artifact.length > 0)
+            image.save(artifact);
+        compare(fakeRoom.calls, data.scene === "host" ? ["copy"] : [], "the captures call nothing else in the room");
+        compare(driver.localPlayCount(), plays, "the captures never ask the player to play");
+        if (data.scene === "guest") {
+            driver.publishRoomPlayback(false, 42000, 180000);
+            driver.stopFollowingRoom();
+        }
+        tryCompare(localPresenter, "playbackState", state, 1000, "the captures leave the player as they found it");
     }
 }
