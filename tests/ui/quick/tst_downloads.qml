@@ -13,6 +13,10 @@ TestCase {
     property var driver: null
     property var presenter: null
     property var shell
+    // The captures set the theme of the product contract; cleanup() gives the light theme back even when a check fails.
+    property bool themeChanged: false
+    // The product contract follows the theme preference of the local presenter, which the captures need for the dark theme.
+    readonly property PlayerPresenter themePresenter: testLocalPlayerPresenter // qmllint disable unqualified
 
     function addJob(jobId, state, status, canCancel, canRetryImport, indeterminate, progress) {
         jobs.append({
@@ -44,6 +48,10 @@ TestCase {
         });
     }
     function cleanup() {
+        if (themeChanged) {
+            themePresenter.setThemePreference(PlayerPresenter.LightTheme);
+            themeChanged = false;
+        }
         if (shell)
             shell.destroy();
         shell = null;
@@ -3035,6 +3043,154 @@ TestCase {
             }
         ];
     }
+    // The bars of the list, the page and the text area fade on their own: a capture waits for them to rest.
+    function scrollBarsSettled(): bool {
+        const views = [findChild(shell, "downloads-list"), findChild(findChild(shell, "downloads-panel"), "page-viewport"), findChild(shell, "textarea-frame")];
+        for (const view of views) {
+            if (view === null || !view.visible)
+                continue;
+            if (view.moving)
+                return false;
+            const bar = verticalBar(view);
+            if (bar !== null && bar.contentItem && bar.contentItem.opacity !== 0 && bar.contentItem.opacity !== 1)
+                return false;
+        }
+        return true;
+    }
+    function test_activityCaptures_data() {
+        const rows = [];
+        for (const scene of ["list", "menu", "recovery", "information"]) {
+            for (const size of [[1440, 900], [720, 520]]) {
+                for (const dark of [false, true]) {
+                    rows.push({
+                        tag: scene + "-" + size[0] + "-" + (dark ? "dark" : "light"),
+                        scene: scene,
+                        width: size[0],
+                        height: size[1],
+                        dark: dark
+                    });
+                }
+            }
+        }
+        return rows;
+    }
+    function test_activityCaptures(data) {
+        const state = presenter.playbackState;
+        // The product contract, as the app paints it, with the theme of the local presenter.
+        shell.destroy();
+        shell = createTemporaryObject(productShellComponent, null);
+        verify(shell);
+        shell.width = data.width;
+        shell.height = data.height;
+        shell.requestActivate();
+        tryVerify(function () {
+            return testCase.shell.active;
+        });
+        themeChanged = true;
+        themePresenter.setThemePreference(data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme);
+        tryCompare(shell.uiContract, "darkTheme", data.dark);
+        tryCompare(shell.contentItem, "width", data.width);
+        tryCompare(shell.contentItem, "height", data.height);
+        downloads.canArchiveSettled = true;
+        if (data.scene === "list") {
+            addJob("live", "downloading", "Baixando · 64%", true, false, false, 0.64);
+            jobs.setProperty(0, "title", "Lia Campos — Maré de Vidro (ao vivo)");
+            addJob("convert", "converting", "Convertendo para MP3", true, false, true, 0);
+            jobs.setProperty(1, "title", "Orange Range — Asterisk");
+            addJob("gone", "failed", "Falhou", false, false, false, 0);
+            jobs.setProperty(2, "title", "Vento Lento — Sol de Março");
+            jobs.setProperty(2, "errorText", "O site recusou o acesso ao áudio. Escolha a mídia novamente.");
+            jobs.setProperty(2, "canRetryDownload", true);
+            addJob("done", "completed", "Concluído", false, false, false, 1);
+            jobs.setProperty(3, "title", "Lia Campos — Luz de Inverno [clipe oficial]");
+            addJob("next", "queued", "Aguardando", true, false, true, 0);
+            jobs.setProperty(4, "title", "Maré Alta — Segunda de manhã");
+            libraryLedger.downloadJobs = ["done"];
+            shell.library = libraryLedger;
+            const lyrics = createTemporaryObject(lyricsComponent, testCase);
+            lyrics.title = "Luz de Inverno";
+            downloads.lyrics = lyrics;
+            openDownloads();
+            compare(findChild(shell, "downloads-attention").tone, AuroraNotice.Info, "the lyrics notice");
+            compare(shownChips(rowAt(3)), ["ready", "queue", "library"]);
+            const list = findChild(shell, "downloads-list");
+            list.forceActiveFocus(Qt.TabFocusReason);
+            tryCompare(list, "activeFocus", true);
+            keyClick(Qt.Key_Home);
+            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_Down);
+            tryCompare(list, "currentIndex", 2);
+            const failed = list.currentItem;
+            verify(failed.cursorFocused && findChild(failed, "focus-ring").visible, "the failed download is the current card");
+            compare(failed.primaryControl.text, "Tentar novamente");
+        } else if (data.scene === "menu") {
+            addJob("live", "downloading", "Baixando · 30%", true, false, false, 0.3);
+            jobs.setProperty(0, "title", "Lia Campos — Maré de Vidro (ao vivo)");
+            addJob("stopped", "interrupted", "Interrompido · precisa de revisão", false, false, false, 0.3);
+            jobs.setProperty(1, "title", "Orange Range — Asterisk");
+            jobs.setProperty(1, "reviewText", "Arquivo final encontrado, ainda não validado nem adicionado à fila.");
+            for (const key of ["canReviewFiles", "canValidateMedia", "canDiscardPartials"])
+                jobs.setProperty(1, key, true);
+            addJob("done", "completed", "Concluído", false, false, false, 1);
+            jobs.setProperty(2, "title", "Lia Campos — Luz de Inverno [clipe oficial]");
+            openDownloads();
+            const list = findChild(shell, "downloads-list");
+            list.forceActiveFocus(Qt.TabFocusReason);
+            tryCompare(list, "activeFocus", true);
+            keyClick(Qt.Key_Home);
+            keyClick(Qt.Key_Down);
+            tryCompare(list, "currentIndex", 1);
+            keyClick(Qt.Key_Menu);
+            const menu = cardMenu();
+            tryCompare(menu, "opened", true);
+            compare(menu.title, "Orange Range — Asterisk");
+            tryCompare(menuEntry("information"), "activeFocus", true);
+            compare(shownCardMenuEntries(), ["information", "validate", "separator", "discard"]);
+        } else if (data.scene === "recovery") {
+            addJob("done", "completed", "Concluído", false, false, false, 1);
+            jobs.setProperty(0, "title", "Lia Campos — Luz de Inverno [clipe oficial]");
+            addJob("gone", "failed", "Falhou", false, false, false, 0);
+            jobs.setProperty(1, "title", "Vento Lento — Sol de Março");
+            jobs.setProperty(1, "errorText", "O site recusou o acesso ao áudio. Escolha a mídia novamente.");
+            jobs.setProperty(1, "canRetryDownload", true);
+            downloads.statusText = "Não foi possível salvar o histórico";
+            downloads.warningText = "Tente salvar novamente ou saia sem salvar o histórico.";
+            downloads.canRetryFinalSave = true;
+            downloads.canCloseAfterFinalSaveFailure = true;
+            openDownloads();
+            compare(findChild(shell, "downloads-attention").tone, AuroraNotice.Error, "the unsaved history notice");
+            const menu = openAttentionMenu();
+            compare(shownAttentionItems(menu).map(entry => entry.objectName), ["downloads-attention-menu-exit"]);
+        } else {
+            addJob("gone", "failed", "Falhou", false, false, false, 0);
+            jobs.setProperty(0, "title", "Vento Lento — Sol de Março");
+            jobs.setProperty(0, "errorText", "O site recusou o acesso ao áudio. Escolha a mídia novamente.");
+            jobs.setProperty(0, "canRetryDownload", true);
+            downloads.informationTail = "\nNova tentativa: disponível\nArquivo final: nenhum\nTemporários: nenhum reconhecido\nValidação: nenhuma";
+            openDownloads();
+            triggerCardMenuItem(rowAt(0), "information");
+            const dialog = findChild(shell, "download-information-dialog");
+            tryCompare(dialog, "opened", true);
+            const copy = findChild(shell, "download-copy-information");
+            mouseClick(copy);
+            compare(downloads.copiedIds, ["gone"]);
+            const feedback = findChild(shell, "download-copy-feedback");
+            tryCompare(feedback, "visible", true);
+            compare(findChild(feedback, "feedback-text").text, "Informações copiadas.");
+        }
+        // The menus and the dialog have run their entry at opened; the bars of the lists fade on their own.
+        tryVerify(scrollBarsSettled, 2000, "the scroll bars stopped fading");
+        verify(waitForPolish(shell));
+        shell.update();
+        verify(waitForRendering(shell.contentItem));
+        const image = grabImage(shell.contentItem);
+        compare(image.width, data.width);
+        compare(image.height, data.height);
+        const artifact = driver.artifactPath("aurora-activity-" + data.scene + "-" + data.width + "-" + (data.dark ? "dark" : "light") + ".png");
+        if (artifact.length > 0)
+            image.save(artifact);
+        compare(presenter.playbackState, state, "the captures never start or stop the audio");
+    }
     function verifyTarget(control) {
         verify(control);
         verify(control.width >= 40 && control.height >= 40);
@@ -3315,6 +3471,14 @@ TestCase {
         Main {
             presenter: testCase.presenter
             uiContract: testShellUiContract // qmllint disable unqualified
+        }
+    }
+    Component {
+        id: productShellComponent
+
+        Main {
+            presenter: testCase.presenter
+            uiContract: testProductUiContract // qmllint disable unqualified
         }
     }
 }
