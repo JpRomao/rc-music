@@ -793,8 +793,8 @@ void ShellUiContractTests::distinguishesTechnicalDataFromVisibleText_data() {
                                << QStringLiteral("previous") << true;
     QTest::newRow("trailing-icon-name") << QStringLiteral("trailingIconName: \"external\"")
                                         << QStringLiteral("external") << true;
-    QTest::newRow("leading-icon-name") << QStringLiteral("leadingIconName: \"search\"")
-                                       << QStringLiteral("search") << true;
+    QTest::newRow("leading-icon-name") << QStringLiteral("leadingIconName: \"search\"") << QStringLiteral("search")
+                                       << true;
     QTest::newRow("icon-name-beside-text")
         << QStringLiteral("text: \"Tema escuro\"") << QStringLiteral("Tema escuro") << false;
     QTest::newRow("model-value-role") << QStringLiteral("valueRole: \"value\"") << QStringLiteral("value") << true;
