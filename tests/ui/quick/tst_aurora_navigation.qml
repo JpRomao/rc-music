@@ -136,11 +136,17 @@ TestCase {
         property bool canRenewNamespace: false
         property string warningText: ""
         property string statusText: ""
+        property string downloadDirectoryText: "C:/Músicas"
+        property bool downloadDirectoryPending: false
+        property string downloadDirectoryStatus: ""
         property string importConsentJobId: ""
         property string importConsentToken: ""
         property string discardConsentJobId: ""
         property string discardConsentToken: ""
         property var jobsModel: null
+        function openDownloadDirectory() {
+            return true;
+        }
     }
     QtObject {
         id: fakeProfile
@@ -717,7 +723,9 @@ TestCase {
             {
                 tag: "activity",
                 button: "downloads",
-                page: "downloads-panel"
+                page: "downloads-panel",
+                // The folder action, the chosen filter and the list, one stop even while it is empty.
+                stops: ["downloads-open-folder", "downloads-filters-0", "downloads-list"]
             },
             {
                 tag: "library",
@@ -927,7 +935,7 @@ TestCase {
         list.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Tab);
         compare(focusName(), "progress");
-        const first = findChild(shell, "downloads-close");
+        const first = findChild(shell, "downloads-open-folder");
         first.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Backtab);
         compare(focusName(), "theme-toggle");

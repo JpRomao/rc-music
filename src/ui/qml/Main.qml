@@ -519,8 +519,13 @@ ApplicationWindow {
     }
     onPlaylistsOpeningAllowedChanged: revealPlaylistExitRecovery()
     function revealDownloadFinalSaveFailure() {
-        if (downloadsPanel && presenter.exiting && downloadFinalSaveDecisionRequired && !downloadsPanel.visible)
+        if (!downloadsPanel || !presenter.exiting || !downloadFinalSaveDecisionRequired)
+            return;
+        if (!downloadsPanel.visible)
             openDownloads();
+        // The Aurora page shows the failure in its notice; the focus goes to its action.
+        if (window.inlinePages && downloadsPanel.visible)
+            downloadsPanel.focusAttention();
     }
     onDownloadFinalSaveDecisionRequiredChanged: revealDownloadFinalSaveFailure()
     function restoreFocusAfterSourceImport() {
@@ -650,6 +655,7 @@ ApplicationWindow {
         id: downloadsPanel
         parent: window.contentItem
         embedded: window.inlinePages
+        compact: window.width <= window.uiContract.compactWidth
         // Aurora: Shift+Tab leaves the page for the header; the fixture's dialog keeps returning to its opener.
         previousFocusItem: window.inlinePages ? workspaceHeader.themeButton : downloadsButton
         nextFocusItem: window.pageExitFocusItem

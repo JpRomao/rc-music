@@ -21,8 +21,11 @@ Control {
     property string primaryActionText
     property string secondaryActionText
     property alias primaryButton: primary
+    property alias moreButton: moreButton
     // Shows the more button after the actions; the owner opens its menu on moreRequested.
     property bool moreShown: false
+    // Lines of text before the ellipsis, for tight windows; 0 shows it all. The accessible name keeps the whole text.
+    property int maximumTextLines: 0
     // True when the last press of the more button did not come from the pointer (a screen reader): the menu then takes the focus.
     property bool moreByKeyboard: false
     property bool morePressedByPointer: false
@@ -89,6 +92,8 @@ Control {
                 font.family: root.contract.bodyFontFamily
                 font.pixelSize: root.contract.typeBody
                 wrapMode: Text.Wrap
+                maximumLineCount: root.maximumTextLines > 0 ? root.maximumTextLines : 2147483647
+                elide: Text.ElideRight
                 Layout.fillWidth: true
             }
             RowLayout {

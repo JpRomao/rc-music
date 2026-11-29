@@ -90,6 +90,10 @@ TestCase {
         }
         return false;
     }
+    // The options are Repeater delegates: findChild reaches them only through their row.
+    function filterOption(index) {
+        return findChild(findChild(shell, "downloads-filters"), "downloads-filters-" + index);
+    }
     function clickVisible(item) {
         const page = findChild(shell, "downloads-panel");
         if (page && page.embedded) {
@@ -133,7 +137,7 @@ TestCase {
         const panel = openDownloads();
         verify(panel.embedded);
         const row = rowAt(0);
-        findChild(shell, "downloads-close").forceActiveFocus(Qt.TabFocusReason);
+        findChild(shell, "downloads-open-folder").forceActiveFocus(Qt.TabFocusReason);
         const card = findChild(row, "download-row-background");
         verify(card);
         compare(card.border.width, 0, "a job is a list item, not a bordered card");
@@ -247,7 +251,7 @@ TestCase {
         compare(shell.downloads, null, "Downloads must be absent by default");
         const list = findChild(shell, "downloads-list");
         verify(list);
-        compare(list.KeyNavigation.backtab, findChild(shell, "downloads-close"), "Hidden optional panels must still have a defined focus target");
+        compare(list.backtabItem, findChild(shell, "focus-relay-before"), "Hidden optional panels must still have a defined focus target");
         const opener = findChild(shell, "downloads");
         verify(!opener || !opener.visible);
         verify(findChild(shell, "preferences").visible);
@@ -257,13 +261,11 @@ TestCase {
     }
     function test_openDownloadsFolderUsesCurrentBackendAndReportsFailure() {
         const panel = openDownloads();
-        const close = findChild(shell, "downloads-close");
         const openFolder = findChild(shell, "downloads-open-folder");
         verifyTarget(openFolder);
         compare(openFolder.Accessible.name, "Abrir pasta de downloads");
         verify(openFolder.visible && openFolder.enabled);
-        tryCompare(close, "activeFocus", true);
-        keyClick(Qt.Key_Tab);
+        // The page opens on its first action: there is no close button to start from.
         tryCompare(openFolder, "activeFocus", true);
         keyClick(Qt.Key_Return);
         compare(downloads.folderOpens, 1);
@@ -279,7 +281,8 @@ TestCase {
         downloads.downloadDirectoryStatus = "Não foi possível abrir a pasta de downloads.";
         const feedback = findChild(shell, "downloads-folder-feedback");
         tryCompare(feedback, "visible", true);
-        compare(feedback.textFormat, Text.PlainText);
+        compare(findChild(feedback, "feedback-text").textFormat, Text.PlainText);
+        compare(findChild(feedback, "feedback-text").text, downloads.downloadDirectoryStatus);
         compare(feedback.Accessible.name, downloads.downloadDirectoryStatus);
         downloads.downloadDirectoryText = "";
         tryCompare(openFolder, "visible", false);
@@ -304,7 +307,7 @@ TestCase {
         verify(position.x + capacity.width <= shell.width + 0.5);
         verify(position.y + capacity.height <= shell.height + 0.5);
         verify(capacity.height >= capacity.implicitHeight);
-        verifyTarget(findChild(shell, "downloads-close"));
+        verifyTarget(findChild(shell, "downloads-open-folder"));
     }
     function test_historyCapacityHiddenWhenUnavailable() {
         openDownloads();
@@ -332,8 +335,9 @@ TestCase {
         verify(!action.visible);
         downloads.canArchiveSettled = true;
         verifyTarget(action);
-        keyClick(Qt.Key_Tab);
         tryCompare(findChild(shell, "downloads-open-folder"), "activeFocus", true);
+        keyClick(Qt.Key_Tab);
+        tryCompare(filterOption(0), "activeFocus", true);
         keyClick(Qt.Key_Tab);
         tryVerify(function () {
             return action.activeFocus;
@@ -407,9 +411,9 @@ TestCase {
         downloads.warningText = "Não foi possível salvar o histórico de downloads.";
         downloads.canCloseAfterFinalSaveFailure = true;
         openDownloads();
-        const leave = findChild(shell, "downloads-close-without-save");
-        verifyTarget(leave);
-        clickVisible(leave);
+        const more = findChild(shell, "downloads-attention-more");
+        verifyTarget(more);
+        triggerAttentionItem("downloads-attention-menu-exit");
         compare(downloads.unsafeCloses, 0, "Opening the consent dialog is not consent");
         verify(!presenter.exiting, "Opening the consent dialog must not request exit");
         verify(!presenter.exitCommitted);
@@ -428,10 +432,11 @@ TestCase {
         verify(!presenter.exiting, "Cancelling consent must not request exit");
         verify(!presenter.exitCommitted);
         compare(scenario.localExitCalls(), 0, "Cancelling consent must not exit the local platform");
+        // The consent came from the notice's ⋯: the focus goes back there.
         tryVerify(function () {
-            return leave.activeFocus;
+            return more.activeFocus;
         });
-        clickVisible(leave);
+        triggerAttentionItem("downloads-attention-menu-exit");
         tryVerify(function () {
             return confirmation.opened;
         });
@@ -449,7 +454,7 @@ TestCase {
         downloads.acceptHistoryAbandonment = false;
         downloads.canCloseAfterFinalSaveFailure = true;
         openDownloads();
-        clickVisible(findChild(shell, "downloads-close-without-save"));
+        triggerAttentionItem("downloads-attention-menu-exit");
         const confirmation = findChild(shell, "downloads-exit-confirmation");
         tryVerify(function () {
             return confirmation.opened;
@@ -496,19 +501,20 @@ TestCase {
         addJob("broken-import", "import_failed", "Baixado · falta adicionar à fila", false, true, false, 1);
         addJob("converting", "converting", "Convertendo", true, false, true, 0);
         openDownloads();
-        const all = findChild(shell, "downloads-filter-all");
-        const errors = findChild(shell, "downloads-filter-errors");
-        const completed = findChild(shell, "downloads-filter-completed");
-        const queued = findChild(shell, "downloads-filter-queued");
-        const active = findChild(shell, "downloads-filter-active");
-        for (const button of [all, errors, completed, queued, active])
-            verifyTarget(button);
-        compare([all.text, errors.text, completed.text, queued.text, active.text], ["Todos", "Com erro", "Concluídos", "Na fila", "Baixando"]);
-        verify(all.checked);
+        const options = [0, 1, 2, 3, 4].map(index => filterOption(index));
+        const all = options[0];
+        const errors = options[1];
+        const completed = options[2];
+        const queued = options[3];
+        const active = options[4];
+        for (const option of options)
+            verifyTarget(option);
+        compare(options.map(option => option.Accessible.name), ["Todos", "Com erro", "Concluídos", "Aguardando", "Baixando"]);
+        verify(all.chosen);
         compare(shownJobIds().length, 8);
 
         clickVisible(errors);
-        verify(errors.checked && !all.checked);
+        verify(errors.chosen && !all.chosen);
         compare(shownJobIds(), ["failed", "stuck", "broken-import"]);
         clickVisible(completed);
         compare(shownJobIds(), ["done", "imported"]);
@@ -525,7 +531,7 @@ TestCase {
         clickVisible(queued);
         jobs.setProperty(2, "state", "downloading");
         tryCompare(findChild(shell, "downloads-list"), "count", 0);
-        compare(findChild(shell, "downloads-empty").text, "Nenhum download na fila.");
+        compare(findChild(findChild(shell, "downloads-empty"), "empty-title").text, "Nenhum download aguardando.");
         clickVisible(errors);
         tryCompare(findChild(shell, "downloads-empty"), "visible", false);
 
@@ -542,32 +548,49 @@ TestCase {
     function test_activityFiltersAreOneTabStopWithArrowKeys() {
         addJob("failed", "failed", "Falhou", false, false, false, 0);
         addJob("done", "completed", "Concluído", false, false, false, 1);
-        openDownloads();
+        addJob("waiting", "queued", "Aguardando", true, false, true, 0);
+        const panel = openDownloads();
         const list = findChild(shell, "downloads-list");
-        findChild(shell, "downloads-open-folder").forceActiveFocus(Qt.TabFocusReason);
+        const filters = findChild(shell, "downloads-filters");
+        verify(filters);
+        compare(filters.label, "Filtrar atividade");
+        compare(filters.options, ["Todos", "Com erro", "Concluídos", "Aguardando", "Baixando"]);
+        compare(filters.Accessible.role, Accessible.Grouping);
+        const option = index => filterOption(index);
+        const openFolder = findChild(shell, "downloads-open-folder");
+        openFolder.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Tab);
-        tryCompare(findChild(shell, "downloads-filter-all"), "activeFocus", true);
+        tryCompare(option(0), "activeFocus", true);
+        // Only the chosen filter is a Tab stop.
+        for (let index = 1; index < 5; ++index)
+            verify(!option(index).activeFocusOnTab, "filter " + index);
         keyClick(Qt.Key_Right);
-        const errors = findChild(shell, "downloads-filter-errors");
-        tryCompare(errors, "activeFocus", true);
-        verify(errors.checked);
+        tryCompare(option(1), "activeFocus", true);
+        compare(panel.jobFilter, 1);
         compare(shownJobIds(), ["failed"]);
         keyClick(Qt.Key_Right);
-        tryCompare(findChild(shell, "downloads-filter-completed"), "activeFocus", true);
+        tryCompare(option(2), "activeFocus", true);
         compare(shownJobIds(), ["done"]);
-        keyClick(Qt.Key_Left);
-        keyClick(Qt.Key_Left);
-        keyClick(Qt.Key_Left);
-        tryCompare(findChild(shell, "downloads-filter-active"), "activeFocus", true);
+        keyClick(Qt.Key_Right);
+        tryCompare(option(3), "activeFocus", true);
+        compare(shownJobIds(), ["waiting"]);
+        keyClick(Qt.Key_Right);
+        tryCompare(option(4), "activeFocus", true);
+        compare(panel.jobFilter, 4);
         compare(shownJobIds().length, 0);
-        compare(findChild(shell, "downloads-empty").text, "Nenhum download em andamento.");
-        keyClick(Qt.Key_Right);
-        keyClick(Qt.Key_Right);
-        tryCompare(findChild(shell, "downloads-filter-errors"), "activeFocus", true);
+        compare(findChild(findChild(shell, "downloads-empty"), "empty-title").text, "Nenhum download em andamento.");
+        keyClick(Qt.Key_Left);
+        keyClick(Qt.Key_Left);
+        keyClick(Qt.Key_Left);
+        tryCompare(option(1), "activeFocus", true);
+        compare(panel.jobFilter, 1);
+        compare(shownJobIds(), ["failed"]);
         keyClick(Qt.Key_Tab);
         tryCompare(list, "activeFocus", true);
         keyClick(Qt.Key_Backtab);
-        tryCompare(errors, "activeFocus", true);
+        tryCompare(option(1), "activeFocus", true);
+        keyClick(Qt.Key_Backtab);
+        tryCompare(openFolder, "activeFocus", true);
     }
     function test_importedHistoryIsFinalWithoutActionsOrFileCapability() {
         addJob("history", "imported", "Adicionado à fila", false, false, false, 1);
@@ -790,11 +813,12 @@ TestCase {
         compare(panel.contentItem.Accessible.role, Accessible.Pane);
         verify(!shell.windowShortcutsEnabled);
         verify(!findChild(shell, "source-drop-area").enabled);
-        const close = findChild(shell, "downloads-close");
+        const first = findChild(shell, "downloads-open-folder");
         tryVerify(function () {
-            return close.activeFocus;
+            return first.activeFocus;
         });
-        verify(close.background.border.width >= 3);
+        const ring = findChild(first, "focus-ring");
+        verify(ring && ring.visible && ring.border.width >= 3);
         let leftPage = false;
         for (let index = 0; index < 40; ++index) {
             keyClick(Qt.Key_Tab);
@@ -804,7 +828,7 @@ TestCase {
             }
         }
         verify(leftPage, "Tab must reach the persistent player instead of looping in a page");
-        close.forceActiveFocus(Qt.TabFocusReason);
+        first.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Backtab);
         // Shift+Tab leaves the page for the header, the step before it in the Aurora order.
         tryCompare(findChild(shell, "theme-toggle"), "activeFocus", true);
@@ -848,10 +872,9 @@ TestCase {
         addJob("retry-second", "import_failed", "Baixado · falta adicionar à fila", false, true, false, 1);
         openDownloads();
         const list = findChild(shell, "downloads-list");
-        keyClick(Qt.Key_Tab);
         tryCompare(findChild(shell, "downloads-open-folder"), "activeFocus", true);
         keyClick(Qt.Key_Tab);
-        tryCompare(findChild(shell, "downloads-filter-all"), "activeFocus", true);
+        tryCompare(filterOption(0), "activeFocus", true);
         keyClick(Qt.Key_Tab);
         tryCompare(list, "activeFocus", true);
         const first = rowAt(0);
@@ -887,10 +910,9 @@ TestCase {
             addJob("job-" + index, "queued", "Aguardando", true, false, true, 0);
         openDownloads();
         const list = findChild(shell, "downloads-list");
-        keyClick(Qt.Key_Tab);
         tryCompare(findChild(shell, "downloads-open-folder"), "activeFocus", true);
         keyClick(Qt.Key_Tab);
-        tryCompare(findChild(shell, "downloads-filter-all"), "activeFocus", true);
+        tryCompare(filterOption(0), "activeFocus", true);
         keyClick(Qt.Key_Tab);
         tryCompare(list, "activeFocus", true);
         verify(list.itemAtIndex(count - 1) === null);
@@ -921,30 +943,34 @@ TestCase {
         downloads.canRetryAdmission = true;
         downloads.canRetryFinalSave = true;
         openDownloads();
-        const startup = findChild(shell, "downloads-retry-startup");
-        const admission = findChild(shell, "downloads-retry-admission");
-        const finalSave = findChild(shell, "downloads-retry-final-save");
-        verifyTarget(startup);
-        verifyTarget(admission);
-        verifyTarget(finalSave);
-        clickVisible(startup);
-        clickVisible(admission);
-        clickVisible(finalSave);
+        const primary = findChild(shell, "downloads-attention-primary");
+        verifyTarget(primary);
+        compare(primary.text, "Tentar salvar o histórico novamente");
+        clickVisible(primary);
+        compare(downloads.finalSaveRetries, 1);
+        triggerAttentionItem("downloads-attention-menu-retry-startup");
         compare(downloads.startupRetries, 1);
+        triggerAttentionItem("downloads-attention-menu-retry-admission");
         compare(downloads.admissionRetries, 1);
         compare(downloads.finalSaveRetries, 1);
+        compare(downloads.startupRetries, 1);
         downloads.canRetryStartup = false;
         downloads.canRetryAdmission = false;
         downloads.canRetryFinalSave = false;
+        const notice = findChild(shell, "downloads-attention");
         tryVerify(function () {
-            return !startup.visible || !startup.enabled;
+            return !notice.visible;
         });
-        tryVerify(function () {
-            return !admission.visible || !admission.enabled;
-        });
-        tryVerify(function () {
-            return !finalSave.visible || !finalSave.enabled;
-        });
+        primary.clicked();
+        const menu = findChild(shell, "downloads-attention-menu");
+        for (const name of ["downloads-attention-menu-retry-startup", "downloads-attention-menu-retry-admission", "downloads-attention-menu-retry-final-save"]) {
+            const entry = attentionMenuItem(menu, name);
+            verify(!entry.visible || !entry.enabled, name);
+            entry.triggered();
+        }
+        compare(downloads.finalSaveRetries, 1, "Revoked capabilities must not dispatch another command");
+        compare(downloads.startupRetries, 1);
+        compare(downloads.admissionRetries, 1);
     }
     function test_historyRecoveryUsesOnlyItsLiveCapability() {
         downloads.canRenewNamespace = true;
@@ -952,11 +978,11 @@ TestCase {
         const playback = presenter.playbackState;
         const loads = driver.localLoadCount();
         const panel = openDownloads();
-        const recover = findChild(shell, "downloads-renew-namespace");
+        const recover = findChild(shell, "downloads-attention-primary");
         verifyTarget(recover);
         compare(recover.text, "Recuperar histórico");
         compare(recover.Accessible.name, recover.text);
-        compare(findChild(shell, "downloads-retry-startup").visible, false);
+        compare(findChild(shell, "downloads-attention-more").visible, false, "No other action: no startup retry behind a ⋯");
         compare(downloads.namespaceRenewals, 0);
         clickVisible(recover);
         compare(downloads.namespaceRenewals, 1);
@@ -975,12 +1001,15 @@ TestCase {
     function test_conflictingReceiptsDoNotExposeAnIneffectiveRecoveryAction() {
         downloads.warningText = "O histórico de downloads não bate com o que entrou na fila. Nada foi apagado, mas novos downloads ficam bloqueados até esses históricos serem revisados.";
         const panel = openDownloads();
-        const recover = findChild(shell, "downloads-renew-namespace");
+        const notice = findChild(shell, "downloads-attention");
+        verify(notice.visible);
+        compare(notice.tone, AuroraNotice.Warning);
+        const recover = findChild(shell, "downloads-attention-primary");
         verify(recover);
         compare(recover.visible, false);
-        compare(findChild(shell, "downloads-retry-startup").visible, false);
-        compare(findChild(shell, "downloads-warning").textFormat, Text.PlainText);
-        compare(findChild(shell, "downloads-warning").text, downloads.warningText);
+        compare(findChild(shell, "downloads-attention-more").visible, false);
+        compare(findChild(notice, "notice-text").textFormat, Text.PlainText);
+        compare(findChild(notice, "notice-text").text, downloads.warningText);
         recover.clicked();
         compare(downloads.namespaceRenewals, 0);
         compare(downloads.startupRetries, 0);
@@ -990,19 +1019,25 @@ TestCase {
         driver.setSystemAppearance(data.dark, false);
         driver.setHighContrast(data.contrast, false);
         downloads.canRenewNamespace = true;
-        downloads.warningText = "Não foi possível conferir o histórico de downloads. Use Recuperar histórico para verificar novamente. Nada será apagado.";
+        downloads.warningText = "Não foi possível conferir o histórico de downloads. Use Recuperar histórico para verificar novamente. Nada será apagado. Um texto mais longo continua aqui para passar de duas linhas na janela mínima do aplicativo.";
         const panel = openDownloads();
-        const recover = findChild(shell, "downloads-renew-namespace");
+        const recover = findChild(shell, "downloads-attention-primary");
         verifyTarget(recover);
         verify(panel.width <= 672 && panel.height <= 472);
         const position = recover.mapToItem(shell.contentItem, 0, 0);
         verify(position.x >= 0 && position.y >= 0);
         verify(position.x + recover.width <= shell.width + 0.5);
         verify(position.y + recover.height <= shell.height + 0.5);
+        // The compact window keeps the notice to two lines; the whole text stays in its accessible name.
+        const notice = findChild(shell, "downloads-attention");
+        const text = findChild(notice, "notice-text");
+        verify(text.lineCount <= 2, "lines: " + text.lineCount);
+        verify(text.truncated);
+        verify(notice.Accessible.name.includes(downloads.warningText));
         recover.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Tab);
         tryVerify(function () {
-            return findChild(shell, "downloads-filter-all").activeFocus;
+            return filterOption(0).activeFocus;
         });
         keyClick(Qt.Key_Tab);
         tryVerify(function () {
@@ -1019,10 +1054,299 @@ TestCase {
     function test_historyRecoveryFitsMinimumWindowAndKeepsKeyboardFocus_data() {
         return test_smallWindowUsesThemeAndKeepsControlsVisible_data();
     }
+    function attentionMenuItem(menu, name) {
+        for (let index = 0; index < menu.count; ++index) {
+            const entry = menu.itemAt(index);
+            if (entry && entry.objectName === name)
+                return entry;
+        }
+        return null;
+    }
+    function shownAttentionItems(menu) {
+        const shown = [];
+        for (let index = 0; index < menu.count; ++index) {
+            const entry = menu.itemAt(index);
+            if (entry && entry.visible && entry.height > 0 && entry.objectName.indexOf("downloads-attention-menu-") === 0)
+                shown.push(entry);
+        }
+        return shown;
+    }
+    function openAttentionMenu() {
+        const more = findChild(shell, "downloads-attention-more");
+        verify(more && more.visible, "the notice offers more actions");
+        clickVisible(more);
+        const menu = findChild(shell, "downloads-attention-menu");
+        verify(menu);
+        tryCompare(menu, "opened", true);
+        return menu;
+    }
+    function triggerAttentionItem(name) {
+        const menu = openAttentionMenu();
+        const entry = attentionMenuItem(menu, name);
+        verify(entry && entry.visible && entry.enabled, name);
+        mouseClick(entry);
+        tryCompare(menu, "visible", false);
+    }
+    function test_headerHasOpenFolderAndNoClose() {
+        downloads.canArchiveSettled = true;
+        const panel = openDownloads();
+        verify(panel.compact, "720 px is a compact window");
+        const header = findChild(panel, "page-header");
+        verify(header && header.visible);
+        compare(findChild(header, "page-title").text, "Atividade");
+        verify(!findChild(header, "page-eyebrow").visible, "the compact window shows only the title");
+        const openFolder = findChild(shell, "downloads-open-folder");
+        verify(inside(openFolder, header), "the folder action sits in the header");
+        compare(openFolder.kind, AuroraButton.Tonal);
+        compare(openFolder.iconName, "folder-open");
+        compare(openFolder.text, "Abrir pasta de downloads");
+        compare(findChild(shell, "downloads-close"), null, "the Aurora page has no close button");
+        tryCompare(openFolder, "activeFocus", true);
+        // A dialog takes Esc first and the page stays.
+        clickVisible(findChild(shell, "downloads-archive"));
+        const confirmation = findChild(shell, "downloads-archive-confirmation");
+        tryCompare(confirmation, "opened", true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(confirmation, "visible", false);
+        verify(panel.visible);
+        compare(downloads.archives, 0);
+        // Without one, Esc leaves the page and the focus goes back to its sidebar entry.
+        openFolder.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Escape);
+        tryCompare(panel, "visible", false);
+        tryVerify(function () {
+            return findChild(testCase.shell, "downloads").activeFocus;
+        });
+    }
+    function test_attentionNoticeShowsTheMostUrgentAction_data() {
+        const lyricsTitle = "1 faixa baixada tem letra para revisar";
+        return [
+            {
+                tag: "final-save",
+                flags: ["canRetryFinalSave"],
+                tone: AuroraNotice.Error,
+                primary: "Tentar salvar o histórico novamente",
+                menu: []
+            },
+            {
+                tag: "startup",
+                flags: ["canRetryStartup"],
+                tone: AuroraNotice.Error,
+                primary: "Tentar carregar o histórico novamente",
+                menu: []
+            },
+            {
+                tag: "history",
+                flags: ["canRenewNamespace"],
+                tone: AuroraNotice.Error,
+                primary: "Recuperar histórico",
+                menu: []
+            },
+            {
+                tag: "admission",
+                flags: ["canRetryAdmission"],
+                tone: AuroraNotice.Error,
+                primary: "Tentar salvar o download novamente",
+                menu: []
+            },
+            {
+                tag: "lyrics",
+                flags: [],
+                lyrics: true,
+                tone: AuroraNotice.Info,
+                primary: "Revisar letras",
+                title: lyricsTitle,
+                text: "Original 日本語",
+                menu: []
+            },
+            {
+                tag: "warning-only",
+                flags: [],
+                tone: AuroraNotice.Warning,
+                primary: "",
+                menu: []
+            },
+            {
+                tag: "everything",
+                flags: ["canRetryFinalSave", "canRetryStartup", "canRenewNamespace", "canRetryAdmission", "canCloseAfterFinalSaveFailure"],
+                lyrics: true,
+                tone: AuroraNotice.Error,
+                primary: "Tentar salvar o histórico novamente",
+                menu: [["downloads-attention-menu-retry-startup", "Tentar carregar o histórico novamente"], ["downloads-attention-menu-recover-history", "Recuperar histórico"], ["downloads-attention-menu-retry-admission", "Tentar salvar o download novamente"], ["downloads-attention-menu-review-lyrics", "Revisar letras"], ["downloads-attention-menu-exit", "Sair sem salvar o histórico…"]]
+            }
+        ];
+    }
+    function test_attentionNoticeShowsTheMostUrgentAction(data) {
+        downloads.statusText = "Estado do histórico";
+        downloads.warningText = "Aviso do histórico";
+        for (const flag of data.flags)
+            downloads[flag] = true;
+        if (data.lyrics)
+            downloads.lyrics = createTemporaryObject(lyricsComponent, testCase);
+        openDownloads();
+        const notice = findChild(shell, "downloads-attention");
+        verify(notice.visible);
+        compare(notice.tone, data.tone);
+        compare(findChild(notice, "notice-title").text, data.title !== undefined ? data.title : "Estado do histórico");
+        compare(findChild(notice, "notice-text").text, data.text !== undefined ? data.text : "Aviso do histórico");
+        const primary = findChild(shell, "downloads-attention-primary");
+        compare(primary.visible, data.primary.length > 0);
+        if (data.primary.length > 0) {
+            compare(primary.text, data.primary);
+            compare(primary.kind, AuroraButton.Primary);
+            verify(primary.enabled);
+        }
+        const more = findChild(shell, "downloads-attention-more");
+        compare(more.visible, data.menu.length > 0);
+        if (data.menu.length === 0)
+            return;
+        const menu = openAttentionMenu();
+        const shown = shownAttentionItems(menu);
+        compare(shown.map(entry => [entry.objectName, entry.text]), data.menu);
+        for (let index = 0; index < shown.length; ++index)
+            compare(shown[index].danger, index === shown.length - 1, shown[index].objectName);
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+        tryCompare(more, "activeFocus", true);
+    }
+    function test_attentionNoticeOffersLyricsReview() {
+        const lyrics = createTemporaryObject(lyricsComponent, testCase);
+        downloads.lyrics = lyrics;
+        const panel = openDownloads();
+        const notice = findChild(shell, "downloads-attention");
+        verify(notice.visible);
+        compare(notice.tone, AuroraNotice.Info);
+        compare(findChild(notice, "notice-icon").iconName, "lyrics");
+        compare(findChild(notice, "notice-title").text, "1 faixa baixada tem letra para revisar");
+        compare(findChild(notice, "notice-text").text, "Original 日本語");
+        const primary = findChild(shell, "downloads-attention-primary");
+        compare(primary.text, "Revisar letras");
+        compare(primary.Accessible.name, "Revisar letras das faixas baixadas");
+        verify(!findChild(shell, "downloads-attention-more").visible);
+        // The track title comes from the downloaded page: markup stays literal text.
+        lyrics.title = "<img src=\"https://example.invalid/cover.png\">";
+        compare(findChild(notice, "notice-text").text, lyrics.title);
+        compare(findChild(notice, "notice-text").textFormat, Text.PlainText);
+        lyrics.busy = true;
+        tryCompare(primary, "enabled", false);
+        compare(primary.text, "Buscando letra…");
+        lyrics.busy = false;
+        lyrics.title = "Original 日本語";
+        tryCompare(primary, "enabled", true);
+        clickVisible(primary);
+        const dialog = findChild(shell, "download-lyrics-panel");
+        verify(dialog);
+        tryCompare(dialog, "opened", true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+        tryCompare(primary, "activeFocus", true);
+        verify(panel.visible);
+    }
+    function test_attentionNoticeHidesWhenNothingIsPending() {
+        openDownloads();
+        const notice = findChild(shell, "downloads-attention");
+        verify(notice);
+        verify(!notice.visible);
+        const openFolder = findChild(shell, "downloads-open-folder");
+        const filter = filterOption(0);
+        tryCompare(openFolder, "activeFocus", true);
+        keyClick(Qt.Key_Tab);
+        tryCompare(filter, "activeFocus", true);
+        keyClick(Qt.Key_Backtab);
+        tryCompare(openFolder, "activeFocus", true);
+        downloads.warningText = "O histórico chegou a um limite. Arquive downloads encerrados antes de tentar novamente.";
+        tryCompare(notice, "visible", true);
+        compare(notice.tone, AuroraNotice.Warning);
+        verify(!findChild(shell, "downloads-attention-primary").visible);
+        verify(!findChild(shell, "downloads-attention-more").visible);
+        // A notice without actions adds no Tab stop.
+        keyClick(Qt.Key_Tab);
+        tryCompare(filter, "activeFocus", true);
+    }
+    function test_finalSaveFailureRevealsTheNotice() {
+        downloads.statusText = "Não foi possível salvar o histórico";
+        downloads.warningText = "Tente salvar novamente ou saia sem salvar o histórico.";
+        shell.downloads = downloads;
+        const panel = findChild(shell, "downloads-panel");
+        verify(!panel.visible);
+        // The history fails to save while the app is leaving.
+        verify(presenter.requestExit());
+        verify(presenter.exiting);
+        downloads.canRetryFinalSave = true;
+        downloads.canCloseAfterFinalSaveFailure = true;
+        shell.revealDownloadFinalSaveFailure();
+        tryCompare(panel, "opened", true);
+        const primary = findChild(shell, "downloads-attention-primary");
+        compare(primary.text, "Tentar salvar o histórico novamente");
+        tryCompare(primary, "activeFocus", true);
+        // Already open: the failure takes the focus back to the notice.
+        findChild(shell, "downloads-open-folder").forceActiveFocus(Qt.TabFocusReason);
+        shell.revealDownloadFinalSaveFailure();
+        tryCompare(primary, "activeFocus", true);
+        const confirmation = findChild(shell, "downloads-exit-confirmation");
+        const menu = openAttentionMenu();
+        // The dialog opens only once the menu is gone: never over it, never before it starts closing.
+        const order = [];
+        const menuClosing = function () {
+            order.push(confirmation.visible ? "menu-closing-after-dialog" : "menu-closing");
+        };
+        const dialogShown = function () {
+            order.push(menu.visible || menu.opened ? "dialog-before-menu-closed" : "dialog");
+        };
+        menu.aboutToHide.connect(menuClosing);
+        confirmation.aboutToShow.connect(dialogShown);
+        const exit = attentionMenuItem(menu, "downloads-attention-menu-exit");
+        compare(exit.text, "Sair sem salvar o histórico…");
+        verify(exit.danger);
+        mouseClick(exit);
+        tryCompare(confirmation, "opened", true);
+        menu.aboutToHide.disconnect(menuClosing);
+        confirmation.aboutToShow.disconnect(dialogShown);
+        compare(order, ["menu-closing", "dialog"]);
+        compare(downloads.unsafeCloses, 0);
+        keyClick(Qt.Key_Escape);
+        tryCompare(confirmation, "visible", false);
+        tryCompare(findChild(shell, "downloads-attention-more"), "activeFocus", true);
+    }
+    function test_archiveSitsBesideTheFilters() {
+        downloads.canArchiveSettled = true;
+        openDownloads();
+        const toolbar = findChild(shell, "downloads-toolbar");
+        verify(toolbar);
+        const archive = findChild(shell, "downloads-archive");
+        verify(inside(archive, toolbar), "the archive action sits in the toolbar");
+        verify(inside(findChild(shell, "downloads-filters"), toolbar), "beside the filters");
+        verifyTarget(archive);
+        compare(archive.kind, AuroraButton.Quiet);
+        compare(archive.iconName, "check");
+        compare(archive.text, "Arquivar encerrados");
+        verify(archive.compact);
+        downloads.canArchiveSettled = false;
+        downloads.canRetryArchive = true;
+        tryCompare(archive, "text", "Tentar arquivar novamente");
+        verifyTarget(archive);
+        clickVisible(archive);
+        compare(downloads.archiveRetries, 1);
+        compare(downloads.archives, 0);
+        verify(!findChild(shell, "downloads-archive-confirmation").visible);
+    }
+    function test_emptyActivityUsesTheEmptyState() {
+        openDownloads();
+        const empty = findChild(shell, "downloads-empty");
+        verify(empty && empty.visible);
+        compare(findChild(empty, "empty-title").text, "Nenhum download ainda.");
+        compare(findChild(empty, "empty-icon").iconName, "activity");
+        verify(!findChild(empty, "downloads-empty-primary").visible, "the empty state has no action of its own");
+        verify(!findChild(empty, "downloads-empty-secondary").visible);
+        clickVisible(filterOption(3));
+        tryCompare(findChild(empty, "empty-title"), "text", "Nenhum download aguardando.");
+        addJob("waiting", "queued", "Aguardando", true, false, true, 0);
+        tryCompare(empty, "visible", false);
+    }
     function test_revokedCloseCapabilityCannotReuseConsent() {
         downloads.canCloseAfterFinalSaveFailure = true;
         openDownloads();
-        clickVisible(findChild(shell, "downloads-close-without-save"));
+        triggerAttentionItem("downloads-attention-menu-exit");
         const confirmation = findChild(shell, "downloads-exit-confirmation");
         tryVerify(function () {
             return confirmation.opened;
@@ -1055,7 +1379,9 @@ TestCase {
         compare(status.textFormat, Text.PlainText);
         compare(error.textFormat, Text.PlainText);
         compare(findChild(shell, "downloads-status").textFormat, Text.PlainText);
-        compare(findChild(shell, "downloads-warning").textFormat, Text.PlainText);
+        const warning = findChild(findChild(shell, "downloads-attention"), "notice-text");
+        compare(warning.textFormat, Text.PlainText);
+        compare(warning.text, "<i>Aviso literal</i>");
         const progress = findChild(row, "download-progress");
         compare(progress.value, 0.3);
         verify(!progress.indeterminate);
@@ -1076,7 +1402,7 @@ TestCase {
         verify(Qt.colorEqual(panel.background.color, panel.embedded ? shell.uiContract.canvasColor : shell.uiContract.surfaceRaisedColor));
         compare(panel.background.color.a, 1);
         verify(Qt.colorEqual(findChild(rowAt(0), "download-title").color, shell.uiContract.textPrimaryColor));
-        verifyTarget(findChild(shell, "downloads-close"));
+        verifyTarget(findChild(shell, "downloads-open-folder"));
         verifyTarget(findChild(rowAt(0), "download-cancel"));
         if (data.contrast)
             verify(panel.embedded ? panel.background.border.width === 0 : panel.background.border.width >= 2);
@@ -1172,7 +1498,6 @@ TestCase {
         jobs.setProperty(0, "canValidateMedia", true);
         openDownloads();
         const list = findChild(shell, "downloads-list");
-        const close = findChild(shell, "downloads-close");
         const row = rowAt(0);
         const validate = row.validateControl;
         verifyTarget(validate);
@@ -1267,7 +1592,6 @@ TestCase {
             keyClick(Qt.Key_Tab);
             tryCompare(controls[index], "activeFocus", true);
         }
-        const close = findChild(shell, "downloads-close");
         keyClick(Qt.Key_Tab);
         tryVerify(() => !inside(shell.activeFocusItem, findChild(shell, "downloads-panel").contentItem));
         for (let index = controls.length - 1; index >= 0; --index) {
@@ -1667,6 +1991,7 @@ TestCase {
             property int discardRevision: 0
             property var onDiscardRequest: null
             property string historyCapacityText: ""
+            property var lyrics: null
             property string statusText: "Downloads disponíveis"
             property int unsafeCloses: 0
             property string warningText: ""
@@ -1795,6 +2120,33 @@ TestCase {
                     discardConsentWithoutFiles = false;
                 }
             }
+        }
+    }
+    // The lyrics review the binding exposes, as tst_download_lyrics.qml fakes it: one pending request.
+    Component {
+        id: lyricsComponent
+
+        QtObject {
+            property bool hasRequest: true
+            property bool busy: false
+            property string title: "Original 日本語"
+            property string artist: "Synthetic artist"
+            property string album: ""
+            property string requestToken: "request-a"
+            property string statusText: "Confira as versões"
+            property var candidates: []
+            property bool canSave: false
+            property bool canSavePasted: false
+            property bool canRetry: true
+            property bool canRetrySave: false
+            property bool canDismiss: true
+            property bool hasLyricsPage: false
+            property bool lyricsCopyProtected: false
+            property bool recordingSearchBusy: false
+            property string recordingResultToken: ""
+            property var recordings: []
+            property string lyricsAttribution: ""
+            property string pendingDiscardToken: ""
         }
     }
     Component {

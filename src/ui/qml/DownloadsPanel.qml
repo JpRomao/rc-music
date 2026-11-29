@@ -1,7 +1,6 @@
 import QtQuick
 import QtQml.Models
 import QtQuick.Controls
-import QtQuick.Layouts
 import MusicPlayer.M0
 
 PageSurface {
@@ -36,6 +35,8 @@ PageSurface {
     property var downloads: null
     // 0 all, 1 with errors, 2 completed, 3 queued, 4 downloading.
     property int jobFilter: 0
+    // The window is narrow: the Aurora page keeps only the title and tighter spacing.
+    property bool compact: false
     // ADR-0019: the library's confirmed download ledger, for the destinations line.
     property var library: null
     readonly property bool openFolderAvailable: downloads !== null && typeof downloads.openDownloadDirectory === "function" && typeof downloads.downloadDirectoryText === "string" && downloads.downloadDirectoryText.length > 0
@@ -273,6 +274,10 @@ PageSurface {
         if (content !== null)
             content.closeDialog(kind);
     }
+    // Takes the focus to what the attention notice offers; false when it offers nothing.
+    function focusAttention(): bool {
+        return content !== null && typeof content.focusAttention === "function" && content.focusAttention();
+    }
     function openLyrics(opener) {
         if (!lyricsAvailable)
             return;
@@ -379,14 +384,14 @@ PageSurface {
         objectName: "downloads-content"
         sourceComponent: root.embedded ? root.auroraContent : root.legacyContent
     }
-    // Both modes load the fixture content until the Aurora content exists.
+    // The fixture dialog keeps its content; the inline page draws the Aurora one.
     property Component legacyContent: Component {
         DownloadsLegacyContent {
             panel: root
         }
     }
     property Component auroraContent: Component {
-        DownloadsLegacyContent {
+        DownloadsAuroraContent {
             panel: root
         }
     }

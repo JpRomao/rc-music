@@ -126,6 +126,14 @@
             <source>Downloads</source>
             <translation type="unfinished"></translation>
         </message>
+        <message numerus="yes">
+            <source>%n faixa baixada tem letra para revisar</source>
+            <comment>Faixas baixadas com letra para revisar</comment>
+            <translation>
+                <numerusform>%n faixa baixada tem letra para revisar</numerusform>
+                <numerusform>%n faixas baixadas têm letra para revisar</numerusform>
+            </translation>
+        </message>
     </context>
     <context>
         <name>music_player::m0::DownloadApplicationBinding</name>

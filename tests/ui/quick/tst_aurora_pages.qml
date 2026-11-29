@@ -102,11 +102,17 @@ TestCase {
         property bool canRetryArchive: false
         property string warningText: ""
         property string statusText: "Sem downloads"
+        property string downloadDirectoryText: "C:/Músicas"
+        property bool downloadDirectoryPending: false
+        property string downloadDirectoryStatus: ""
         property string importConsentJobId: ""
         property string importConsentToken: ""
         property string discardConsentJobId: ""
         property string discardConsentToken: ""
         property var jobsModel: null
+        function openDownloadDirectory() {
+            return true;
+        }
     }
     QtObject {
         id: compactLyrics
@@ -217,7 +223,8 @@ TestCase {
                 panel: "playlists-panel",
                 title: "Playlists",
                 nav: "playlists",
-                close: ""
+                close: "",
+                absentClose: "playlists-close"
             },
             {
                 tag: "activity",
@@ -225,7 +232,8 @@ TestCase {
                 panel: "downloads-panel",
                 title: "Atividade",
                 nav: "downloads",
-                close: "downloads-close"
+                close: "",
+                absentClose: "downloads-close"
             },
             {
                 tag: "settings",
@@ -254,7 +262,7 @@ TestCase {
         compare(panel.background.border.width, 0);
         verify(Qt.colorEqual(panel.background.color, contract.canvasColor), String(panel.background.color));
         if (data.close.length === 0) {
-            compare(findChild(panel, data.tag + "-close"), null, data.tag + " has no close button: Esc and the navigation leave it");
+            compare(findChild(panel, data.absentClose), null, data.tag + " has no close button: Esc and the navigation leave it");
         } else {
             const close = findChild(panel, data.close);
             verify(close && close.visible);
@@ -335,7 +343,7 @@ TestCase {
         shell.openDownloads();
         const page = findChild(shell, "downloads-panel");
         tryCompare(page, "opened", true);
-        findChild(shell, "downloads-close").forceActiveFocus(Qt.TabFocusReason);
+        findChild(shell, "downloads-open-folder").forceActiveFocus(Qt.TabFocusReason);
         let escaped = false;
         for (let step = 0; step < 20; ++step) {
             keyClick(Qt.Key_Tab);
@@ -344,7 +352,7 @@ TestCase {
                 break;
             }
         }
-        verify(escaped, "An empty activity page must not cycle forever between its close button and list");
+        verify(escaped, "An empty activity page must not cycle forever between its first action and list");
         verify(page.visible);
     }
     function test_pageResizeKeepsTheSameFocusedActionVisible_data() {

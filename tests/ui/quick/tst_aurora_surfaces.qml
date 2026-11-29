@@ -381,6 +381,23 @@ TestCase {
         verify(xIn(n, more) + more.width <= n.width - n.rightPadding + 0.5, "o ⋯ passa da borda");
         verify(more.height >= 32);
     }
+    function test_noticeTextCanStopAtTwoLines() {
+        const long = "Um texto longo o bastante para quebrar em várias linhas quando o aviso tem só a largura da janela mínima do aplicativo, e que continua por mais uma frase inteira para passar de duas linhas.";
+        const n = open(noticeHost, {
+            title: "Aviso",
+            text: long
+        });
+        const text = child(n, "notice-text");
+        compare(n.maximumTextLines, 0, "no limit by default");
+        verify(text.lineCount > 2, "the sample must need more than two lines");
+        verify(!text.truncated);
+        n.maximumTextLines = 2;
+        verify(waitForPolish(n.Window.window));
+        compare(text.lineCount, 2);
+        verify(text.truncated, "the second line ends in an ellipsis");
+        compare(text.elide, Text.ElideRight);
+        verify(n.Accessible.name.includes(long), "the whole text stays in the accessible name");
+    }
     function xIn(item, target) {
         return target.mapToItem(item, 0, 0).x;
     }
