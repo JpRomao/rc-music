@@ -518,16 +518,19 @@ ApplicationWindow {
             playlistsPanel.focusSaveRecovery();
     }
     onPlaylistsOpeningAllowedChanged: revealPlaylistExitRecovery()
-    function revealDownloadFinalSaveFailure() {
+    // Every state change checks the failure again; only the failure itself (focusNotice) or the page
+    // it opens takes the focus to the notice's action, and never from a dialog of the page.
+    function revealDownloadFinalSaveFailure(focusNotice) {
         if (!downloadsPanel || !presenter.exiting || !downloadFinalSaveDecisionRequired)
             return;
-        if (!downloadsPanel.visible)
+        const wasVisible = downloadsPanel.visible;
+        if (!wasVisible)
             openDownloads();
-        // The Aurora page shows the failure in its notice; the focus goes to its action.
-        if (window.inlinePages && downloadsPanel.visible)
+        if (window.inlinePages && downloadsPanel.visible && (focusNotice === true || !wasVisible) && !downloadsPanel.blockingUiOpen)
             downloadsPanel.focusAttention();
     }
-    onDownloadFinalSaveDecisionRequiredChanged: revealDownloadFinalSaveFailure()
+    // Deferred: the content's enabled binding, which reads the same flag, must settle before the page opens.
+    onDownloadFinalSaveDecisionRequiredChanged: Qt.callLater(window.revealDownloadFinalSaveFailure, true)
     function restoreFocusAfterSourceImport() {
         if (!window.active || !window.windowShortcutsEnabled || preferencesPanel.visible)
             return;

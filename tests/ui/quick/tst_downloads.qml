@@ -1272,16 +1272,12 @@ TestCase {
         // The history fails to save while the app is leaving.
         verify(presenter.requestExit());
         verify(presenter.exiting);
+        // Only the binding's flags change: the shell reacts to them on its own.
         downloads.canRetryFinalSave = true;
         downloads.canCloseAfterFinalSaveFailure = true;
-        shell.revealDownloadFinalSaveFailure();
         tryCompare(panel, "opened", true);
         const primary = findChild(shell, "downloads-attention-primary");
         compare(primary.text, "Tentar salvar o histórico novamente");
-        tryCompare(primary, "activeFocus", true);
-        // Already open: the failure takes the focus back to the notice.
-        findChild(shell, "downloads-open-folder").forceActiveFocus(Qt.TabFocusReason);
-        shell.revealDownloadFinalSaveFailure();
         tryCompare(primary, "activeFocus", true);
         const confirmation = findChild(shell, "downloads-exit-confirmation");
         const menu = openAttentionMenu();
@@ -1307,6 +1303,49 @@ TestCase {
         keyClick(Qt.Key_Escape);
         tryCompare(confirmation, "visible", false);
         tryCompare(findChild(shell, "downloads-attention-more"), "activeFocus", true);
+    }
+    function test_finalSaveFailureFocusesTheNoticeOfTheOpenPage() {
+        downloads.statusText = "Não foi possível salvar o histórico";
+        const panel = openDownloads();
+        const openFolder = findChild(shell, "downloads-open-folder");
+        openFolder.forceActiveFocus(Qt.TabFocusReason);
+        verify(presenter.requestExit());
+        downloads.canRetryFinalSave = true;
+        downloads.canCloseAfterFinalSaveFailure = true;
+        const primary = findChild(shell, "downloads-attention-primary");
+        tryCompare(primary, "activeFocus", true);
+        verify(panel.opened);
+    }
+    function test_finalSaveRevealKeepsTheFocusOfAnOpenDialog() {
+        downloads.statusText = "Não foi possível salvar o histórico";
+        const panel = openDownloads();
+        verify(presenter.requestExit());
+        downloads.canRetryFinalSave = true;
+        downloads.canCloseAfterFinalSaveFailure = true;
+        const primary = findChild(shell, "downloads-attention-primary");
+        tryVerify(() => primary.visible && primary.enabled && panel.enabled);
+        triggerAttentionItem("downloads-attention-menu-exit");
+        const confirmation = findChild(shell, "downloads-exit-confirmation");
+        tryCompare(confirmation, "opened", true);
+        const cancel = findChild(confirmation, "downloads-cancel-close-without-save");
+        cancel.forceActiveFocus(Qt.TabFocusReason);
+        // Every change of the player state checks the failure again; with a dialog open it leaves the focus alone.
+        presenter.stateChanged();
+        shell.revealDownloadFinalSaveFailure();
+        wait(0);
+        verify(confirmation.visible);
+        verify(cancel.activeFocus, "the dialog keeps the focus: " + shell.activeFocusItem);
+        verify(!primary.activeFocus);
+        // Without a dialog, an open page keeps whatever has the focus: only the failure itself moves it.
+        keyClick(Qt.Key_Escape);
+        tryCompare(confirmation, "visible", false);
+        const openFolder = findChild(shell, "downloads-open-folder");
+        tryCompare(findChild(shell, "downloads-attention-more"), "activeFocus", true);
+        openFolder.forceActiveFocus(Qt.TabFocusReason);
+        presenter.stateChanged();
+        shell.revealDownloadFinalSaveFailure();
+        wait(0);
+        verify(openFolder.activeFocus, "a state change does not move the focus: " + shell.activeFocusItem);
     }
     function test_archiveSitsBesideTheFilters() {
         downloads.canArchiveSettled = true;
