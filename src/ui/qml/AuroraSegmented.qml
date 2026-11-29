@@ -16,6 +16,8 @@ FocusScope {
     // Lista de textos, um por opção.
     required property var options
     property int currentIndex: 0
+    // Para onde Shift+Tab leva a partir da opção escolhida; vazio segue a ordem da janela.
+    property Item backtabItem: null
 
     signal activated(int index)
 
@@ -76,6 +78,7 @@ FocusScope {
                     height: root.contract.controlTargetMinimum
                     // Uma opção com foco fica na ordem de Tab mesmo se a escolha mudar por fora.
                     activeFocusOnTab: chosen || activeFocus
+                    KeyNavigation.backtab: root.backtabItem
                     Accessible.role: Accessible.RadioButton
                     Accessible.name: String(option.modelData)
                     Accessible.checkable: true

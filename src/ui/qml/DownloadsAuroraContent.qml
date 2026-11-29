@@ -216,6 +216,15 @@ ColumnLayout {
         if (root.panel.opened && action.activeFocus && !root.usable(action))
             root.focusInitial();
     }
+    // The first usable stop of the page, in Tab order. Whichever it is (the folder action can be hidden or
+    // waiting), Shift+Tab from it leaves the page through the relay, as from the folder action.
+    function firstStop() {
+        const stops = [openFolderButton, attentionNotice.primaryButton, attentionNotice.moreShown ? attentionMore() : null, filterStop()];
+        return stops.find(item => root.usable(item)) || null;
+    }
+    function backtabFrom(item) {
+        return item !== null && root.firstStop() === item ? root.panel.focusRelayBefore : null;
+    }
     function focusAttention(): bool {
         const target = [attentionNotice.primaryButton, attentionMore()].find(item => root.usable(item));
         if (!target)
@@ -471,6 +480,8 @@ ColumnLayout {
         primaryActionText: root.attentionActionText(root.attention)
         primaryButton.enabled: !(root.lyricsFirst && root.lyricsBusy)
         primaryButton.Accessible.name: root.lyricsFirst && !root.lyricsBusy ? labels.reviewLyricsName : attentionNotice.primaryActionText
+        primaryButton.KeyNavigation.backtab: root.backtabFrom(attentionNotice.primaryButton)
+        moreButton.KeyNavigation.backtab: root.backtabFrom(attentionNotice.moreButton)
         moreShown: root.attentionMenuShown
 
         onPrimaryTriggered: root.runAttention(root.attention, attentionNotice.primaryButton)
@@ -495,6 +506,7 @@ ColumnLayout {
             label: labels.filterChoice
             options: [labels.filterAll, labels.filterErrors, labels.filterCompleted, labels.filterQueued, labels.filterActive]
             visible: root.panel.downloads !== null
+            backtabItem: root.backtabFrom(root.filterStop())
 
             onActivated: index => root.panel.jobFilter = index
         }

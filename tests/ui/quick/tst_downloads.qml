@@ -1195,6 +1195,58 @@ TestCase {
             return item !== null && item !== next && testCase.inside(item, panel.contentItem);
         }, 2000, "Tab goes on inside the page");
     }
+    function test_shiftTabFromTheFirstStopLeavesThroughTheRelay_data() {
+        return [
+            {
+                tag: "folder",
+                folder: true,
+                admission: false,
+                first: "downloads-open-folder"
+            },
+            {
+                tag: "notice-without-folder",
+                folder: false,
+                admission: true,
+                first: "downloads-attention-primary"
+            },
+            {
+                tag: "filter-without-folder",
+                folder: false,
+                admission: false,
+                first: "filter"
+            },
+            {
+                tag: "filter-while-the-folder-waits",
+                folder: true,
+                pending: true,
+                admission: false,
+                first: "filter"
+            }
+        ];
+    }
+    // Shift+Tab from the first usable stop leaves the page through the relay, whichever stop is first.
+    function test_shiftTabFromTheFirstStopLeavesThroughTheRelay(data) {
+        addJob("done", "completed", "Concluído", false, false, false, 1);
+        if (!data.folder)
+            downloads.downloadDirectoryText = "";
+        downloads.downloadDirectoryPending = data.pending === true;
+        downloads.canRetryAdmission = data.admission;
+        const panel = openDownloads();
+        const openFolder = findChild(shell, "downloads-open-folder");
+        compare(openFolder.visible, data.folder);
+        compare(openFolder.enabled, data.folder && data.pending !== true);
+        // The relay hands the focus to the control the shell names, not to the window's own chain: name one
+        // that the chain would not reach from the page.
+        const before = findChild(shell, "downloads");
+        verify(before && before.visible && before.enabled);
+        panel.previousFocusItem = before;
+        const first = data.first === "filter" ? filterOption(0) : findChild(shell, data.first);
+        verify(first, data.first);
+        first.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(first, "activeFocus", true);
+        keyClick(Qt.Key_Backtab);
+        tryCompare(shell, "activeFocusItem", before);
+    }
     function test_historyCapacityReportsExactCountersAtMinimumWindow() {
         downloads.historyCapacityText = "Histórico: 3/64 pedidos · 5/128 itens · 2048/1048576 bytes de pedidos";
         const panel = openDownloads();
