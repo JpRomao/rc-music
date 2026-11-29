@@ -62,7 +62,8 @@ PageSurface {
     readonly property real ringBleed: 2 + contract.focusRingWidth
     // The form is 400 px beside the start card, or the page width under it. It comes from the page, never from the
     // card: the duration wraps inside the card, and a width read back from the card would loop through the layout.
-    readonly property real formWidth: compact ? width - 2 * ringBleed : 400
+    // Before the page has a width, it is 0, never negative.
+    readonly property real formWidth: compact ? Math.max(0, width - 2 * ringBleed) : 400
     // The privacy notice, the dialogs of a person and of the roles, the host menu and the three confirmations hold the
     // keyboard while open.
     blockingUiOpen: privacyDialog.visible || memberDialog.visible || rolesDialog.visible || hostMenu.visible || kickConfirmation.visible || blockConfirmation.visible || closeConfirmation.visible
