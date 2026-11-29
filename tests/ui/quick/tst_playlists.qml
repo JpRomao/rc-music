@@ -14,6 +14,8 @@ TestCase {
     readonly property var backend: playlistsBackend
     property var shell
     property bool exitObserved: false
+    // The captures set the theme of the shared presenter; cleanup() gives the light theme back even when a check fails.
+    property bool themeChanged: false
     readonly property string saveFailure: "Não foi possível confirmar se a playlist foi salva. Tente salvar novamente ou recarregue do disco."
     readonly property string artworkBase: "qrc:/rc_music/avatars/avatar-"
     Connections {
@@ -279,6 +281,10 @@ TestCase {
         });
     }
     function cleanup() {
+        if (themeChanged) {
+            themePresenter.setThemePreference(PlayerPresenter.LightTheme);
+            themeChanged = false;
+        }
         if (shell)
             shell.destroy();
         shell = null;
@@ -1967,6 +1973,20 @@ TestCase {
         }
     }
 
+    // No list scrolls and each thumb is at the opacity AccessibleScrollBar gives it, not on the way there.
+    function scrollBarsSettled(): bool {
+        const contract = shell.uiContract;
+        for (const name of ["playlists-list", "playlist-entries"]) {
+            const list = findChild(shell, name);
+            if (list === null || !list.visible)
+                continue;
+            const bar = list.ScrollBar.vertical;
+            const shown = contract.highContrast || bar.policy === ScrollBar.AlwaysOn || (bar.active && bar.size < 1);
+            if (list.moving || bar.contentItem.opacity !== (shown ? 1 : 0))
+                return false;
+        }
+        return true;
+    }
     function test_playlistsCaptures_data() {
         const rows = [];
         for (const scene of ["playlist", "menu", "recovery", "delete"]) {
@@ -2025,6 +2045,7 @@ TestCase {
         tryVerify(function () {
             return testCase.shell.active;
         });
+        themeChanged = true;
         themePresenter.setThemePreference(data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme);
         tryCompare(shell.uiContract, "darkTheme", data.dark);
         tryCompare(shell.contentItem, "width", data.width);
@@ -2073,7 +2094,8 @@ TestCase {
         } else {
             openDelete();
         }
-        wait(300);
+        // The menus and the dialog have run their entry at opened; the bars of the lists fade on their own.
+        tryVerify(scrollBarsSettled, 2000, "the scroll bars stopped fading");
         verify(waitForPolish(shell));
         shell.update();
         verify(waitForRendering(shell.contentItem));
@@ -2084,6 +2106,5 @@ TestCase {
         if (artifact.length > 0)
             image.save(artifact);
         compare(presenter.playbackState, state, "the captures never start or stop the audio");
-        themePresenter.setThemePreference(PlayerPresenter.LightTheme);
     }
 }
