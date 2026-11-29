@@ -767,6 +767,8 @@ TestCase {
             panel.close();
             break;
         }
+        // Off at once, while the menu may still be showing for the turn its close waits.
+        verify(!discard.enabled, "a menu that lost its download cannot act, even before it closes");
         tryCompare(menu, "visible", false);
         verify(!discard.enabled, "a menu that lost its download cannot act");
         discard.triggered();
@@ -838,11 +840,13 @@ TestCase {
         return [
             {
                 tag: "without-notice",
-                notice: false
+                notice: false,
+                pageScrolls: false
             },
             {
                 tag: "with-notice",
-                notice: true
+                notice: true,
+                pageScrolls: true
             }
         ];
     }
@@ -874,6 +878,9 @@ TestCase {
         verify(viewport);
         // One scroll only: the list scrolls inside a page that does not, or the page scrolls a list that does not.
         const pageScrolls = viewport.contentHeight > viewport.height + 0.5;
+        // The rule: the list scrolls when one card fits under the top of the page; otherwise the page scrolls.
+        compare(pageScrolls, list.room < list.minimum, "the page scrolls only when no card fits under its top");
+        compare(pageScrolls, data.pageScrolls, "at 720×520 the mode the room asks for");
         compare(list.interactive, !pageScrolls, "nothing scrolls inside something that scrolls");
         if (pageScrolls)
             verify(list.height >= list.contentHeight - 0.5, "a list that does not scroll shows every card");
@@ -2405,6 +2412,7 @@ TestCase {
         // Revoked capabilities close the menu, and its items stay quiet.
         jobs.setProperty(0, "canValidateMedia", false);
         jobs.setProperty(0, "canReleaseValidation", false);
+        verify(!validate.enabled && !release.enabled, "revoked capabilities turn the items off before the menu closes");
         tryCompare(menu, "visible", false);
         validate.triggered();
         release.triggered();
@@ -2414,6 +2422,7 @@ TestCase {
         jobs.setProperty(0, "canReleaseValidation", true);
         menu = openCardMenu(row);
         jobs.setProperty(0, "jobId", "replacement-row");
+        verify(!validate.enabled && !release.enabled, "a recycled row turns the items off before the menu closes");
         tryCompare(menu, "visible", false);
         validate.triggered();
         release.triggered();
@@ -2426,6 +2435,7 @@ TestCase {
         verify(replacement);
         downloads = replacement;
         shell.downloads = replacement;
+        verify(!validate.enabled && !release.enabled, "a new owner turns the items off before the menu closes");
         tryCompare(menu, "visible", false);
         validate.triggered();
         release.triggered();
