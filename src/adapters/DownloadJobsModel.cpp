@@ -225,9 +225,8 @@ QString reviewText(const DownloadRecoveryReviewOutcome outcome) {
         return DownloadJobsModel::tr(
             "Nenhum arquivo deste download foi encontrado. Se necessário, selecione a mídia novamente na página.");
     case DownloadRecoveryReviewOutcome::Conflict:
-        return DownloadJobsModel::tr(
-            "Os arquivos não batem com o histórico. Nada foi apagado; não use este resultado "
-            "como um áudio validado. Você pode verificar novamente.");
+        return DownloadJobsModel::tr("Os arquivos não batem com o histórico. Nada foi apagado; não use este resultado "
+                                     "como um áudio validado. Você pode verificar novamente.");
     case DownloadRecoveryReviewOutcome::Unreadable:
         return DownloadJobsModel::tr("Não foi possível verificar os arquivos. Nada foi apagado; verifique o acesso "
                                      "às pastas e tente novamente.");

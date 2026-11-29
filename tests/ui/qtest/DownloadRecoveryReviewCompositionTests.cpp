@@ -413,9 +413,8 @@ class DownloadRecoveryReviewCompositionTests final : public QObject {
                                      .toString()
                                      .contains(QStringLiteral("não batem com o histórico"), Qt::CaseInsensitive),
                                  5'000);
-        QVERIFY(review_status->property("text")
-                 .toString()
-                 .contains(QStringLiteral("não batem com o histórico"), Qt::CaseInsensitive));
+        QVERIFY(review_status->property("text").toString().contains(QStringLiteral("não batem com o histórico"),
+                                                                    Qt::CaseInsensitive));
         QCOMPARE(readOwnedFile(final_path), changed);
         QCOMPARE(readOwnedFile(checkpoint_path), checkpoint_before);
         QCOMPARE(readOwnedFile(ownership_path), ownership_before);

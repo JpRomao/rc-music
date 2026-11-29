@@ -733,8 +733,7 @@ class DownloadJobsModelTests final : public QObject {
         service.tick(1);
         model.refresh();
         QCOMPARE(value(model, DownloadJobsModel::StateRole).toString(), QStringLiteral("importing"));
-        QCOMPARE(value(model, DownloadJobsModel::StatusTextRole).toString(),
-                 QStringLiteral("Adicionando à fila…"));
+        QCOMPARE(value(model, DownloadJobsModel::StatusTextRole).toString(), QStringLiteral("Adicionando à fila…"));
         QCOMPARE(model.activeCount(), 1);
         QCOMPARE(model.completedCount(), 0);
         QCOMPARE(value(model, DownloadJobsModel::ProgressRatioRole).toDouble(), 1.0);

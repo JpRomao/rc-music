@@ -1500,8 +1500,7 @@ void DownloadApplicationBinding::refreshProjection() {
         break;
     case DownloadAdmissionControllerState::ArchiveFailed:
         next.status = tr("O arquivamento ainda não foi confirmado");
-        next.warning =
-            tr("Não foi possível confirmar o arquivamento. A lista continua como estava.");
+        next.warning = tr("Não foi possível confirmar o arquivamento. A lista continua como estava.");
         break;
     case DownloadAdmissionControllerState::Blocked:
         next.status = tr("Downloads bloqueados para preservar o histórico");
@@ -1583,8 +1582,7 @@ void DownloadApplicationBinding::refreshProjection() {
             else if (capacity.jobs >= capacity.max_jobs)
                 next.warning = tr("O histórico chegou ao limite de itens. Arquive os encerrados para pedir novos.");
             else if (capacity.retained_request_bytes >= capacity.max_retained_request_bytes)
-                next.warning =
-                    tr("O histórico chegou ao limite de dados. Arquive os encerrados para pedir novos.");
+                next.warning = tr("O histórico chegou ao limite de dados. Arquive os encerrados para pedir novos.");
         }
     }
     next.retry_startup = !impl_->closing && startup_action == DownloadStartupRecoveryAction::RetryCheckpoint;

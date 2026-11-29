@@ -2278,15 +2278,14 @@ class DownloadApplicationBindingTests final : public QObject {
                           .job_ids = {"old-1"},
                           .retained_request_bytes = 128}},
             .jobs = {{.job_id = "old-1", .title = "Queued first", .state = DownloadJobState::Queued}},
-            .resumable_jobs = {{.job_id = "old-1",
-                                .item = {.url = "https://media.example.test/audio.mp3", .title = "Queued first"}}}};
+            .resumable_jobs = {
+                {.job_id = "old-1", .item = {.url = "https://media.example.test/audio.mp3", .title = "Queued first"}}}};
         h.io.loaded({.checkpoint = checkpoint, .status = DownloadCheckpointLoadStatus::Loaded});
         h.binding.poll();
         h.io.saved(DownloadCheckpointSaveStatus::Failed);
         h.binding.poll();
         QCOMPARE(h.controller.state(), DownloadAdmissionControllerState::AdmissionFailed);
-        QCOMPARE(h.binding.warningText(),
-                 QStringLiteral("Não foi possível confirmar a retomada. Tente novamente."));
+        QCOMPARE(h.binding.warningText(), QStringLiteral("Não foi possível confirmar a retomada. Tente novamente."));
     }
     void bindingNoticeSaysWhatToDoWhenTheArchiveIsNotConfirmed() {
         Harness h;
@@ -2315,8 +2314,7 @@ class DownloadApplicationBindingTests final : public QObject {
         h.binding.poll();
         QVERIFY(h.binding.canRetryFinalSave());
         QCOMPARE(h.binding.statusText(), QStringLiteral("Não foi possível salvar o histórico"));
-        QCOMPARE(h.binding.warningText(),
-                 QStringLiteral("Tente salvar novamente ou saia sem salvar o histórico."));
+        QCOMPARE(h.binding.warningText(), QStringLiteral("Tente salvar novamente ou saia sem salvar o histórico."));
     }
     void bindingNoticeSaysWhatToDoWhenTheHistoryIsFull() {
         const auto request = input();
@@ -2342,9 +2340,8 @@ class DownloadApplicationBindingTests final : public QObject {
         h.binding.poll();
 
         QCOMPARE(h.reviewValue(DownloadJobsModel::StateRole).toString(), QStringLiteral("failed"));
-        QCOMPARE(
-            h.reviewValue(DownloadJobsModel::ErrorTextRole).toString(),
-            QStringLiteral("O RC Music bloqueou este download por segurança. Escolha outra mídia."));
+        QCOMPARE(h.reviewValue(DownloadJobsModel::ErrorTextRole).toString(),
+                 QStringLiteral("O RC Music bloqueou este download por segurança. Escolha outra mídia."));
         QCOMPARE(h.importer.calls, 0);
     }
     void beforeShutdownClosesIngressBeforeCancellationAndExecutionShutdown() {
