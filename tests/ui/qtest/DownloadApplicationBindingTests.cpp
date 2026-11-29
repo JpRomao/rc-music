@@ -770,11 +770,17 @@ class DownloadApplicationBindingTests final : public QObject {
         QCOMPARE(h.binding.downloadDirectory(), QUrl::fromLocalFile(initial));
         QVERIFY(destination.isEmpty());
         QVERIFY(!h.binding.setDownloadDirectory(QUrl("https://synthetic.example.test/path")));
+        QVERIFY(!h.binding.setDownloadDirectory(QUrl("https://synthetic.example.test/other")));
+        QVERIFY(h.binding.downloadDirectoryProblem());
         QVERIFY(h.binding.setDownloadDirectory(QUrl::fromLocalFile(selected)));
         QVERIFY(h.binding.downloadDirectoryPending());
+        QVERIFY(!h.binding.downloadDirectoryProblem());
         QVERIFY(!h.binding.openDownloadDirectory());
         QTRY_VERIFY(!h.binding.downloadDirectoryPending());
         QCOMPARE(h.binding.downloadDirectory(), QUrl::fromLocalFile(selected));
+        // The success message is not a problem: the page shows it with the success tone.
+        QVERIFY(!h.binding.downloadDirectoryStatus().isEmpty());
+        QVERIFY(!h.binding.downloadDirectoryProblem());
         QCOMPARE(h.presenter.preferences().download_directory, selected.toStdString());
         QCOMPARE(destination, selected);
         QVERIFY(h.binding.setDownloadDirectory(QUrl::fromLocalFile("D:/Synthetic/Unavailable")));
@@ -782,8 +788,10 @@ class DownloadApplicationBindingTests final : public QObject {
         QCOMPARE(h.binding.downloadDirectory(), QUrl::fromLocalFile(selected));
         QCOMPARE(destination, selected);
         QVERIFY(!h.binding.downloadDirectoryStatus().isEmpty());
+        QVERIFY(h.binding.downloadDirectoryProblem());
         QVERIFY(h.binding.openDownloadDirectory());
         QTRY_COMPARE(opened.urls, QList<QUrl>{QUrl::fromLocalFile(selected)});
+        QVERIFY(!h.binding.downloadDirectoryProblem());
         QVERIFY(h.binding.setDownloadDirectory(QUrl::fromLocalFile(initial)));
         QTRY_VERIFY(!h.binding.downloadDirectoryPending());
         QCOMPARE(h.binding.downloadDirectory(), QUrl::fromLocalFile(initial));

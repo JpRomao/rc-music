@@ -74,6 +74,8 @@ class DownloadApplicationBinding final : public QObject {
     Q_PROPERTY(QString downloadDirectoryText READ downloadDirectoryText NOTIFY downloadDirectoryChanged)
     Q_PROPERTY(QString downloadDirectoryStatus READ downloadDirectoryStatus NOTIFY downloadDirectoryChanged)
     Q_PROPERTY(bool downloadDirectoryPending READ downloadDirectoryPending NOTIFY downloadDirectoryChanged)
+    // True when downloadDirectoryStatus reports a failure; the success message is not one.
+    Q_PROPERTY(bool downloadDirectoryProblem READ downloadDirectoryProblem NOTIFY downloadDirectoryChanged)
 
   public:
     DownloadApplicationBinding(PlayerPresenter& presenter, DownloadAdmissionController& controller,
@@ -107,6 +109,7 @@ class DownloadApplicationBinding final : public QObject {
     [[nodiscard]] QString downloadDirectoryText() const;
     [[nodiscard]] QString downloadDirectoryStatus() const;
     [[nodiscard]] bool downloadDirectoryPending() const;
+    [[nodiscard]] bool downloadDirectoryProblem() const;
     Q_INVOKABLE bool setDownloadDirectory(const QUrl& url);
     Q_INVOKABLE bool openDownloadDirectory();
     // Trusted composition only, not exposed to QML. poll is deterministic when

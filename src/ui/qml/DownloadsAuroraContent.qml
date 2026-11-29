@@ -304,9 +304,8 @@ ColumnLayout {
     AuroraFeedback {
         objectName: "downloads-folder-feedback"
         contract: root.panel.contract
-        // The folder status keeps the quiet ink it has today.
-        tone: AuroraFeedback.Warning
-        inkColor: root.panel.contract.textSecondaryColor
+        // The binding says whether the message reports a failure; the success message gets the success tone.
+        tone: root.panel.downloads !== null && root.panel.downloads.downloadDirectoryProblem === true ? AuroraFeedback.Error : AuroraFeedback.Success
         maximumWidth: root.width
         text: root.panel.openFolderAvailable && typeof root.panel.downloads.downloadDirectoryStatus === "string" ? root.panel.downloads.downloadDirectoryStatus : ""
     }

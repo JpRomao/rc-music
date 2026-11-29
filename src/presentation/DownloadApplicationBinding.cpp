@@ -134,6 +134,7 @@ struct DownloadApplicationBinding::Impl {
     QString selected_directory;
     QString checking_directory;
     QString directory_status;
+    bool directory_problem{};
     std::function<bool(const QString&)> validate_directory;
     std::function<void(QString)> select_directory;
     QFutureWatcher<bool> directory_check;
@@ -204,6 +205,7 @@ DownloadApplicationBinding::DownloadApplicationBinding(PlayerPresenter& presente
             return;
         const QPointer<DownloadApplicationBinding> guard{this};
         if (!value.directory_check.result()) {
+            value.directory_problem = true;
             value.directory_status =
                 open ? tr("A pasta de downloads está indisponível.")
                      : tr("Escolha uma pasta deste computador em que o RC Music possa gravar, na mesma unidade da "
@@ -212,12 +214,14 @@ DownloadApplicationBinding::DownloadApplicationBinding(PlayerPresenter& presente
             const bool opened = QDesktopServices::openUrl(QUrl::fromLocalFile(directory));
             if (!guard)
                 return;
+            value.directory_problem = !opened;
             value.directory_status = opened ? QString{} : tr("Não foi possível abrir a pasta de downloads.");
         } else {
             const auto selection =
                 directory.compare(value.default_directory, Qt::CaseInsensitive) == 0 ? QString{} : directory;
             value.selected_directory = selection;
             value.select_directory(selection);
+            value.directory_problem = false;
             value.directory_status = tr("Pasta definida para os próximos downloads.");
             static_cast<void>(value.presenter->setDownloadDirectory(selection.toStdString()));
             if (!guard)
@@ -257,6 +261,7 @@ QString DownloadApplicationBinding::downloadDirectoryText() const {
 }
 QString DownloadApplicationBinding::downloadDirectoryStatus() const { return impl_->directory_status; }
 bool DownloadApplicationBinding::downloadDirectoryPending() const { return impl_->directory_pending; }
+bool DownloadApplicationBinding::downloadDirectoryProblem() const { return impl_->directory_problem; }
 bool DownloadApplicationBinding::setDownloadDirectory(const QUrl& url) {
     auto& value = *impl_;
     if (QThread::currentThread() != thread() || !value.validate_directory || value.directory_pending || value.closing ||
@@ -268,6 +273,7 @@ bool DownloadApplicationBinding::setDownloadDirectory(const QUrl& url) {
     const auto bytes = directory.toStdString();
     if (!url.isLocalFile() || !url.host().isEmpty() || url.hasQuery() || url.hasFragment() ||
         !validDownloadDirectory(bytes) || QString::fromStdString(bytes) != directory) {
+        value.directory_problem = true;
         value.directory_status =
             tr("Escolha uma pasta deste computador em que o RC Music possa gravar, na mesma unidade da "
                "pasta de downloads padrão.");
@@ -289,6 +295,7 @@ bool DownloadApplicationBinding::inspectDownloadDirectory(QString directory, con
         value.checking_directory = directory;
         value.open_checked_directory = open;
         value.directory_pending = true;
+        value.directory_problem = false;
         value.directory_status.clear();
         value.directory_check.setFuture(QtConcurrent::run([validate, directory = std::move(directory)] {
             try {
@@ -299,6 +306,7 @@ bool DownloadApplicationBinding::inspectDownloadDirectory(QString directory, con
         }));
     } catch (...) {
         value.directory_pending = false;
+        value.directory_problem = true;
         value.directory_status = tr("Não foi possível verificar a pasta de downloads.");
         emit downloadDirectoryChanged();
         return false;

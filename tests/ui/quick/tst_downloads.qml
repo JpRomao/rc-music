@@ -278,12 +278,22 @@ TestCase {
         compare(downloads.folderOpens, 1);
         downloads.downloadDirectoryPending = false;
         tryCompare(openFolder, "enabled", true);
+        downloads.downloadDirectoryProblem = true;
         downloads.downloadDirectoryStatus = "Não foi possível abrir a pasta de downloads.";
         const feedback = findChild(shell, "downloads-folder-feedback");
         tryCompare(feedback, "visible", true);
         compare(findChild(feedback, "feedback-text").textFormat, Text.PlainText);
         compare(findChild(feedback, "feedback-text").text, downloads.downloadDirectoryStatus);
         compare(feedback.Accessible.name, downloads.downloadDirectoryStatus);
+        // The tone follows the outcome the binding reports, never the words of the message.
+        compare(feedback.tone, AuroraFeedback.Error);
+        compare(findChild(feedback, "feedback-icon").iconName, "warning-circle");
+        verify(Qt.colorEqual(findChild(feedback, "feedback-text").color, shell.uiContract.errorColor), String(findChild(feedback, "feedback-text").color));
+        downloads.downloadDirectoryProblem = false;
+        downloads.downloadDirectoryStatus = "Pasta definida para os próximos downloads.";
+        tryCompare(feedback, "tone", AuroraFeedback.Success);
+        compare(findChild(feedback, "feedback-icon").iconName, "check-circle");
+        verify(Qt.colorEqual(findChild(feedback, "feedback-text").color, shell.uiContract.successColor), String(findChild(feedback, "feedback-text").color));
         downloads.downloadDirectoryText = "";
         tryCompare(openFolder, "visible", false);
     }
@@ -2006,6 +2016,7 @@ TestCase {
             property string downloadDirectoryText: "C:/Músicas"
             property bool downloadDirectoryPending: false
             property string downloadDirectoryStatus: ""
+            property bool downloadDirectoryProblem: false
             property int folderOpens: 0
             property bool exitObservedDuringAbandonment: false
             property int exitCallsObservedDuringAbandonment: -1
