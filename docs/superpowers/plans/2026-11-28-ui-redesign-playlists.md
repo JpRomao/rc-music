@@ -376,7 +376,7 @@ O pino `tst_empty_shell.qml:513` que o anexo dá para `remove` é do `QueueText`
   - `playEntryNowIsRefusedWhenThePlayerRefuses`: a porta devolve `false` (o presenter recusa o convidado) e o binding devolve `false`. A porta que lança também dá `false`;
   - `playingIsClosedDuringExitAndInsideTheCallback`: depois de `prepareExit()`, ou chamado de dentro da própria porta, devolve `false` sem chamar de novo.
 - [ ] **Passo 2: ver falhar** (`rc_music.ui.presenter`, `rc_music.playlists.binding`).
-- [ ] **Passo 3: implementar** conforme as Interfaces. Em `main.cpp`, logo depois de criar o binding: `playlists_binding->setQueuePlayer([&presenter](auto paths) { return presenter.playSourcesNow(paths); });`, como o `setQueuePlayer` da Biblioteca. Os guias de uso mudam só na tarefa 7, quando o gesto aparece na tela.
+- [ ] **Passo 3: implementar** conforme as Interfaces. Em `main.cpp`, logo depois de criar o binding: `playlists_binding->setQueuePlayer([&presenter] (auto paths) { return presenter.playSourcesNow(paths); });`, como o `setQueuePlayer` da Biblioteca. Os guias de uso mudam só na tarefa 7, quando o gesto aparece na tela.
 - [ ] **Passo 4: ver passar** `rc_music.ui.presenter`, `rc_music.playlists.binding`, `rc_music.playlists.restart` e o smoke `rc_music.process.combined-startup`.
 - [ ] **Passo 5: commit** `feat: toca agora uma playlist ou uma faixa dela`
 
