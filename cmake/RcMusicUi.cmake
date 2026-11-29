@@ -190,6 +190,7 @@ function(rc_music_add_ui target support qml_output)
             PreferencePersistenceNotice.qml
             WindowNotice.qml
             PreferencesText.qml
+            PreferencesLegacyContent.qml
             PreferenceChoice.qml
             PreferenceToggle.qml
             PreferenceSecondsField.qml
