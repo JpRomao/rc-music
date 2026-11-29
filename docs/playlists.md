@@ -49,11 +49,11 @@ Na [composição Aurora nova](superpowers/specs/2026-11-15-aurora-shell-design.m
 
 Se o salvamento falhar, o aviso acima do cartão oferece **Tentar salvar novamente**, que submete a mesma edição. **Recarregar do disco**, no ⋯ do aviso, só substitui o catálogo exibido e descarta a edição pendente após uma leitura válida. Se a leitura falhar, a edição continua disponível em memória e o catálogo confirmado permanece visível com a seleção atual. Uma gravação sem confirmação pode já estar no disco e reaparecer após uma recarga bem-sucedida.
 
-Para abrir mão da edição em memória, escolha **Descartar edição…** e confirme. O descarte mantém os arquivos e a fila como estão. Use **Tentar abrir novamente** para voltar a editar a partir do catálogo no disco. Se havia uma saída em espera, escolha **Sair** novamente para encerrar.
+Para abrir mão da edição em memória, escolha **Descartar alterações…**, no ⋯ do aviso, e confirme. O descarte mantém os arquivos e a fila como estão. Use **Tentar carregar novamente** para voltar a editar a partir do catálogo no disco. Se havia uma saída em espera, escolha **Sair** novamente para encerrar.
 
 Ao escolher **Sair** durante o salvamento ou a recarga de uma edição pendente, o app aguarda o resultado por até 2 segundos antes de iniciar o encerramento. Se a operação falhar ou o prazo acabar, o player reabre **Playlists** e conserva a edição em memória. Quando a falha já é conhecida, o painel abre imediatamente com foco em **Tentar salvar novamente**. Também é possível escolher **Recarregar do disco**, no ⋯ do aviso. Se a operação terminar depois do prazo, escolha **Sair** novamente quando quiser encerrar.
 
-Quando não for possível carregar o catálogo, use **Tentar abrir novamente** depois de conferir a disponibilidade dos arquivos na pasta de configuração. Versão futura e dados inválidos são preservados; o app não grava uma lista vazia sobre esses documentos por consequência do erro.
+Quando não for possível carregar o catálogo, use **Tentar carregar novamente** depois de conferir a disponibilidade dos arquivos na pasta de configuração. Versão futura e dados inválidos são preservados; o app não grava uma lista vazia sobre esses documentos por consequência do erro.
 
 ## Arquivos e limites
 
