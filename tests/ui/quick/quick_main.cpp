@@ -522,6 +522,8 @@ class ScenarioDriver final : public QObject {
         platform_.default_apps_settings_calls = 0;
         presenter_.refreshPlatformAvailability();
     }
+    // The local presenter shares the fake platform; the setters above refresh only the fixture presenter.
+    Q_INVOKABLE void refreshLocalPlatformAvailability() { local_presenter_.refreshPlatformAvailability(); }
     Q_INVOKABLE int defaultAppsSettingsCalls() const noexcept { return platform_.default_apps_settings_calls; }
     Q_INVOKABLE int platformHideCalls() const noexcept { return platform_.hide_calls; }
     Q_INVOKABLE int platformMinimizeCalls() const noexcept { return platform_.minimize_calls; }

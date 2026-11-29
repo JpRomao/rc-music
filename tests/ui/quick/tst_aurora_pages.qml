@@ -256,7 +256,8 @@ TestCase {
                 panel: "preferences-panel",
                 title: "Configurações",
                 nav: "preferences",
-                close: "preferences-close"
+                close: "",
+                absentClose: "preferences-close"
             }
         ];
     }
@@ -317,23 +318,31 @@ TestCase {
         verify(Qt.colorEqual(row.background.color, contract.selectionColor), String(row.background.color));
         compare(row.background.border.width, 0);
     }
-    function test_settingsUseQuietTabsAndSectionTitles() {
+    function test_settingsUseATabColumnWithoutSectionTitles() {
         shell.openPreferences();
         const page = findChild(shell, "preferences-panel");
         tryCompare(page, "opened", true);
-        const general = findChild(page, "preferences-section-title-general");
-        verify(general && general.visible, "the current section has an editorial title");
-        compare(general.font.family, contract.headingFontFamily);
-        compare(general.font.pixelSize, contract.typeSection);
-        verify(!findChild(page, "preferences-section-title-playback").visible);
+        // The tab column names the section: the card has no section title.
+        for (const name of ["general", "playback", "appearance", "downloads", "profile"])
+            compare(findChild(page, "preferences-section-title-" + name), null, name + " has no section title");
         // One section at a time keeps the keyboard cycle short; the tabs are a quiet index.
+        const general = findChild(page, "preferences-general");
         const tab = findChild(page, "preferences-playback");
-        verify(tab.flat);
+        verify(!tab.checked);
+        compare(tab.background.color.a, 0, "an unchosen tab has no fill");
+        compare(tab.background.border.width, 0, "an unchosen tab has no outline");
         mouseClick(tab);
         verify(tab.checked);
-        tryVerify(() => findChild(page, "preferences-section-title-playback").visible);
-        verify(!general.visible);
-        verify(findChild(page, "skip-forward-seconds").visible);
+        verify(!general.checked);
+        compare(general.background.color.a, 0, "the tab left behind loses its fill");
+        compare(general.background.border.width, 0);
+        mouseMove(general);
+        mouseMove(findChild(shell, "now"));
+        tryVerify(() => Qt.colorEqual(tab.background.color, contract.selectionColor), 5000, "the chosen tab uses the Selection token: " + tab.background.color);
+        const shown = findChild(page, "skip-forward-seconds");
+        tryVerify(() => shown.visible);
+        verify(!findChild(page, "close-behavior").visible, "one section at a time");
+        verify(inside(shown, findChild(page, "preferences-section")), "the shown section sits in the section card");
     }
     function test_pageNavigationPreservesPlaybackAndRevokesTransientOwners() {
         loadQueue();

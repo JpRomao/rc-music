@@ -631,6 +631,7 @@ ApplicationWindow {
         id: preferencesPanel
         parent: window.contentItem
         embedded: window.inlinePages
+        compact: window.width <= window.uiContract.compactWidth
         previousFocusItem: preferencesButton
         nextFocusItem: window.pageExitFocusItem
         width: embedded ? contentArea.width : Math.min(window.width - window.uiContract.spacingUnit * 12, 600)

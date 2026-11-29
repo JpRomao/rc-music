@@ -12,6 +12,8 @@ PageSurface {
     required property PlayerPresenter presenter
     property var downloads: null
     property var profile: null
+    // The window is narrow: the Aurora page keeps only the title, a narrower tab column and stacked rows.
+    property bool compact: false
     property int section: 0
     readonly property int profileSection: 4
     // Section for the next opening only; read and cleared in onAboutToShow.
@@ -38,6 +40,9 @@ PageSurface {
         const index = audioOutputDevices.findIndex(device => device.id === id);
         return index < 0 ? -1 : index + 1;
     }
+    // Room for the focus ring of the controls at the edges, kept when the page scrolls to the focused one.
+    readonly property real ringBleed: 2 + contract.focusRingWidth
+    revealMargin: ringBleed
     modal: !embedded
     dim: false
     focus: true
@@ -233,14 +238,14 @@ PageSurface {
         objectName: "preferences-content"
         sourceComponent: root.embedded ? root.auroraContent : root.legacyContent
     }
-    // The fixture dialog and the inline page load one content at a time; both still draw the legacy one.
+    // The fixture dialog keeps its content; the inline page draws the Aurora one.
     property Component legacyContent: Component {
         PreferencesLegacyContent {
             panel: root
         }
     }
     property Component auroraContent: Component {
-        PreferencesLegacyContent {
+        PreferencesAuroraContent {
             panel: root
         }
     }

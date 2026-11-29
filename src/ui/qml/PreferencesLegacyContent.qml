@@ -5,14 +5,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MusicPlayer.M0
 
-// The Settings content as the frozen M0 fixture shows it, and for now the Aurora page too.
-// PreferencesPanel keeps the state and the rules; this item draws them and answers the calls
-// the panel makes through its content facade (focusFirst, nicknameText and kin).
+// The Settings content as the frozen M0 fixture shows it: the dialog with its row of section
+// buttons and the texts of the M0 shell (the legacy* keys). PreferencesPanel keeps the state and
+// the rules; this item draws them and answers the calls the panel makes through its content
+// facade (focusFirst, nicknameText and kin).
 ColumnLayout {
     id: root
 
     required property var panel
     // The facade the panel reads; every Settings content answers the same names.
+    readonly property bool aurora: false
     readonly property bool popupOpen: false
     readonly property bool changeDownloadDirectoryEnabled: changeDownloadDirectoryButton.enabled
     readonly property Item defaultAppsSettingsFeedbackItem: defaultAppsSettingsFeedback
@@ -35,9 +37,6 @@ ColumnLayout {
         forwardField.resetDraft();
     }
 
-    NavigationText {
-        id: navigationLabels
-    }
     PreferencesText {
         id: labels
     }
@@ -47,17 +46,13 @@ ColumnLayout {
     PageHeader {
         Layout.fillWidth: true
         contract: root.panel.contract
-        editorial: root.panel.embedded
-        eyebrow: root.panel.embedded ? navigationLabels.settingsEyebrow : ""
-        title: root.panel.embedded ? navigationLabels.settings : root.panel.contract.preferencesTitle
-        description: root.panel.embedded ? navigationLabels.settingsDescription : ""
+        editorial: false
+        title: root.panel.contract.preferencesTitle
         AccessibleTransportButton {
             objectName: "preferences-close"
             contract: root.panel.contract
-            flat: root.panel.embedded
-            iconName: root.panel.embedded ? "close" : ""
             text: "✕"
-            accessibleName: root.panel.embedded ? navigationLabels.closeSettings : labels.close
+            accessibleName: labels.close
             onClicked: root.panel.close()
         }
     }
@@ -66,7 +61,6 @@ ColumnLayout {
         AccessibleTransportButton {
             id: generalButton
             objectName: "preferences-general"
-            flat: root.panel.embedded
             Layout.fillWidth: true
             contract: root.panel.contract
             text: root.panel.contract.sectionGeneral
@@ -79,7 +73,6 @@ ColumnLayout {
         }
         AccessibleTransportButton {
             objectName: "preferences-playback"
-            flat: root.panel.embedded
             Layout.fillWidth: true
             contract: root.panel.contract
             text: root.panel.contract.sectionPlayback
@@ -92,7 +85,6 @@ ColumnLayout {
         }
         AccessibleTransportButton {
             objectName: "preferences-appearance"
-            flat: root.panel.embedded
             Layout.fillWidth: true
             contract: root.panel.contract
             text: root.panel.contract.sectionAppearance
@@ -107,7 +99,6 @@ ColumnLayout {
             id: downloadsSectionButton
 
             objectName: "preferences-downloads"
-            flat: root.panel.embedded
             Layout.fillWidth: true
             contract: root.panel.contract
             text: labels.downloads
@@ -121,7 +112,6 @@ ColumnLayout {
         }
         AccessibleTransportButton {
             objectName: "preferences-profile"
-            flat: root.panel.embedded
             Layout.fillWidth: true
             contract: root.panel.contract
             text: profileLabels.section
@@ -140,34 +130,13 @@ ColumnLayout {
         Layout.minimumHeight: 0
         currentIndex: root.panel.section
         ColumnLayout {
-            Text {
-                objectName: "preferences-section-title-general"
-                visible: root.panel.embedded
-                Layout.fillWidth: true
-                Layout.topMargin: root.panel.contract.spacingUnit * 2
-                text: root.panel.contract.sectionGeneral
-                textFormat: Text.PlainText
-                font.family: root.panel.contract.headingFontFamily
-                font.pixelSize: root.panel.contract.typeSection
-                color: root.panel.contract.textPrimaryColor
-                Accessible.role: Accessible.Heading
-                Accessible.name: text
-            }
-            Rectangle {
-                visible: root.panel.embedded
-                Layout.fillWidth: true
-                Layout.preferredHeight: 1
-                Layout.bottomMargin: root.panel.contract.spacingUnit * 2
-                color: root.panel.contract.highContrast ? root.panel.contract.borderColor : root.panel.contract.dividerColor
-                Accessible.ignored: true
-            }
             spacing: root.panel.contract.spacingUnit
             PreferenceChoice {
                 Layout.fillWidth: true
                 contract: root.panel.contract
                 controlId: "close-behavior"
-                label: labels.closeBehavior
-                options: [labels.minimizeToTray, labels.exitApp]
+                label: labels.legacyCloseBehavior
+                options: [labels.legacyMinimizeToTray, labels.legacyExitApp]
                 selected: root.panel.presenter.closePreference === PlayerPresenter.Exit ? 1 : 0
                 onValueActivated: index => root.panel.presenter.setClosePreference(index === 1 ? PlayerPresenter.Exit : PlayerPresenter.MinimizeToTray)
             }
@@ -193,7 +162,7 @@ ColumnLayout {
             }
             Text {
                 Layout.fillWidth: true
-                text: labels.trayRequired
+                text: labels.legacyTrayRequired
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
                 color: root.panel.contract.textSecondaryColor
@@ -205,10 +174,10 @@ ColumnLayout {
                 Layout.fillWidth: true
                 visible: root.panel.presenter.defaultAppsSettingsSupported
                 contract: root.panel.contract
-                text: labels.openDefaultAppsSettings
-                accessibleName: labels.openDefaultAppsSettings
-                shortcutHint: labels.openDefaultAppsSettingsDescription
-                disabledReason: !root.panel.presenter.defaultAppsSettingsAvailable ? labels.defaultAppsSettingsUnavailable : (root.panel.presenter.defaultAppsSettingsState === PlayerPresenter.Opening ? labels.defaultAppsSettingsOpening : "")
+                text: labels.legacyOpenDefaultAppsSettings
+                accessibleName: labels.legacyOpenDefaultAppsSettings
+                shortcutHint: labels.legacyOpenDefaultAppsSettingsDescription
+                disabledReason: !root.panel.presenter.defaultAppsSettingsAvailable ? labels.legacyDefaultAppsSettingsUnavailable : (root.panel.presenter.defaultAppsSettingsState === PlayerPresenter.Opening ? labels.legacyDefaultAppsSettingsOpening : "")
                 enabled: root.panel.presenter.defaultAppsSettingsAvailable && root.panel.presenter.defaultAppsSettingsState !== PlayerPresenter.Opening && !root.panel.presenter.exiting
                 onClicked: root.panel.presenter.openDefaultAppsSettings()
             }
@@ -216,7 +185,7 @@ ColumnLayout {
                 id: defaultAppsSettingsFeedback
                 objectName: "default-apps-settings-feedback"
                 Layout.fillWidth: true
-                text: !root.panel.presenter.defaultAppsSettingsAvailable || root.panel.presenter.defaultAppsSettingsState === PlayerPresenter.Unavailable ? labels.defaultAppsSettingsUnavailable : labels.defaultAppsSettingsFailed
+                text: !root.panel.presenter.defaultAppsSettingsAvailable || root.panel.presenter.defaultAppsSettingsState === PlayerPresenter.Unavailable ? labels.legacyDefaultAppsSettingsUnavailable : labels.legacyDefaultAppsSettingsFailed
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
                 font.pixelSize: root.panel.contract.typeCaption
@@ -237,27 +206,6 @@ ColumnLayout {
             }
         }
         ColumnLayout {
-            Text {
-                objectName: "preferences-section-title-playback"
-                visible: root.panel.embedded
-                Layout.fillWidth: true
-                Layout.topMargin: root.panel.contract.spacingUnit * 2
-                text: root.panel.contract.sectionPlayback
-                textFormat: Text.PlainText
-                font.family: root.panel.contract.headingFontFamily
-                font.pixelSize: root.panel.contract.typeSection
-                color: root.panel.contract.textPrimaryColor
-                Accessible.role: Accessible.Heading
-                Accessible.name: text
-            }
-            Rectangle {
-                visible: root.panel.embedded
-                Layout.fillWidth: true
-                Layout.preferredHeight: 1
-                Layout.bottomMargin: root.panel.contract.spacingUnit * 2
-                color: root.panel.contract.highContrast ? root.panel.contract.borderColor : root.panel.contract.dividerColor
-                Accessible.ignored: true
-            }
             spacing: root.panel.contract.spacingUnit
             RowLayout {
                 Layout.fillWidth: true
@@ -339,27 +287,6 @@ ColumnLayout {
             }
         }
         ColumnLayout {
-            Text {
-                objectName: "preferences-section-title-appearance"
-                visible: root.panel.embedded
-                Layout.fillWidth: true
-                Layout.topMargin: root.panel.contract.spacingUnit * 2
-                text: root.panel.contract.sectionAppearance
-                textFormat: Text.PlainText
-                font.family: root.panel.contract.headingFontFamily
-                font.pixelSize: root.panel.contract.typeSection
-                color: root.panel.contract.textPrimaryColor
-                Accessible.role: Accessible.Heading
-                Accessible.name: text
-            }
-            Rectangle {
-                visible: root.panel.embedded
-                Layout.fillWidth: true
-                Layout.preferredHeight: 1
-                Layout.bottomMargin: root.panel.contract.spacingUnit * 2
-                color: root.panel.contract.highContrast ? root.panel.contract.borderColor : root.panel.contract.dividerColor
-                Accessible.ignored: true
-            }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: root.panel.contract.spacingUnit * 3
@@ -400,27 +327,6 @@ ColumnLayout {
             }
         }
         ColumnLayout {
-            Text {
-                objectName: "preferences-section-title-downloads"
-                visible: root.panel.embedded
-                Layout.fillWidth: true
-                Layout.topMargin: root.panel.contract.spacingUnit * 2
-                text: labels.downloads
-                textFormat: Text.PlainText
-                font.family: root.panel.contract.headingFontFamily
-                font.pixelSize: root.panel.contract.typeSection
-                color: root.panel.contract.textPrimaryColor
-                Accessible.role: Accessible.Heading
-                Accessible.name: text
-            }
-            Rectangle {
-                visible: root.panel.embedded
-                Layout.fillWidth: true
-                Layout.preferredHeight: 1
-                Layout.bottomMargin: root.panel.contract.spacingUnit * 2
-                color: root.panel.contract.highContrast ? root.panel.contract.borderColor : root.panel.contract.dividerColor
-                Accessible.ignored: true
-            }
             spacing: root.panel.contract.spacingUnit
 
             Text {
@@ -469,27 +375,6 @@ ColumnLayout {
         }
         ColumnLayout {
             spacing: root.panel.contract.spacingUnit
-            Text {
-                objectName: "preferences-section-title-profile"
-                visible: root.panel.embedded
-                Layout.fillWidth: true
-                Layout.topMargin: root.panel.contract.spacingUnit * 2
-                text: profileLabels.section
-                textFormat: Text.PlainText
-                font.family: root.panel.contract.headingFontFamily
-                font.pixelSize: root.panel.contract.typeSection
-                color: root.panel.contract.textPrimaryColor
-                Accessible.role: Accessible.Heading
-                Accessible.name: text
-            }
-            Rectangle {
-                visible: root.panel.embedded
-                Layout.fillWidth: true
-                Layout.preferredHeight: 1
-                Layout.bottomMargin: root.panel.contract.spacingUnit * 2
-                color: root.panel.contract.highContrast ? root.panel.contract.borderColor : root.panel.contract.dividerColor
-                Accessible.ignored: true
-            }
             Text {
                 objectName: "preferences-profile-unavailable"
                 Layout.fillWidth: true
@@ -644,7 +529,7 @@ ColumnLayout {
     Text {
         objectName: "preferences-memory-note"
         Layout.fillWidth: true
-        text: labels.memoryNote
+        text: labels.legacyMemoryNote
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         font.pixelSize: root.panel.contract.typeCaption

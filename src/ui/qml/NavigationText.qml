@@ -48,11 +48,10 @@ QtObject {
     readonly property string activity: qsTr("Atividade")
     readonly property string settings: qsTr("Configurações")
     readonly property string closeActivity: qsTr("Fechar atividade")
-    readonly property string closeSettings: qsTr("Fechar configurações")
     readonly property string playlistsEyebrow: qsTr("SUA COLEÇÃO / PLAYLISTS")
     readonly property string playlistsDescription: qsTr("Listas que você monta e guarda para ouvir quando quiser.")
     readonly property string activityEyebrow: qsTr("DOWNLOADS E IMPORTAÇÕES")
     readonly property string activityDescription: qsTr("Acompanhe o que está sendo baixado e o que precisa da sua atenção.")
-    readonly property string settingsEyebrow: qsTr("PREFERÊNCIAS DO APLICATIVO")
-    readonly property string settingsDescription: qsTr("Aparência, reprodução, arquivos e integrações.")
+    readonly property string settingsEyebrow: qsTr("AJUSTES DO RC MUSIC")
+    readonly property string settingsDescription: qsTr("Aparência, reprodução, downloads e perfil.")
 }
