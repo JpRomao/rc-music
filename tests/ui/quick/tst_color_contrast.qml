@@ -1541,4 +1541,66 @@ TestCase {
         compare(findChild(done, "download-chip-ready").tone, AuroraChip.Success);
         compare(findChild(done, "download-chip-library-pending").tone, AuroraChip.Neutral);
     }
+    // In high contrast the current card of the focused list wears the system selection: its action, on or off, keeps
+    // its label readable on the ground actually painted beside it.
+    function test_activityPrimaryKeepsContrastOnTheCurrentCardInHighContrast_data() {
+        return [
+            {
+                tag: "cancel",
+                state: "queued",
+                cancel: true,
+                enabled: true,
+                text: "Cancelar"
+            },
+            {
+                tag: "retry-off",
+                state: "failed",
+                cancel: false,
+                enabled: false,
+                text: "Tentar novamente"
+            }
+        ];
+    }
+    function test_activityPrimaryKeepsContrastOnTheCurrentCardInHighContrast(data) {
+        shell.destroy();
+        shell = null;
+        driver.resetLocalScenario();
+        driver.setSystemAppearance(false, true);
+        driver.setHighContrast(true, false);
+        activityJobs.clear();
+        addActivityJob("first", data.state, "Estado", "");
+        activityJobs.setProperty(0, "canCancel", data.cancel);
+        shell = createTemporaryObject(activityShellComponent, null);
+        verify(shell);
+        shell.width = 1440;
+        shell.height = 900;
+        shell.requestActivate();
+        tryVerify(() => testCase.shell.active);
+        const hc = shell.uiContract;
+        tryVerify(() => hc.highContrast);
+        mouseClick(findChild(shell, "downloads"));
+        const panel = findChild(shell, "downloads-panel");
+        tryCompare(panel, "opened", true);
+        const list = findChild(panel, "downloads-list");
+        list.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(list, "activeFocus", true);
+        tryVerify(() => list.currentItem !== null);
+        const card = list.currentItem;
+        tryVerify(() => card.cursorFocused);
+        verify(Qt.colorEqual(findChild(card, "download-card-background").color, hc.selectionColor), "the current card wears the selection");
+        const primary = findChild(card, "download-primary");
+        verify(primary.visible);
+        compare(primary.text, data.text);
+        compare(primary.enabled, data.enabled);
+        shell.update();
+        verify(waitForRendering(shell.contentItem));
+        const image = grabImage(shell.contentItem);
+        // The ground inside the button, beside its label: what the label is actually read on.
+        const background = findChild(primary, "button-background");
+        const point = background.mapToItem(shell.contentItem, 5, background.height / 2);
+        const ground = image.pixel(Math.round(point.x), Math.round(point.y));
+        const label = findChild(primary, "button-label");
+        verifyContrast(Qt.color(label.color), Qt.color(ground), 4.5, data.tag + " label on the current card");
+        verifyContrast(Qt.color(findChild(card, "download-title").color), Qt.color(findChild(card, "download-card-background").color), 4.5, "title on the current card");
+    }
 }

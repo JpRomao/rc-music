@@ -470,7 +470,8 @@ ItemDelegate {
                 compact: true
                 visible: root.primaryKind !== DownloadCard.PrimaryKind.None
                 enabled: root.primaryEnabled
-                kind: root.primaryLook.kind
+                // On the selection of high contrast the action carries its own outlined canvas, as the playlist rows do.
+                kind: root.selected ? AuroraButton.Tonal : root.primaryLook.kind
                 iconName: root.primaryLook.iconName
                 text: root.primaryLook.text
                 // Never off under the focus: the item that holds it keeps its stop until it lets go.
@@ -482,6 +483,18 @@ ItemDelegate {
                 KeyNavigation.backtab: root
 
                 onClicked: root.primaryTriggered(primaryButton)
+
+                // Off in high contrast the button drops its fill: the canvas under it keeps its label off the selection.
+                Rectangle {
+                    objectName: "download-primary-ground"
+                    z: -2
+                    visible: root.selected
+                    y: primaryButton.background.y
+                    width: primaryButton.width
+                    height: primaryButton.background.height
+                    radius: root.contract.radiusControl
+                    color: root.contract.canvasColor
+                }
                 // The action went away under the focus (a cancel that took): the ⋯ of the same card keeps it.
                 onActiveFocusChanged: {
                     if (!activeFocus && !(visible && enabled))
