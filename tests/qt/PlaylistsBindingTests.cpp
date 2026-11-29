@@ -766,6 +766,116 @@ class PlaylistsBindingTests final : public QObject {
         QVERIFY(!binding.createPlaylist("Late"));
         QCOMPARE(store->loads.load(), 0);
     }
+    void loadNoticesNameTheAppVersionAndSayWhatHappened() {
+        const auto notice = [](const PlaylistLoadStatus status, QString& text) {
+            auto store = std::make_shared<Store>();
+            store->disk = {{}, status};
+            PlaylistsBinding binding(store, [] { return PlaylistsBinding::Paths{}; }, [](auto) { return true; });
+            QVERIFY2(binding.retryLoad(), "load must start");
+            QTRY_VERIFY_WITH_TIMEOUT(!binding.busy(), 2000);
+            text = binding.statusText();
+        };
+        const auto noticeFor = [&](const PlaylistLoadStatus value) {
+            QString text;
+            notice(value, text);
+            return text;
+        };
+        QCOMPARE(noticeFor(PlaylistLoadStatus::RecoveredFromBackup),
+                 QStringLiteral("Playlists recuperadas da cópia de segurança."));
+        QCOMPARE(noticeFor(PlaylistLoadStatus::FutureVersion),
+                 QStringLiteral("As playlists foram salvas por uma versão mais nova do RC Music. Nada foi alterado."));
+        QCOMPARE(noticeFor(PlaylistLoadStatus::Unavailable),
+                 QStringLiteral("Não foi possível carregar as playlists. Nada foi alterado. Tente novamente."));
+    }
+    void reloadNoticesKeepThePendingChangeOpen() {
+        const auto notice = [](const PlaylistLoadStatus status, QString& text) {
+            auto store = std::make_shared<Store>();
+            PlaylistsBinding binding(store, [] { return PlaylistsBinding::Paths{}; }, [](auto) { return true; });
+            load(binding);
+            store->setOutcome(PlaylistSaveStatus::Failed);
+            QVERIFY(binding.createPlaylist("Pending"));
+            QTRY_VERIFY_WITH_TIMEOUT(!binding.busy(), 2000);
+            QVERIFY(binding.hasPendingChange());
+            {
+                const std::lock_guard lock(store->mutex);
+                store->disk = {{}, status};
+            }
+            binding.discardPending();
+            QTRY_VERIFY_WITH_TIMEOUT(!binding.busy(), 2000);
+            QVERIFY(binding.hasPendingChange());
+            text = binding.statusText();
+        };
+        const auto noticeFor = [&](const PlaylistLoadStatus value) {
+            QString text;
+            notice(value, text);
+            return text;
+        };
+        QCOMPARE(noticeFor(PlaylistLoadStatus::FutureVersion),
+                 QStringLiteral("As playlists no disco são de uma versão mais nova do RC Music. Suas alterações "
+                                "continuam abertas, sem salvar."));
+        QCOMPARE(noticeFor(PlaylistLoadStatus::Unavailable),
+                 QStringLiteral("Não foi possível recarregar as playlists. Suas alterações continuam abertas, sem "
+                                "salvar."));
+    }
+    void saveNoticesSayWhatToDo() {
+        const auto notice = [](const PlaylistSaveStatus outcome, QString& text) {
+            auto store = std::make_shared<Store>();
+            PlaylistsBinding binding(store, [] { return PlaylistsBinding::Paths{}; }, [](auto) { return true; });
+            load(binding);
+            store->setOutcome(outcome);
+            QVERIFY(binding.createPlaylist("Pending"));
+            QTRY_VERIFY_WITH_TIMEOUT(!binding.busy(), 2000);
+            text = binding.statusText();
+        };
+        const auto noticeFor = [&](const PlaylistSaveStatus value) {
+            QString text;
+            notice(value, text);
+            return text;
+        };
+        QCOMPARE(noticeFor(PlaylistSaveStatus::BlockedByFutureVersion),
+                 QStringLiteral("As playlists no disco são de uma versão mais nova do RC Music. Nada foi gravado. "
+                                "Recarregue do disco."));
+        QCOMPARE(noticeFor(PlaylistSaveStatus::Failed),
+                 QStringLiteral("Não foi possível confirmar se a playlist foi salva. Tente salvar novamente ou "
+                                "recarregue do disco."));
+    }
+    void editAndSelectionNoticesAreConcrete() {
+        auto store = std::make_shared<Store>();
+        Locator locator;
+        PlaylistsBinding binding(
+            store, [] { return PlaylistsBinding::Paths{path("a.mp3")}; }, [](auto) { return true; }, nullptr, nullptr,
+            &locator);
+        load(binding);
+        QVERIFY(!binding.createPlaylist(QString()));
+        QCOMPARE(binding.statusText(),
+                 QStringLiteral("Não foi possível fazer essa alteração. Confira o nome e a playlist selecionada."));
+
+        QVERIFY(binding.saveQueueAsPlaylist("Playlist"));
+        QTRY_VERIFY_WITH_TIMEOUT(!binding.busy(), 2000);
+        const auto playlist_id = binding.selectedPlaylistId();
+        const auto entry_id = binding.entries().front().toMap().value("id").toString();
+        QVERIFY(binding.requestReplaceFile(playlist_id, entry_id));
+        locator.takeCompletion()({AudioFileLocationStatus::Failed, {}});
+        QTRY_COMPARE_WITH_TIMEOUT(binding.statusText(),
+                                  QStringLiteral("Não foi possível abrir a janela de arquivos. Tente novamente."),
+                                  2000);
+
+        store->setOutcome(PlaylistSaveStatus::Failed);
+        QVERIFY(binding.renamePlaylist(playlist_id, "Renamed"));
+        QTRY_VERIFY_WITH_TIMEOUT(!binding.busy(), 2000);
+        QVERIFY(binding.discardUnsavedChange());
+        QCOMPARE(binding.statusText(),
+                 QStringLiteral("Alterações descartadas. Recarregue as playlists para editar novamente."));
+    }
+    void failureToReadTheQueueSaysWhatCouldNotBeCopied() {
+        auto store = std::make_shared<Store>();
+        PlaylistsBinding binding(
+            store, []() -> PlaylistsBinding::Paths { throw std::runtime_error("reader failed"); },
+            [](auto) { return true; });
+        load(binding);
+        QVERIFY(!binding.saveQueueAsPlaylist("Should not exist"));
+        QCOMPARE(binding.statusText(), QStringLiteral("Não foi possível copiar as faixas da fila. Tente novamente."));
+    }
     void failureToReadTheQueueCannotPersistAnInventedEmptyPlaylist() {
         auto store = std::make_shared<Store>();
         PlaylistsBinding binding(

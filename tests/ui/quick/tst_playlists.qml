@@ -14,7 +14,7 @@ TestCase {
     readonly property var backend: playlistsBackend
     property var shell
     property bool exitObserved: false
-    readonly property string saveFailure: "Não foi possível confirmar o salvamento. Tente salvar novamente ou recarregue as listas do disco."
+    readonly property string saveFailure: "Não foi possível confirmar se a playlist foi salva. Tente salvar novamente ou recarregue do disco."
     Connections {
         target: testCase.presenter
         function onLifecycleChanged() {

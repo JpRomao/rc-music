@@ -75,7 +75,8 @@ struct PlaylistsBinding::Impl final {
         return playlist && !playlist->entries.empty() ? playlist : nullptr;
     }
     bool invalid() {
-        notice = PlaylistsBinding::tr("Confira o nome, a seleção e os limites da playlist.");
+        notice =
+            PlaylistsBinding::tr("Não foi possível fazer essa alteração. Confira o nome e a playlist selecionada.");
         emit owner.changed();
         return false;
     }
@@ -94,23 +95,21 @@ struct PlaylistsBinding::Impl final {
                 selected = 0;
                 pending.reset();
                 notice = status == PlaylistLoadStatus::RecoveredFromBackup
-                             ? PlaylistsBinding::tr("Playlists recuperadas do backup.")
+                             ? PlaylistsBinding::tr("Playlists recuperadas da cópia de segurança.")
                              : PlaylistsBinding::tr("Suas playlists estão prontas.");
             } else if (pending) {
                 notice = status == PlaylistLoadStatus::FutureVersion
-                             ? PlaylistsBinding::tr("O disco tem uma versão mais recente das playlists. "
-                                                    "A edição continua em memória.")
+                             ? PlaylistsBinding::tr("As playlists no disco são de uma versão mais nova do RC Music. "
+                                                    "Suas alterações continuam abertas, sem salvar.")
                              : PlaylistsBinding::tr("Não foi possível recarregar as playlists. "
-                                                    "A edição continua em memória.");
+                                                    "Suas alterações continuam abertas, sem salvar.");
             } else {
                 ready = false;
-                notice =
-                    status == PlaylistLoadStatus::FutureVersion
-                        ? PlaylistsBinding::tr(
-                              "As playlists foram salvas por uma versão mais recente. Os arquivos foram preservados.")
-                        : PlaylistsBinding::tr(
-                              "Não foi possível carregar as playlists. Confira os arquivos playlists.json e "
-                              "playlists.json.bak na pasta de configuração e tente novamente.");
+                notice = status == PlaylistLoadStatus::FutureVersion
+                             ? PlaylistsBinding::tr(
+                                   "As playlists foram salvas por uma versão mais nova do RC Music. Nada foi alterado.")
+                             : PlaylistsBinding::tr(
+                                   "Não foi possível carregar as playlists. Nada foi alterado. Tente novamente.");
             }
         } else if (result.saved == PlaylistSaveStatus::Saved && pending) {
             library = std::move(*pending);
@@ -121,11 +120,12 @@ struct PlaylistsBinding::Impl final {
                 selected = 0;
             notice = PlaylistsBinding::tr("Playlist salva.");
         } else {
-            notice = result.saved == PlaylistSaveStatus::BlockedByFutureVersion
-                         ? PlaylistsBinding::tr("Uma versão mais recente das playlists foi encontrada. Os arquivos "
-                                                "foram preservados; recarregue as listas do disco.")
-                         : PlaylistsBinding::tr("Não foi possível confirmar o salvamento. Tente salvar novamente ou "
-                                                "recarregue as listas do disco.");
+            notice =
+                result.saved == PlaylistSaveStatus::BlockedByFutureVersion
+                    ? PlaylistsBinding::tr("As playlists no disco são de uma versão mais nova do RC Music. Nada foi "
+                                           "gravado. Recarregue do disco.")
+                    : PlaylistsBinding::tr("Não foi possível confirmar se a playlist foi salva. Tente salvar "
+                                           "novamente ou recarregue do disco.");
         }
         emit owner.changed();
     }
@@ -227,8 +227,7 @@ struct PlaylistsBinding::Impl final {
                 return;
             }
             if (result.status != AudioFileLocationStatus::Cancelled)
-                notice =
-                    PlaylistsBinding::tr("Não foi possível selecionar o arquivo de substituição. Tente novamente.");
+                notice = PlaylistsBinding::tr("Não foi possível abrir a janela de arquivos. Tente novamente.");
         }
         emit owner.changed();
     }
@@ -342,7 +341,7 @@ bool PlaylistsBinding::saveQueueAsPlaylist(const QString& name) {
     if (!impl_->editable())
         return false;
     if (!paths) {
-        impl_->notice = tr("Não foi possível copiar a fila. Tente novamente.");
+        impl_->notice = tr("Não foi possível copiar as faixas da fila. Tente novamente.");
         emit changed();
         return false;
     }
@@ -500,7 +499,7 @@ bool PlaylistsBinding::discardUnsavedChange() {
     impl_->pending.reset();
     // An unconfirmed write can have reached disk. Reload before using the cached catalog again.
     impl_->ready = false;
-    impl_->notice = tr("Edição descartada. Recarregue as playlists para voltar a editar.");
+    impl_->notice = tr("Alterações descartadas. Recarregue as playlists para editar novamente.");
     const QPointer<PlaylistsBinding> alive(this);
     emit unsavedChangeDiscarded();
     if (alive)
