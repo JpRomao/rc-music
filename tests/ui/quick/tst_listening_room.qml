@@ -1643,6 +1643,21 @@ TestCase {
         compare(festa.checked, false);
     }
 
+    // The tracks of an open playlist start where its name starts, past the toggle's whole target.
+    function test_theHostsTracksLineUpUnderThePlaylistName() {
+        joinAsGuest();
+        fakeRoom.canAddFromRoom = true;
+        fakeRoom.catalog.append(catalogRow("playlist", "5", "", "Festa", "", "", 1));
+        fakeRoom.catalog.append(catalogRow("entry", "5", "6", "", "Primeira", "Artista", 0));
+        createShell();
+        const panel = openPage();
+        const name = findItem(shell.contentItem, "room-catalog-playlist-name");
+        const title = findItem(findItem(shell.contentItem, "room-catalog-entry-6"), "room-catalog-entry-title");
+        waitForPolish(panel);
+        tryVerify(() => title.width > 0 && name.width > 0);
+        compare(title.mapToItem(panel, 0, 0).x, name.mapToItem(panel, 0, 0).x);
+    }
+
     // The guest's connection card: today's status text with an icon that says the state, not the color alone.
     function test_theGuestConnectionShowsItsState_data() {
         return [

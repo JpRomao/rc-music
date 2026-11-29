@@ -1056,8 +1056,9 @@ PageSurface {
                                     Accessible.description: catalogRow.artist
                                     ColumnLayout {
                                         Layout.fillWidth: true
-                                        // Under the playlist's name, past its toggle.
-                                        Layout.leftMargin: 32 + root.contract.spacingUnit
+                                        // Under the playlist's name, past its toggle: the whole target, which the
+                                        // icon button takes from the contract whatever its drawn size.
+                                        Layout.leftMargin: root.contract.controlTargetMinimum + root.contract.spacingUnit
                                         spacing: 0
                                         Text {
                                             objectName: "room-catalog-entry-title"
