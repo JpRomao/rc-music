@@ -64,6 +64,91 @@ TestCase {
         }
     }
 
+    // A Popup is not a visual child: its own object hangs from an item's resources, or from a
+    // Loader's item when the Loader loads it, while only its popup item sits in the overlay.
+    function countNamed(item, name) {
+        if (!item)
+            return 0;
+        let count = item.objectName === name ? 1 : 0;
+        const resources = item.resources;
+        if (resources !== undefined) {
+            for (let index = 0; index < resources.length; ++index) {
+                if (resources[index] && resources[index].children === undefined && resources[index].objectName === name)
+                    ++count;
+            }
+        }
+        const loaded = item.sourceComponent !== undefined ? item.item : undefined;
+        if (loaded && loaded.children === undefined && loaded.objectName === name)
+            ++count;
+        const children = item.children;
+        if (children !== undefined) {
+            for (let index = 0; index < children.length; ++index)
+                count += countNamed(children[index], name);
+        }
+        return count;
+    }
+
+    // The details popup sits in the window overlay, outside contentItem: count from the window root.
+    function countInWindow(shell, name) {
+        let root = shell.contentItem;
+        while (root.parent)
+            root = root.parent;
+        return countNamed(root, name);
+    }
+
+    function test_onlyOneDetailsSurfaceExists_data() {
+        return [
+            {
+                tag: "aurora",
+                fixture: false
+            },
+            {
+                tag: "fixture",
+                fixture: true
+            }
+        ];
+    }
+
+    function test_onlyOneDetailsSurfaceExists(data) {
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+        const presenter = data.fixture ? testDetailsFixturePresenter : testLocalPlayerPresenter; // qmllint disable unqualified
+        const shell = createTemporaryObject(data.fixture ? shellComponent : localShellComponent, null);
+        verify(shell);
+        shell.width = 720;
+        shell.height = 520;
+        shell.requestActivate();
+        tryVerify(function () {
+            return shell.active;
+        });
+        compare(shell.inlinePages, !data.fixture);
+
+        if (!data.fixture)
+            testScenarioDriver.enqueueLocalSelection(["C:/Música/Uma superfície só.mp3"]); // qmllint disable unqualified
+        mouseClick(findChild(shell, "open-audio"));
+        tryVerify(function () {
+            return presenter.detailsAvailable;
+        });
+        const opener = findChild(shell, "track-details-playing");
+        verify(opener);
+        opener.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        const panel = findChild(shell, "track-details-panel");
+        verify(panel);
+        tryVerify(function () {
+            return panel.opened;
+        });
+        compare(countInWindow(shell, "track-details-panel"), 1);
+        compare(shell.trackDetailsOpen, true);
+
+        keyClick(Qt.Key_Escape);
+        tryVerify(function () {
+            return !panel.visible;
+        });
+        compare(shell.trackDetailsOpen, false);
+        shell.destroy();
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+    }
+
     function test_fixtureDetailsAreModalCompleteAndFocusSafe() {
         const shell = createTemporaryObject(shellComponent, null);
         verify(shell);

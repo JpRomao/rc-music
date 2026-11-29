@@ -49,6 +49,9 @@ ApplicationWindow {
     // Aurora drawers: fixed width, at the right, from the top down to the player.
     readonly property int drawerWidth: 400
     readonly property bool inlinePages: !presenter.usesFrozenFixture
+    // The track details of the mode in use: only one of the two loaders holds them.
+    readonly property var trackDetails: inlinePages ? auroraDetailsLoader.item : legacyDetailsLoader.item
+    readonly property bool trackDetailsOpen: trackDetails !== null && trackDetails.visible
     readonly property string currentPage: preferencesPanel.visible ? "preferences" : (libraryPanel.visible ? "library" : (searchPanel.visible ? "search" : (roomPanel.visible ? "room" : (playlistsPanel.visible ? "playlists" : (downloadsPanel.visible ? "downloads" : (queuePageActive ? "queue" : "home"))))))
     // Aurora pages hand the focus on to the verse line, then to the player.
     readonly property Item pageExitFocusItem: lineEntryAvailable ? lyricsPanel.lineEntryItem : transport.firstControl
@@ -100,7 +103,7 @@ ApplicationWindow {
     // Everything that silences the window shortcuts, except the lyrics reader holding the focus: the Aurora
     // drawer still lets Ctrl+L swap it for the queue.
     readonly property bool windowShortcutsEnabled: windowContextFree && !lyricsPanel.readerFocused
-    readonly property bool windowContextFree: !profileSetupDialog.visible && (!playlistsPanel.visible || (inlinePages && !isInside(activeFocusItem, playlistsPanel.contentItem))) && (!libraryPanel.visible || !isInside(activeFocusItem, libraryPanel.contentItem)) && (!searchPanel.visible || !isInside(activeFocusItem, searchPanel.contentItem)) && (!roomPanel.visible || !isInside(activeFocusItem, roomPanel.contentItem)) && !libraryPanel.blockingUiOpen && !searchPanel.blockingUiOpen && !roomPanel.blockingUiOpen && !lyricsPanel.dialogOpen && (!downloadsPanel.visible || (inlinePages && !isInside(activeFocusItem, downloadsPanel.contentItem))) && !playlistsPanel.blockingUiOpen && !downloadsPanel.blockingUiOpen && !preferencesPanel.blockingUiOpen && !browserError.visible && !windowNotice.visible && !queuePanel.clearConfirmationOpen && !queuePanel.contextMenuOpen && !homeBlockingUiOpen && !trackDetailsPanel.visible && !preferencePersistenceNotice.replacementConfirmationOpen && openingEnabled
+    readonly property bool windowContextFree: !profileSetupDialog.visible && (!playlistsPanel.visible || (inlinePages && !isInside(activeFocusItem, playlistsPanel.contentItem))) && (!libraryPanel.visible || !isInside(activeFocusItem, libraryPanel.contentItem)) && (!searchPanel.visible || !isInside(activeFocusItem, searchPanel.contentItem)) && (!roomPanel.visible || !isInside(activeFocusItem, roomPanel.contentItem)) && !libraryPanel.blockingUiOpen && !searchPanel.blockingUiOpen && !roomPanel.blockingUiOpen && !lyricsPanel.dialogOpen && (!downloadsPanel.visible || (inlinePages && !isInside(activeFocusItem, downloadsPanel.contentItem))) && !playlistsPanel.blockingUiOpen && !downloadsPanel.blockingUiOpen && !preferencesPanel.blockingUiOpen && !browserError.visible && !windowNotice.visible && !queuePanel.clearConfirmationOpen && !queuePanel.contextMenuOpen && !homeBlockingUiOpen && !trackDetailsOpen && !preferencePersistenceNotice.replacementConfirmationOpen && openingEnabled
     readonly property bool navigationShortcutsEnabled: windowShortcutsEnabled && (!preferencesPanel.visible || (inlinePages && !isInside(activeFocusItem, preferencesPanel.contentItem))) && transport.enabled
     readonly property bool transportShortcutsEnabled: navigationShortcutsEnabled && transport.playbackEnabled
     readonly property bool primaryKeysEnabled: windowShortcutsEnabled && (!preferencesPanel.visible || (inlinePages && !isInside(activeFocusItem, preferencesPanel.contentItem))) && !focusOwnsTextInput()
@@ -109,7 +112,7 @@ ApplicationWindow {
     readonly property bool seekShortcutsEnabled: arrowShortcutsEnabled && transportShortcutsEnabled && !transport.roomGuest && presenter.seekable && !presenter.seekPreviewActive && !presenter.seekPending
     // S10.1: a guest's transport keys send room intents; the binding refuses each one without its permission.
     readonly property bool roomKeysEnabled: room !== null && room.available && room.role === 2 && navigationShortcutsEnabled
-    readonly property bool inlinePageClosingAllowed: inlinePages && currentPage !== "home" && currentPage !== "queue" && !playlistsPanel.blockingUiOpen && !libraryPanel.blockingUiOpen && !searchPanel.blockingUiOpen && !roomPanel.blockingUiOpen && !downloadsPanel.blockingUiOpen && !preferencesPanel.blockingUiOpen && !lyricsPanel.queryOpen && !browserError.visible && !windowNotice.visible && !trackDetailsPanel.visible && !preferencePersistenceNotice.replacementConfirmationOpen && !presenter.exiting && !presenter.selectingAudioFiles && presenter.locatingOccurrenceId.length === 0
+    readonly property bool inlinePageClosingAllowed: inlinePages && currentPage !== "home" && currentPage !== "queue" && !playlistsPanel.blockingUiOpen && !libraryPanel.blockingUiOpen && !searchPanel.blockingUiOpen && !roomPanel.blockingUiOpen && !downloadsPanel.blockingUiOpen && !preferencesPanel.blockingUiOpen && !lyricsPanel.queryOpen && !browserError.visible && !windowNotice.visible && !trackDetailsOpen && !preferencePersistenceNotice.replacementConfirmationOpen && !presenter.exiting && !presenter.selectingAudioFiles && presenter.locatingOccurrenceId.length === 0
     readonly property int homeQueueCount: homeLoader.item ? homeLoader.item.queueCount : 0
     // A menu of the home shelves is open: the window shortcuts stand down for it.
     readonly property bool homeBlockingUiOpen: homeLoader.item ? homeLoader.item.blockingUiOpen : false
@@ -435,7 +438,8 @@ ApplicationWindow {
             roomPanel.close();
             playlistsPanel.close();
             downloadsPanel.close();
-            trackDetailsPanel.close();
+            if (trackDetails !== null)
+                trackDetails.close();
         }
         if (preferencesPanel.opened)
             preferencesPanel.focusFirst();
@@ -446,7 +450,8 @@ ApplicationWindow {
         if (playlistsPanel.visible || downloadsPanel.visible || presenter.exiting)
             return;
         queueOpen = false;
-        trackDetailsPanel.openFrom(opener);
+        if (trackDetails !== null)
+            trackDetails.openFrom(opener);
     }
     function openDownloads() {
         if (downloads === null || presenter.selectingAudioFiles || presenter.locatingOccurrenceId.length > 0)
@@ -457,7 +462,8 @@ ApplicationWindow {
         roomPanel.close();
         playlistsPanel.close();
         preferencesPanel.close();
-        trackDetailsPanel.close();
+        if (trackDetails !== null)
+            trackDetails.close();
         downloadsPanel.openFrom(downloadsButton);
     }
     function openPlaylists() {
@@ -468,7 +474,8 @@ ApplicationWindow {
         searchPanel.close();
         roomPanel.close();
         preferencesPanel.close();
-        trackDetailsPanel.close();
+        if (trackDetails !== null)
+            trackDetails.close();
         downloadsPanel.close();
         playlistsPanel.open();
     }
@@ -478,7 +485,8 @@ ApplicationWindow {
         queueOpen = false;
         playlistsPanel.close();
         preferencesPanel.close();
-        trackDetailsPanel.close();
+        if (trackDetails !== null)
+            trackDetails.close();
         downloadsPanel.close();
         searchPanel.close();
         roomPanel.close();
@@ -491,7 +499,8 @@ ApplicationWindow {
         libraryPanel.close();
         playlistsPanel.close();
         preferencesPanel.close();
-        trackDetailsPanel.close();
+        if (trackDetails !== null)
+            trackDetails.close();
         downloadsPanel.close();
         roomPanel.close();
         searchPanel.open();
@@ -504,7 +513,8 @@ ApplicationWindow {
         searchPanel.close();
         playlistsPanel.close();
         preferencesPanel.close();
-        trackDetailsPanel.close();
+        if (trackDetails !== null)
+            trackDetails.close();
         downloadsPanel.close();
         roomPanel.open();
     }
@@ -1076,23 +1086,36 @@ ApplicationWindow {
         warningScope: window.presenter.persistenceWarningScope
         warningRevision: window.presenter.persistenceWarningRevision
         fallbackFocusItem: preferencesButton
-        interactionAllowed: window.active && !window.presenter.exiting && !window.presenter.selectingAudioFiles && !playlistsPanel.visible && !downloadsPanel.visible && !preferencesPanel.visible && !trackDetailsPanel.visible && !windowNotice.visible && !queuePanel.clearConfirmationOpen
+        interactionAllowed: window.active && !window.presenter.exiting && !window.presenter.selectingAudioFiles && !playlistsPanel.visible && !downloadsPanel.visible && !preferencesPanel.visible && !window.trackDetailsOpen && !windowNotice.visible && !queuePanel.clearConfirmationOpen
         onReviewRequested: window.openPreferences()
         onDismissRequested: window.presenter.dismissPreferenceWarning()
         onRetryRequested: window.presenter.retryPreferenceSave()
         onReplacementConfirmed: revision => window.presenter.confirmPreferenceReplacement(revision)
     }
-    TrackDetailsPanel {
-        id: trackDetailsPanel
-        parent: window.contentItem
-        width: Math.min(window.width - window.uiContract.spacingUnit * 12, 760)
-        height: Math.min(window.height - window.uiContract.spacingUnit * 12, 640)
-        x: (window.width - width) / 2
-        y: (window.height - height) / 2
-        contract: window.uiContract
-        presenter: window.presenter
-        fallbackFocusItem: preferencesButton
-        focusRestoreAllowed: window.active && !window.presenter.exiting && !downloadsPanel.visible && !preferencesPanel.visible && !preferencePersistenceNotice.replacementConfirmationOpen && !windowNotice.visible && !queuePanel.clearConfirmationOpen
+    // One loader per mode, exclusive and synchronous; window.trackDetails reads the active one.
+    Loader {
+        id: legacyDetailsLoader
+        active: !window.inlinePages
+        sourceComponent: trackDetailsPanelComponent
+    }
+    Loader {
+        id: auroraDetailsLoader
+        active: window.inlinePages
+        sourceComponent: trackDetailsPanelComponent
+    }
+    Component {
+        id: trackDetailsPanelComponent
+        TrackDetailsPanel {
+            parent: window.contentItem
+            width: Math.min(window.width - window.uiContract.spacingUnit * 12, 760)
+            height: Math.min(window.height - window.uiContract.spacingUnit * 12, 640)
+            x: (window.width - width) / 2
+            y: (window.height - height) / 2
+            contract: window.uiContract
+            presenter: window.presenter
+            fallbackFocusItem: preferencesButton
+            focusRestoreAllowed: window.active && !window.presenter.exiting && !downloadsPanel.visible && !preferencesPanel.visible && !preferencePersistenceNotice.replacementConfirmationOpen && !windowNotice.visible && !queuePanel.clearConfirmationOpen
+        }
     }
     WindowNotice {
         id: windowNotice
@@ -1133,7 +1156,7 @@ ApplicationWindow {
         objectName: "source-drop-area"
         anchors.fill: parent
         z: 100
-        enabled: !window.presenter.usesFrozenFixture && !window.presenter.exiting && !window.presenter.selectingAudioFiles && !window.presenter.sourceImportActive && !playlistsPanel.visible && !downloadsPanel.visible && !preferencesPanel.visible && !trackDetailsPanel.visible && !preferencePersistenceNotice.replacementConfirmationOpen && !windowNotice.visible && !queuePanel.clearConfirmationOpen
+        enabled: !window.presenter.usesFrozenFixture && !window.presenter.exiting && !window.presenter.selectingAudioFiles && !window.presenter.sourceImportActive && !playlistsPanel.visible && !downloadsPanel.visible && !preferencesPanel.visible && !window.trackDetailsOpen && !preferencePersistenceNotice.replacementConfirmationOpen && !windowNotice.visible && !queuePanel.clearConfirmationOpen
         property bool dragActive: false
         property bool overQueue: false
         property int acceptedDropAction: Qt.IgnoreAction
