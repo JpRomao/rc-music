@@ -3,7 +3,9 @@ import MusicPlayer.M0
 
 // Asks for the name of a playlist: a field, a sentence that says what the name is for, Cancel and the confirmation.
 // The owner sets `name` before it opens (empty for a new playlist) and answers `nameAccepted`. Enter in the field
-// confirms, and a name of spaces only cannot be confirmed.
+// confirms, and a name of spaces only cannot be confirmed. With closesOnAccept false the owner waits for its own
+// answer, shows errorText in the field when it refuses and calls close(); confirmEnabled lets the owner hold the
+// confirmation (the target of the dialog is gone) on top of the name check.
 AuroraDialog {
     id: dialog
 
@@ -12,6 +14,9 @@ AuroraDialog {
     required property string advice
     required property string confirmText
     property alias name: field.text
+    property string errorText: ""
+    property bool confirmEnabled: true
+    property bool closesOnAccept: true
     readonly property bool nameValid: field.text.trim().length > 0
 
     signal nameAccepted(string name)
@@ -20,10 +25,11 @@ AuroraDialog {
     initialFocusItem: field.input
 
     function accept() {
-        if (!nameValid)
+        if (!nameValid || !confirmEnabled)
             return;
         dialog.nameAccepted(field.text);
-        dialog.close();
+        if (closesOnAccept)
+            dialog.close();
     }
 
     Text {
@@ -42,6 +48,7 @@ AuroraDialog {
         contract: dialog.contract
         controlId: dialog.controlId + "-name"
         label: dialog.label
+        errorText: dialog.errorText
         onAccepted: dialog.accept()
     }
 
@@ -58,7 +65,7 @@ AuroraDialog {
             controlId: dialog.controlId + "-confirm"
             kind: AuroraButton.Primary
             text: dialog.confirmText
-            enabled: dialog.nameValid
+            enabled: dialog.nameValid && dialog.confirmEnabled
             onClicked: dialog.accept()
         }
     ]

@@ -19,4 +19,13 @@ QtObject {
             return title + text;
         return qsTr("%1. %2").arg(title).arg(text);
     }
+
+    // Two sentences in one description: the failure first, then what the action does. One pass, so a placeholder
+    // inside the first value is never replaced by the second.
+    function sentencePair(first: string, second: string): string {
+        if (first.length === 0 || second.length === 0)
+            return first + second;
+        const values = [first, second];
+        return qsTr("%1 %2").replace(/%([12])/g, (match, slot) => values[Number(slot) - 1]);
+    }
 }

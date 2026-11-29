@@ -276,4 +276,57 @@ TestCase {
         n.text = "Algumas opções voltaram ao padrão.";
         compare(n.Accessible.name, "Algumas opções voltaram ao padrão.");
     }
+    function test_noticeMoreOpensFromItsButton() {
+        const n = open(noticeHost, {
+            title: "Aviso",
+            text: "Texto.",
+            primaryActionText: "Um",
+            secondaryActionText: "Dois"
+        });
+        const more = child(n, "settings-notice-more");
+        verify(!more.visible);
+        verify(!more.activeFocusOnTab);
+        n.moreShown = true;
+        verify(more.visible);
+        verify(more.activeFocusOnTab);
+        compare(more.Accessible.name, "Mais ações");
+        compare(more.drawnSize, 32);
+        const secondary = child(n, "settings-notice-secondary");
+        tryVerify(() => xIn(n, more) >= xIn(n, secondary) + secondary.width);
+        tryVerify(() => xIn(n, secondary) >= xIn(n, child(n, "settings-notice-primary")) + child(n, "settings-notice-primary").width);
+        const opened = createTemporaryObject(spyComponent, testCase, {
+            target: n,
+            signalName: "moreRequested"
+        });
+        const p = more.mapToItem(null, more.width / 2, more.height / 2);
+        mouseClick(n.Window.window.contentItem, p.x, p.y);
+        compare(opened.count, 1);
+        compare(opened.signalArguments[0][0], more);
+    }
+    function test_noticeMoreWorksWithoutOtherActions() {
+        const n = open(noticeHost, {
+            title: "Aviso",
+            text: "Texto.",
+            moreShown: true
+        });
+        verify(child(n, "settings-notice-more").visible);
+    }
+    function test_noticeMoreFitsTheMinimumWidth() {
+        const n = open(noticeHost, {
+            title: "Aviso",
+            text: "Um texto longo o bastante para quebrar em várias linhas quando o aviso tem só a largura da janela mínima do aplicativo, sem esconder o botão de mais ações.",
+            primaryActionText: "Tentar salvar novamente",
+            moreShown: true
+        });
+        const text = child(n, "notice-text");
+        verify(text.lineCount > 1, "o texto não quebrou");
+        const more = child(n, "settings-notice-more");
+        verify(more.visible);
+        verify(xIn(n, more) >= 0);
+        verify(xIn(n, more) + more.width <= n.width - n.rightPadding + 0.5, "o ⋯ passa da borda");
+        verify(more.height >= 32);
+    }
+    function xIn(item, target) {
+        return target.mapToItem(item, 0, 0).x;
+    }
 }

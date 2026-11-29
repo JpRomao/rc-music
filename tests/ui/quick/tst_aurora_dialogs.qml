@@ -84,6 +84,9 @@ TestCase {
             property string consequence: "Consequencia."
             property string confirmText: "Sim"
             property bool destructive: false
+            property bool confirmEnabled: true
+            property bool closesOnConfirm: true
+            property string errorText: ""
             width: 960
             height: 640
             visible: true
@@ -96,6 +99,9 @@ TestCase {
                 consequence: host.consequence
                 confirmText: host.confirmText
                 destructive: host.destructive
+                confirmEnabled: host.confirmEnabled
+                closesOnConfirm: host.closesOnConfirm
+                errorText: host.errorText
             }
         }
     }
@@ -153,6 +159,9 @@ TestCase {
             id: nameHost
             property alias dialog: named
             property alias opener: nameButton
+            property bool closesOnAccept: true
+            property bool confirmEnabled: true
+            property string errorText: ""
             width: 960
             height: 640
             visible: true
@@ -174,6 +183,9 @@ TestCase {
                 label: "Nome da playlist"
                 advice: "Entra na playlist nova."
                 confirmText: "Criar playlist"
+                closesOnAccept: nameHost.closesOnAccept
+                confirmEnabled: nameHost.confirmEnabled
+                errorText: nameHost.errorText
             }
         }
     }
@@ -499,5 +511,77 @@ TestCase {
         tryVerify(() => !h.dialog.visible);
         compare(spy.count, 0);
         verify(h.opener.activeFocus);
+    }
+    function test_confirmCanWaitForTheOwner() {
+        const h = openConfirm({
+            controlId: "kick",
+            closesOnConfirm: false,
+            consequence: "Ana sai da sala agora."
+        });
+        const confirm = child(h.dialog, "kick-confirm");
+        const spy = createTemporaryObject(spyComponent, testCase, {
+            target: h.dialog,
+            signalName: "confirmed"
+        });
+        verify(confirm.enabled);
+        verify(!child(h.dialog, "kick-error").visible);
+        compare(confirm.Accessible.description, "Ana sai da sala agora.");
+        mouseClick(confirm);
+        compare(spy.count, 1);
+        verify(h.dialog.opened);
+        h.errorText = "Não deu.";
+        const error = child(h.dialog, "kick-error");
+        verify(error.visible);
+        compare(child(error, "feedback-text").text, "Não deu.");
+        sameColor(child(error, "feedback-text").color, contract.errorColor, "erro");
+        compare(child(error, "feedback-icon").iconName, "warning-circle");
+        compare(confirm.Accessible.description, "Não deu. Ana sai da sala agora.");
+        h.confirmEnabled = false;
+        verify(!confirm.enabled);
+        mouseClick(confirm);
+        compare(spy.count, 1);
+        h.dialog.close();
+        tryVerify(() => !h.dialog.visible);
+    }
+    function test_confirmStillClosesByDefault() {
+        const h = openConfirm({
+            controlId: "kick"
+        });
+        verify(h.dialog.closesOnConfirm);
+        verify(h.dialog.confirmEnabled);
+        mouseClick(child(h.dialog, "kick-confirm"));
+        tryVerify(() => !h.dialog.visible);
+    }
+    function test_nameDialogCanWaitAndShowAnError() {
+        const h = createTemporaryObject(nameHostComponent, testCase, {
+            closesOnAccept: false
+        });
+        verify(h);
+        verify(waitForRendering(h.contentItem));
+        h.dialog.open();
+        tryVerify(() => h.dialog.opened);
+        const field = child(h.dialog, "named-name");
+        const confirm = child(h.dialog, "named-confirm");
+        tryVerify(() => field.activeFocus);
+        typeText(field, "Manhãs");
+        const spy = createTemporaryObject(spyComponent, testCase, {
+            target: h.dialog,
+            signalName: "nameAccepted"
+        });
+        keyClick(Qt.Key_Return);
+        compare(spy.count, 1);
+        verify(h.dialog.opened);
+        h.errorText = "Nome recusado.";
+        const error = child(h.dialog, "named-name-error");
+        verify(error.visible);
+        compare(error.text, "Nome recusado.");
+        sameColor(error.color, contract.errorColor, "erro");
+        verify(confirm.enabled);
+        h.confirmEnabled = false;
+        verify(!confirm.enabled);
+        keyClick(Qt.Key_Return);
+        compare(spy.count, 1);
+        h.dialog.close();
+        tryVerify(() => !h.dialog.visible);
     }
 }

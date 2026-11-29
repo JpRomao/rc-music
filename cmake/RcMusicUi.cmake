@@ -162,6 +162,8 @@ function(rc_music_add_ui target support qml_output)
             LibraryTrackMenu.qml
             LibraryTrackActions.qml
             PlaylistNameDialog.qml
+            PlaylistMosaic.qml
+            PlaylistEntryRow.qml
             LibraryPanel.qml
             SearchResultMenu.qml
             SearchResultRow.qml

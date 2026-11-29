@@ -2,8 +2,10 @@ import QtQuick
 import MusicPlayer.M0
 
 // Confirmacao Aurora: pergunta, consequencia, Cancelar e confirmar.
-// O foco abre em Cancelar; confirmar emite o sinal e fecha. O Popup nao
-// carrega Accessible, entao a consequencia e a descricao dos dois botoes.
+// O foco abre em Cancelar; confirmar emite o sinal e, por padrao, fecha. Com
+// closesOnConfirm falso o dono espera a resposta, mostra errorText se ela falhar
+// e chama close(). O Popup nao carrega Accessible, entao a consequencia (e o erro)
+// e a descricao dos botoes.
 AuroraDialog {
     id: dialog
 
@@ -11,6 +13,9 @@ AuroraDialog {
     required property string consequence
     required property string confirmText
     property bool destructive: false
+    property bool confirmEnabled: true
+    property bool closesOnConfirm: true
+    property string errorText: ""
 
     signal confirmed
 
@@ -26,6 +31,13 @@ AuroraDialog {
         font.family: dialog.contract.bodyFontFamily
         font.pixelSize: dialog.contract.typeBody
         wrapMode: Text.Wrap
+    }
+    AuroraFeedback {
+        objectName: dialog.controlId + "-error"
+        contract: dialog.contract
+        tone: AuroraFeedback.Error
+        text: dialog.errorText
+        maximumWidth: parent ? parent.width : -1
     }
 
     actions: [
@@ -43,10 +55,12 @@ AuroraDialog {
             controlId: dialog.controlId + "-confirm"
             kind: dialog.destructive ? AuroraButton.DangerFilled : AuroraButton.Primary
             text: dialog.confirmText
-            description: dialog.consequence
+            enabled: dialog.confirmEnabled
+            description: confirmControls.sentencePair(dialog.errorText, dialog.consequence)
             onClicked: {
                 dialog.confirmed();
-                dialog.close();
+                if (dialog.closesOnConfirm)
+                    dialog.close();
             }
         }
     ]

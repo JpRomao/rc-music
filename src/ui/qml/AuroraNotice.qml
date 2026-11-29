@@ -21,9 +21,15 @@ Control {
     property string primaryActionText
     property string secondaryActionText
     property alias primaryButton: primary
+    // Shows the more button after the actions; the owner opens its menu on moreRequested.
+    property bool moreShown: false
+    // True when the last press of the more button did not come from the pointer (a screen reader): the menu then takes the focus.
+    property bool moreByKeyboard: false
+    property bool morePressedByPointer: false
 
     signal primaryTriggered
     signal secondaryTriggered
+    signal moreRequested(Item opener)
 
     readonly property string iconName: tone === AuroraNotice.Error ? "warning-circle" : (tone === AuroraNotice.Info ? "info" : "warning")
     readonly property color toneColor: tone === AuroraNotice.Error ? contract.errorColor : (tone === AuroraNotice.Info ? contract.accentColor : contract.warningColor)
@@ -85,7 +91,7 @@ Control {
             }
             RowLayout {
                 spacing: 8
-                visible: root.primaryActionText.length > 0 || root.secondaryActionText.length > 0
+                visible: root.primaryActionText.length > 0 || root.secondaryActionText.length > 0 || root.moreShown
                 Layout.topMargin: 8
 
                 AuroraButton {
@@ -105,6 +111,23 @@ Control {
                     text: root.secondaryActionText
                     visible: text.length > 0
                     onClicked: root.secondaryTriggered()
+                }
+                AuroraIconButton {
+                    id: moreButton
+                    contract: root.contract
+                    controlId: root.controlId + "-more"
+                    iconName: "more"
+                    drawnSize: 32
+                    visible: root.moreShown
+                    activeFocusOnTab: root.moreShown
+                    text: controlsText.moreActions
+                    onPressed: root.morePressedByPointer = true
+                    onClicked: {
+                        // A click that no pointer press began comes from a screen reader.
+                        root.moreByKeyboard = !root.morePressedByPointer;
+                        root.morePressedByPointer = false;
+                        root.moreRequested(moreButton);
+                    }
                 }
             }
         }

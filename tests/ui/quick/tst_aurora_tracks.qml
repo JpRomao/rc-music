@@ -97,6 +97,76 @@ TestCase {
             }
         }
     }
+    Component {
+        id: entryHost
+        Window {
+            id: window
+            property var props: ({})
+            property alias row: hosted
+            property alias holder: focusHolder
+            width: 900
+            height: 200
+            visible: true
+            color: testCase.contract.canvasColor
+            Item {
+                id: focusHolder
+                objectName: "focus-holder"
+                focus: true
+            }
+            PlaylistEntryRow {
+                id: hosted
+                contract: testCase.contract
+                width: 900
+                y: 20
+                number: 2
+                title: "Faixa"
+                artist: "Artista"
+                path: "C:/x.mp3"
+                Component.onCompleted: {
+                    for (const key in window.props)
+                        hosted[key] = window.props[key];
+                }
+            }
+        }
+    }
+    Component {
+        id: mosaicHost
+        Window {
+            id: window
+            property var sources: []
+            property real mosaicSize: 44
+            property alias mosaic: hosted
+            width: 200
+            height: 200
+            visible: true
+            color: testCase.contract.canvasColor
+            PlaylistMosaic {
+                id: hosted
+                contract: testCase.contract
+                artworkSources: window.sources
+                size: window.mosaicSize
+                x: 10
+                y: 10
+            }
+        }
+    }
+    function makeEntry(props) {
+        const h = createTemporaryObject(entryHost, testCase, {
+            props: props || {}
+        });
+        verify(h);
+        verify(waitForRendering(h.contentItem));
+        return h.row;
+    }
+    function makeMosaic(sources, size) {
+        const h = createTemporaryObject(mosaicHost, testCase, {
+            sources: sources,
+            mosaicSize: size
+        });
+        verify(h);
+        verify(waitForRendering(h.contentItem));
+        return h.mosaic;
+    }
     function makeRow(props) {
         const h = createTemporaryObject(rowHost, testCase, {
             props: props || {}
@@ -464,5 +534,204 @@ TestCase {
         verify(!child(card, "shelf-card-enqueue").visible);
         verify(child(card, "shelf-card-play").visible);
         verify(child(card, "shelf-card-more").visible);
+    }
+    function test_mosaicUsesFourCoversOrTheFirst_data() {
+        const covers = ["qrc:/rc_music/avatars/avatar-01.svg", "qrc:/rc_music/avatars/avatar-02.svg", "qrc:/rc_music/avatars/avatar-03.svg", "qrc:/rc_music/avatars/avatar-04.svg"];
+        return [
+            {
+                tag: "sem capas",
+                sources: [],
+                size: 44,
+                tiles: 1,
+                radius: 8
+            },
+            {
+                tag: "uma capa",
+                sources: covers.slice(0, 1),
+                size: 72,
+                tiles: 1,
+                radius: 12
+            },
+            {
+                tag: "três capas usam só a primeira",
+                sources: covers.slice(0, 3),
+                size: 112,
+                tiles: 1,
+                radius: 12
+            },
+            {
+                tag: "quatro capas",
+                sources: covers,
+                size: 112,
+                tiles: 4,
+                radius: 12
+            },
+            {
+                tag: "mais de quatro usam as quatro primeiras",
+                sources: covers.concat(covers),
+                size: 44,
+                tiles: 4,
+                radius: 8
+            }
+        ];
+    }
+    function test_mosaicUsesFourCoversOrTheFirst(data) {
+        const m = makeMosaic(data.sources, data.size);
+        compare(m.width, data.size);
+        compare(m.height, data.size);
+        compare(m.radius, data.radius);
+        compare(m.tileCount, data.tiles);
+        verify(m.Accessible.ignored);
+        for (let i = 0; i < data.tiles; ++i) {
+            const image = child(m, "playlist-mosaic-image-" + i);
+            const expected = data.sources.length > 0 ? data.sources[i] : contract.trackSource;
+            compare(image.source.toString(), expected.toString());
+        }
+        verify(!findChild(m, "playlist-mosaic-image-" + data.tiles), "imagem a mais");
+        const first = child(m, "playlist-mosaic-tile-0");
+        if (data.tiles === 1) {
+            compare(first.width, data.size);
+            compare(first.height, data.size);
+            compare(first.radius, data.radius);
+        } else {
+            const half = (data.size - m.gap) / 2;
+            near(first.width, half, "largura do quadro");
+            near(first.height, half, "altura do quadro");
+            const last = child(m, "playlist-mosaic-tile-3");
+            near(last.x + last.width, data.size, "borda direita");
+            near(last.y + last.height, data.size, "borda de baixo");
+        }
+    }
+    function test_entryRowShowsTheMissingFileInWarning() {
+        const row = makeEntry({
+            available: false
+        });
+        const detail = child(row, "playlist-entry-detail");
+        compare(detail.text, "Arquivo não encontrado · C:/x.mp3");
+        sameColor(detail.color, contract.warningColor, "aviso");
+        const icon = child(row, "playlist-entry-detail-icon");
+        verify(icon.visible);
+        compare(icon.iconName, "warning");
+        sameColor(icon.color, contract.warningColor, "ícone do aviso");
+        const locate = child(row, "playlist-entry-locate");
+        verify(locate.visible);
+        compare(locate.Accessible.name, "Localizar Faixa");
+        verify(!locate.activeFocusOnTab);
+        const asked = spy(row, "locateRequested");
+        const p = center(locate);
+        mouseClick(row.Window.window.contentItem, p.x, p.y);
+        compare(asked.count, 1);
+        row.available = true;
+        compare(detail.text, "C:/x.mp3");
+        sameColor(detail.color, contract.textSecondaryColor, "caminho");
+        verify(!icon.visible);
+        verify(!locate.visible);
+        compare(child(row, "playlist-entry-number").text, "2");
+        sameColor(child(row, "playlist-entry-number").color, contract.textSecondaryColor, "número");
+    }
+    function test_entryRowShowsMoveAndMoreOnHoverOrCursor() {
+        const row = makeEntry();
+        const names = ["playlist-entry-up", "playlist-entry-down", "playlist-entry-more"];
+        for (const name of names) {
+            verify(!child(row, name).visible, name);
+            verify(!child(row, name).activeFocusOnTab, name);
+            compare(child(row, name).focusPolicy, Qt.NoFocus);
+        }
+        compare(row.height, 52);
+        mouseMove(row, 300, 26);
+        tryVerify(() => child(row, "playlist-entry-up").visible);
+        for (const name of names)
+            verify(child(row, name).visible, name);
+        sameColor(child(row, "playlist-entry-detail").color, contract.textPrimaryColor, "caminho no hover");
+        sameColor(child(row, "playlist-entry-number").color, contract.textPrimaryColor, "número no hover");
+        sameColor(child(row, "playlist-entry-background").color, contract.hoverColor, "fundo no hover");
+        mouseMove(row.Window.window.contentItem, 1, 1);
+        tryVerify(() => !child(row, "playlist-entry-up").visible);
+        row.cursorFocused = true;
+        for (const name of names)
+            verify(child(row, name).visible, name);
+        compare(row.Accessible.focused, true);
+        compare(child(row, "playlist-entry-up").Accessible.name, "Mover faixa para cima");
+        compare(child(row, "playlist-entry-down").Accessible.name, "Mover faixa para baixo");
+        compare(child(row, "playlist-entry-more").Accessible.name, "Mais ações para Faixa");
+        verify(child(row, "playlist-entry-up").enabled);
+        row.canMoveUp = false;
+        row.canMoveDown = false;
+        verify(!child(row, "playlist-entry-up").enabled);
+        verify(!child(row, "playlist-entry-down").enabled);
+        row.canMoveUp = true;
+        row.canMoveDown = true;
+        verify(waitForPolish(row.Window.window));
+        const up = spy(row, "moveUpRequested");
+        const down = spy(row, "moveDownRequested");
+        const more = spy(row, "moreRequested");
+        const menu = spy(row, "contextMenuRequested");
+        const activated = spy(row, "activated");
+        const root = row.Window.window.contentItem;
+        let p = center(child(row, "playlist-entry-up"));
+        mouseClick(root, p.x, p.y);
+        compare(up.count, 1);
+        p = center(child(row, "playlist-entry-down"));
+        mouseClick(root, p.x, p.y);
+        compare(down.count, 1);
+        p = center(child(row, "playlist-entry-more"));
+        mouseClick(root, p.x, p.y);
+        compare(more.count, 1);
+        compare(more.signalArguments[0][0].objectName, "playlist-entry-more");
+        compare(activated.count, 0);
+        mouseDoubleClickSequence(row, 300, 26);
+        compare(activated.count, 1);
+        mouseClick(row, 300, 26, Qt.RightButton);
+        compare(menu.count, 1);
+        compare(menu.signalArguments[0][0], row);
+    }
+    function test_entryRowButtonsKeepTheListFocus() {
+        const row = makeEntry({
+            available: true,
+            cursorFocused: true
+        });
+        const holder = row.Window.window.contentItem.children.find(c => c.objectName === "focus-holder");
+        verify(holder);
+        const root = row.Window.window.contentItem;
+        for (const name of ["playlist-entry-up", "playlist-entry-down", "playlist-entry-more"]) {
+            holder.forceActiveFocus();
+            verify(holder.activeFocus, "holder sem foco antes de " + name);
+            const p = center(child(row, name));
+            mouseClick(root, p.x, p.y);
+            verify(holder.activeFocus, name + " roubou o foco");
+        }
+    }
+    function test_entryRowTextsStayLiteral() {
+        const row = makeEntry({
+            title: "%2 日本",
+            path: "C:/%1/a.mp3"
+        });
+        compare(child(row, "playlist-entry-title").text, "%2 日本");
+        compare(child(row, "playlist-entry-detail").text, "C:/%1/a.mp3");
+        compare(row.Accessible.name, "%2 日本, Artista");
+        verify(row.Accessible.description.indexOf("C:/%1/a.mp3") >= 0, row.Accessible.description);
+        row.available = false;
+        compare(child(row, "playlist-entry-detail").text, "Arquivo não encontrado · C:/%1/a.mp3");
+        compare(row.Accessible.name, "%2 日本, Artista, Indisponível");
+        compare(child(row, "playlist-entry-locate").Accessible.name, "Localizar %2 日本");
+        verify(row.Accessible.description.indexOf("C:/%1/a.mp3") >= 0, row.Accessible.description);
+    }
+    function test_entryRowHighContrast() {
+        driver.setHighContrast(true, true);
+        const row = makeEntry({
+            cursorFocused: false
+        });
+        const background = child(row, "playlist-entry-background");
+        compare(background.border.width, 0);
+        mouseMove(row, 300, 26);
+        tryVerify(() => child(row, "playlist-entry-up").visible);
+        compare(background.border.width, 2);
+        sameColor(background.border.color, contract.textPrimaryColor, "contorno");
+        const shadow = findChild(row, "surface-shadow");
+        verify(!shadow || !shadow.visible, "sombra em alto contraste");
+        mouseMove(row.Window.window.contentItem, 1, 1);
+        row.cursorFocused = true;
+        sameColor(background.color, contract.selectionColor, "seleção do sistema");
+        sameColor(child(row, "playlist-entry-title").color, contract.accentTextColor, "tinta da seleção");
     }
 }

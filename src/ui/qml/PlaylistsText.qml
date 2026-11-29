@@ -42,4 +42,13 @@ QtObject {
     readonly property string confirmDiscard: qsTr("Descartar edição pendente?")
     readonly property string discardAdvice: qsTr("A edição em memória será descartada. Uma tentativa de salvamento anterior pode já ter gravado a edição no disco.")
     readonly property string confirmDiscardAction: qsTr("Descartar edição")
+    readonly property string dotPair: qsTr("%1 · %2")
+
+    // The line under a track whose file is gone: the reason and the path, one pass so a placeholder in the path stays literal.
+    function missingEntry(path) {
+        return navigation.fillTwo(dotPair, errors.sourceUnavailableTitle, path);
+    }
+
+    property NavigationText navigation: NavigationText {}
+    property ErrorText errors: ErrorText {}
 }

@@ -15,6 +15,8 @@ Row {
     property string text
     property int tone: AuroraFeedback.Success
 
+    // Longer than this, the text wraps; negative means no limit.
+    property real maximumWidth: -1
     property color inkColor: toneColor
     readonly property color toneColor: tone === AuroraFeedback.Error ? contract.errorColor : (tone === AuroraFeedback.Warning ? contract.warningColor : contract.successColor)
 
@@ -24,6 +26,7 @@ Row {
     Accessible.name: text
 
     ShellIcon {
+        id: icon
         objectName: "feedback-icon"
         iconName: root.tone === AuroraFeedback.Error ? "warning-circle" : (root.tone === AuroraFeedback.Warning ? "warning" : "check-circle")
         size: 16
@@ -36,6 +39,8 @@ Row {
         color: root.inkColor
         font.family: root.contract.bodyFontFamily
         font.pixelSize: root.contract.typeCaption
+        wrapMode: Text.Wrap
+        width: root.maximumWidth < 0 ? implicitWidth : Math.min(implicitWidth, Math.max(0, root.maximumWidth - icon.width - root.spacing))
         anchors.verticalCenter: parent.verticalCenter
     }
 }

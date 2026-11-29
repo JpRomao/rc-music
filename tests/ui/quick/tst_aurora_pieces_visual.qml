@@ -326,6 +326,16 @@ TestCase {
                     }
                     AuroraNotice {
                         contract: testCase.contract
+                        controlId: "g-notice-more"
+                        tone: AuroraNotice.Error
+                        title: "Playlists"
+                        text: "Aviso com mais ações."
+                        primaryActionText: "Tentar salvar novamente"
+                        moreShown: true
+                        Layout.preferredWidth: 380
+                    }
+                    AuroraNotice {
+                        contract: testCase.contract
                         controlId: "g-notice-info"
                         tone: AuroraNotice.Info
                         title: "Informação"
@@ -357,6 +367,22 @@ TestCase {
                         title: "Próximas"
                         subtitle: "12 faixas"
                         Layout.preferredWidth: 380
+                    }
+                    PlaylistEntryRow {
+                        objectName: "g-entry-missing"
+                        contract: testCase.contract
+                        number: 3
+                        title: "Faixa ausente"
+                        artist: "Artista"
+                        path: "C:/Musicas/ausente.mp3"
+                        available: false
+                        Layout.preferredWidth: 380
+                    }
+                    PlaylistMosaic {
+                        objectName: "g-mosaic"
+                        contract: testCase.contract
+                        artworkSources: ["qrc:/rc_music/avatars/avatar-01.svg", "qrc:/rc_music/avatars/avatar-02.svg", "qrc:/rc_music/avatars/avatar-03.svg", "qrc:/rc_music/avatars/avatar-04.svg"]
+                        size: 72
                     }
                     AuroraFloatingCard {
                         contract: testCase.contract
@@ -401,6 +427,12 @@ TestCase {
         const gallery = win.gallery;
         verify(gallery.height > 0);
         verify(gallery.childrenRect.height > 0);
+        const more = findChild(gallery, "g-notice-more-more");
+        verify(more && more.visible);
+        const missing = findChild(gallery, "g-entry-missing");
+        verify(missing);
+        verify(findChild(missing, "playlist-entry-locate").visible);
+        verify(findChild(findChild(gallery, "g-mosaic"), "playlist-mosaic-tile-3").width > 0);
         // Principal focado: copia o anel enquanto ele tem o foco e devolve o foco ao campo.
         win.focusPrimary.forceActiveFocus(Qt.TabFocusReason);
         verify(findChild(win.focusPrimary, "focus-ring").visible);
