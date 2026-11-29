@@ -184,7 +184,7 @@ ItemDelegate {
             parts.push(labels.inLibrary);
         else if (library !== null)
             parts.push(labels.libraryPending);
-        return parts.join(" · ");
+        return labels.destinationsLine(parts);
     }
     // The state icon and its ink, by job state.
     function lookOf(state: string): var {

@@ -56,12 +56,17 @@ QtObject {
     readonly property string inQueue: qsTr("Na fila")
     readonly property string inLibrary: qsTr("Na biblioteca")
     readonly property string libraryPending: qsTr("Ainda não está na biblioteca")
+    // Where a finished MP3 went, read as one line: each place joined to the next.
+    readonly property string destinationsPair: qsTr("%1 · %2")
     // The accessible name of a card action: the download, then the action.
     readonly property string actionFor: qsTr("%1: %2")
     property NavigationText navigation: NavigationText {}
 
     function actionName(title, action) {
         return navigation.fillTwo(actionFor, title, action);
+    }
+    function destinationsLine(places) {
+        return places.reduce((line, place) => navigation.fillTwo(destinationsPair, line, place));
     }
     function lyricsToReview(count) {
         return qsTr("%n faixa baixada tem letra para revisar", "Faixas baixadas com letra para revisar", count);

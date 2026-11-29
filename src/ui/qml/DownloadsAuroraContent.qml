@@ -825,6 +825,7 @@ ColumnLayout {
             controlId: "download"
             title: root.menuCard?.title ?? ""
             identityCurrent: root.menuCardCurrent
+            informationAvailable: root.panel.downloads !== null && typeof root.panel.downloads.downloadInformation === "function"
             reviewShown: root.menuCard !== null && root.menuCard.reviewApplies && root.menuCard.primaryKind !== DownloadCard.PrimaryKind.Review
             reviewText: root.menuCard?.reviewActionText ?? ""
             reviewEnabled: root.menuCard !== null && root.menuCard.canReviewFiles && !root.menuCard.reviewBusy

@@ -990,6 +990,30 @@ TestCase {
         compare(old.copiedIds.length, 0);
         compare(shell.downloads.copiedIds.length, 0);
     }
+    // A binding that cannot describe its downloads leaves Informações off, as the row's button was.
+    function test_informationNeedsABindingThatDescribesTheDownload() {
+        addJob("history-a", "failed", "Falhou", false, false, false, 0);
+        downloads = {
+            "statusText": "Downloads disponíveis",
+            "warningText": "",
+            "canCloseAfterFinalSaveFailure": false,
+            "canRetryAdmission": false,
+            "canRetryFinalSave": false,
+            "canRetryStartup": false,
+            "canRenewNamespace": false,
+            "jobsModel": jobs
+        };
+        verify(typeof downloads.downloadInformation === "undefined");
+        openDownloads();
+        const card = rowAt(0);
+        verify(card.validationIdentityCurrent(), "the card is current for the binding");
+        const menu = openCardMenu(card);
+        const information = menuEntry("information");
+        verify(information && information.visible, "the menu still lists the information");
+        verify(!information.enabled, "without downloadInformation the information is off");
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+    }
     function test_absentBindingPreservesLocalPlayer() {
         compare(shell.downloads, null, "Downloads must be absent by default");
         const list = findChild(shell, "downloads-list");

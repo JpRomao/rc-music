@@ -16,6 +16,8 @@ AuroraMenu {
     readonly property bool targetValid: jobId.length > 0
     // The card's row identity is current (its binding and its job).
     property bool identityCurrent: false
+    // The binding can describe its downloads.
+    property bool informationAvailable: false
     property bool reviewShown: false
     property string reviewText
     property bool reviewEnabled: false
@@ -43,7 +45,7 @@ AuroraMenu {
         controlId: root.controlId + "-menu-information"
         iconName: "info"
         text: labels.information
-        enabled: root.targetValid && root.identityCurrent
+        enabled: root.targetValid && root.identityCurrent && root.informationAvailable
         onTriggered: {
             if (enabled)
                 root.informationRequested();
