@@ -638,8 +638,13 @@ TestCase {
         fakeRoom.state = "open";
         fakeRoom.replaceMembers([hostRow(), liaRow(), anaRow()]);
         dialog = openMemberDialog("Lia");
-        fakeRoom.replaceMembers([hostRow(), liaRow()]);
-        wait(0);
+        compare(inDialog(dialog, "room-member-dialog-sync").visible, false);
+        // Lia's row of now brings a sync difference: only checkDepartures, with the dialog still open, shows it.
+        const liaWithDrift = liaRow();
+        liaWithDrift.hasSyncDrift = true;
+        liaWithDrift.syncDriftMs = 35;
+        fakeRoom.replaceMembers([hostRow(), liaWithDrift]);
+        tryVerify(() => testCase.inDialog(dialog, "room-member-dialog-sync").visible, 1000, "the departures check ran");
         verify(dialog.opened, "Lia is still in the room");
         compare(dialog.title, "Lia");
         compare(dialog.fingerprint, "fp-lia");

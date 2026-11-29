@@ -1080,13 +1080,13 @@ PageSurface {
     }
 
     // F1: the people in the room, watched for the person's dialog. The binding rebuilds this model on every arrival
-    // and departure, so a removal only schedules a look once the rebuild is over.
+    // and departure, so a removal, like a new sync difference, only schedules a look once the rebuild is over.
     Instantiator {
         id: membersWatch
         model: root.available && root.role === 1 ? root.room.members : null
         delegate: RoomMember {
-            onHasSyncDriftChanged: root.checkDepartures()
-            onSyncDriftMsChanged: root.checkDepartures()
+            onHasSyncDriftChanged: Qt.callLater(root.checkDepartures)
+            onSyncDriftMsChanged: Qt.callLater(root.checkDepartures)
         }
         onObjectRemoved: Qt.callLater(root.checkDepartures)
     }
