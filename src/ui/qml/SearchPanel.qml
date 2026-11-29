@@ -32,6 +32,8 @@ PageSurface {
     property bool compact: false
     // The page-level choice of the mode switch; it lasts while the app runs.
     property bool linksChosen: false
+    // The page clips at its edges, so the controls that touch them keep the room their focus ring needs.
+    readonly property real ringBleed: 2 + contract.focusRingWidth
     // True while the keyboard sat on the bar when a search started, so it can follow the search.
     property bool keyboardOnBar: false
     blockingUiOpen: resultMenu.visible
@@ -236,6 +238,8 @@ PageSurface {
         }
         RowLayout {
             Layout.fillWidth: true
+            Layout.leftMargin: root.ringBleed
+            Layout.rightMargin: root.ringBleed
             visible: root.available
             spacing: root.contract.spacingUnit
             AuroraSegmented {
@@ -292,6 +296,8 @@ PageSurface {
         }
         ColumnLayout {
             objectName: "search-links-box"
+            Layout.leftMargin: root.ringBleed
+            Layout.rightMargin: root.ringBleed
             Layout.fillWidth: true
             visible: root.available && root.linksChosen
             spacing: root.contract.spacingUnit
@@ -308,6 +314,8 @@ PageSurface {
         RowLayout {
             Layout.fillWidth: true
             visible: (root.available && root.linksChosen) || status.text.length > 0
+            Layout.leftMargin: root.ringBleed
+            Layout.rightMargin: root.ringBleed
             spacing: root.contract.spacingUnit * 2
             AuroraButton {
                 id: linksSubmit

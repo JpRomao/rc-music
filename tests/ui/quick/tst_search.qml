@@ -634,6 +634,90 @@ TestCase {
         verify(fieldSpan[1] <= submitSpan[0], "the field ends before the button");
         verify(submitSpan[1] <= panel.width, "the button ends inside the page");
     }
+    function test_focusRingsOfTheEdgeControlsStayInsideThePage_data() {
+        return [
+            {
+                tag: "mode-switch",
+                control: "search-mode-0",
+                ring: "search-mode",
+                links: false,
+                busy: false
+            },
+            {
+                tag: "submit",
+                control: "search-submit",
+                ring: "search-submit",
+                links: false,
+                busy: false
+            },
+            {
+                tag: "cancel",
+                control: "search-cancel",
+                ring: "search-cancel",
+                links: false,
+                busy: true
+            },
+            {
+                tag: "links-field",
+                control: "search-links-field",
+                ring: "textarea-frame",
+                links: true,
+                busy: false
+            },
+            {
+                tag: "links-submit",
+                control: "search-links-submit",
+                ring: "search-links-submit",
+                links: true,
+                busy: false
+            },
+            {
+                tag: "links-cancel",
+                control: "search-links-cancel",
+                ring: "search-links-cancel",
+                links: true,
+                busy: true
+            },
+            {
+                tag: "download-all",
+                control: "search-download-all",
+                ring: "search-download-all",
+                links: true,
+                busy: false
+            }
+        ];
+    }
+    function test_focusRingsOfTheEdgeControlsStayInsideThePage(data) {
+        shell.width = 720;
+        shell.height = 520;
+        const panel = openSearch();
+        if (data.links)
+            chooseLinks(panel).text = "https://youtu.be/aB0-_Cd1EF0";
+        else
+            findChild(panel, "search-field").text = "lia campos";
+        if (data.tag === "download-all") {
+            finder.linksMode = true;
+            finder.results = linkResults(2);
+            finder.canDownloadAll = true;
+        }
+        if (data.busy)
+            finder.busy = true;
+        const control = findChild(panel, data.control);
+        tryVerify(() => control.visible && control.enabled);
+        verify(waitForPolish(shell));
+        control.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => control.activeFocus);
+        const owner = findChild(panel, data.ring);
+        const ring = findChild(owner, "focus-ring");
+        verify(ring, data.tag + " has a focus ring");
+        tryVerify(() => ring.visible);
+        verify(waitForPolish(shell));
+        // The page clips what sticks out of its viewport: the whole ring, outside the target, must fit inside it.
+        const viewport = findChild(panel, "page-viewport");
+        const corner = ring.mapToItem(viewport, 0, 0);
+        verify(corner.x >= -0.5, data.tag + ": the left of the ring starts at " + corner.x);
+        verify(corner.x + ring.width <= viewport.width + 0.5, data.tag + ": the right of the ring ends at " + (corner.x + ring.width) + " of " + viewport.width);
+    }
     function test_manyLinkIssuesStayReachableInTheMinimumWindow() {
         shell.width = 720;
         shell.height = 520;
