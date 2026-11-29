@@ -57,6 +57,8 @@ SpinBox {
         horizontalAlignment: Qt.AlignHCenter
         verticalAlignment: Qt.AlignVCenter
         readOnly: !control.editable
+        // Not typed into, the text is no Tab stop of its own: the stepper is one stop either way.
+        activeFocusOnTab: control.editable
         inputMethodHints: Qt.ImhFormattedNumbersOnly
         validator: RegularExpressionValidator {
             regularExpression: /^[+\-−]?[0-9]*( \S*)?$/

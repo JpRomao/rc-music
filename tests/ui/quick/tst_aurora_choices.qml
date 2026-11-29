@@ -153,6 +153,49 @@ TestCase {
         }
     }
     Component {
+        id: stepperRowComponent
+        Window {
+            property var props: ({})
+            property alias control: hosted
+            property alias before: beforeButton
+            property alias after: afterButton
+            width: 480
+            height: 320
+            visible: true
+            color: testCase.contract.canvasColor
+            Row {
+                x: 20
+                y: 20
+                spacing: 10
+                AuroraButton {
+                    id: beforeButton
+                    contract: testCase.contract
+                    controlId: "before"
+                    text: "Antes"
+                }
+                AuroraStepper {
+                    id: hosted
+                    contract: testCase.contract
+                    controlId: "offset-step"
+                    label: "Ajuste"
+                    from: -500
+                    to: 500
+                    stepSize: 10
+                }
+                AuroraButton {
+                    id: afterButton
+                    contract: testCase.contract
+                    controlId: "after"
+                    text: "Depois"
+                }
+            }
+            Component.onCompleted: {
+                for (const key in props)
+                    hosted[key] = props[key];
+            }
+        }
+    }
+    Component {
         id: checkHostComponent
         Window {
             property var props: ({})
@@ -411,6 +454,37 @@ TestCase {
         keyClick(Qt.Key_Up);
         compare(st.value, 60);
         verify(st.up.indicator.width >= 40 && st.down.indicator.height >= 40);
+    }
+    // Editable or not, the stepper is one Tab stop: a value that is not typed into keeps its text out of the order.
+    function test_stepperIsOneTabStop_data() {
+        return [
+            {
+                tag: "editable",
+                editable: true
+            },
+            {
+                tag: "steps only",
+                editable: false
+            }
+        ];
+    }
+    function test_stepperIsOneTabStop(data) {
+        const w = hostWindow(stepperRowComponent, {
+            editable: data.editable
+        });
+        const st = w.control;
+        compare(st.editable, data.editable);
+        w.before.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        verify(st.fieldFocused, "the stepper after Antes");
+        keyClick(Qt.Key_Up);
+        compare(st.value, 10);
+        keyClick(Qt.Key_Tab);
+        verify(w.after.activeFocus, "Depois after the stepper");
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        verify(st.fieldFocused, "back to the stepper");
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        verify(w.before.activeFocus, "back to Antes");
     }
     function test_stepperFormatsItsValueAndReadsSigns() {
         const st = hostStepper({
