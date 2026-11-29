@@ -109,6 +109,21 @@ TestCase {
             }
         }
     }
+    Component {
+        id: iconCircleHost
+        Window {
+            property alias piece: hosted
+            width: 480
+            height: 320
+            visible: true
+            color: testCase.contract.canvasColor
+            AuroraIconCircle {
+                id: hosted
+                contract: testCase.contract
+                iconName: "queue"
+            }
+        }
+    }
     function open(component, props) {
         const w = createTemporaryObject(component, testCase);
         verify(w);
@@ -195,6 +210,46 @@ TestCase {
         verify(!child(c, "surface-shadow").visible);
         sameColor(c.background.color, contract.canvasColor, "fundo");
         compare(c.background.border.width, 2);
+    }
+    function test_iconCircleTakesASize() {
+        const plain = open(iconCircleHost, {});
+        compare(plain.width, 64);
+        compare(plain.height, 64);
+        compare(plain.radius, 32);
+        compare(child(plain, "empty-icon").size, 28);
+        const small = open(iconCircleHost, {
+            diameter: 40,
+            iconSize: 20
+        });
+        compare(small.width, 40);
+        compare(small.height, 40);
+        compare(small.radius, 20);
+        compare(child(small, "empty-icon").size, 20);
+    }
+    function test_noticeIconNameCanBeSet() {
+        const n = open(noticeHost, {
+            tone: AuroraNotice.Info
+        });
+        compare(n.iconName, "info");
+        compare(child(n, "notice-icon").iconName, "info");
+        n.iconName = "lyrics";
+        compare(child(n, "notice-icon").iconName, "lyrics");
+    }
+    function test_noticeShowsMarkupLiterally() {
+        const n = open(noticeHost, {
+            title: "<b>x</b>",
+            text: "<img src=\"http://example.invalid/a.png\">"
+        });
+        compare(child(n, "notice-title").textFormat, Text.PlainText);
+        compare(child(n, "notice-text").textFormat, Text.PlainText);
+        compare(child(n, "notice-title").text, "<b>x</b>");
+    }
+    function test_feedbackShowsMarkupLiterally() {
+        const f = open(feedbackHost, {
+            text: "<b>x</b>"
+        });
+        compare(child(f, "feedback-text").textFormat, Text.PlainText);
+        compare(child(f, "feedback-text").text, "<b>x</b>");
     }
     function test_feedbackHidesWhenEmpty() {
         const f = open(feedbackHost, {

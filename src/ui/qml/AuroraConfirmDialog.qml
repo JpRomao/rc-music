@@ -16,6 +16,7 @@ AuroraDialog {
     property bool confirmEnabled: true
     property bool closesOnConfirm: true
     property string errorText: ""
+    property string cancelText: confirmControls.cancel
 
     signal confirmed
 
@@ -27,6 +28,7 @@ AuroraDialog {
         objectName: "confirm-consequence"
         width: parent ? parent.width : implicitWidth
         text: dialog.consequence
+        textFormat: Text.PlainText
         color: dialog.contract.textPrimaryColor
         font.family: dialog.contract.bodyFontFamily
         font.pixelSize: dialog.contract.typeBody
@@ -46,7 +48,7 @@ AuroraDialog {
             contract: dialog.contract
             controlId: dialog.controlId + "-cancel"
             kind: AuroraButton.Quiet
-            text: confirmControls.cancel
+            text: dialog.cancelText
             description: dialog.consequence
             onClicked: dialog.close()
         },

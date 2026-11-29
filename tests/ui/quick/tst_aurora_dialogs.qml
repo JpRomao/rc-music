@@ -87,6 +87,7 @@ TestCase {
             property bool confirmEnabled: true
             property bool closesOnConfirm: true
             property string errorText: ""
+            property string cancelText: ""
             width: 960
             height: 640
             visible: true
@@ -102,6 +103,10 @@ TestCase {
                 confirmEnabled: host.confirmEnabled
                 closesOnConfirm: host.closesOnConfirm
                 errorText: host.errorText
+                Component.onCompleted: {
+                    if (host.cancelText.length > 0)
+                        cancelText = host.cancelText;
+                }
             }
         }
     }
@@ -418,6 +423,36 @@ TestCase {
         // O Popup não carrega Accessible: a consequência vai para os dois botões.
         compare(child(h.dialog, "kick-cancel").Accessible.description, "Ana sai da sala agora.");
         compare(child(h.dialog, "kick-confirm").Accessible.description, "Ana sai da sala agora.");
+    }
+    function test_confirmCanNameItsCancel() {
+        const h = openConfirm({
+            controlId: "back",
+            cancelText: "Voltar"
+        });
+        const cancel = child(h.dialog, "back-cancel");
+        compare(cancel.text, "Voltar");
+        compare(cancel.Accessible.name, "Voltar");
+        const spy = createTemporaryObject(spyComponent, testCase, {
+            target: h.dialog,
+            signalName: "confirmed"
+        });
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !h.dialog.visible);
+        compare(spy.count, 0);
+        const d = openConfirm({
+            controlId: "plain"
+        });
+        compare(child(d.dialog, "plain-cancel").text, "Cancelar");
+        compare(child(d.dialog, "plain-cancel").Accessible.name, "Cancelar");
+    }
+    function test_confirmConsequenceShowsMarkupLiterally() {
+        const h = openConfirm({
+            controlId: "literal",
+            consequence: "<b>x</b>"
+        });
+        const text = child(h.dialog, "confirm-consequence");
+        compare(text.textFormat, Text.PlainText);
+        compare(text.text, "<b>x</b>");
     }
     function test_cancelAndEscDoNotConfirm_data() {
         return [

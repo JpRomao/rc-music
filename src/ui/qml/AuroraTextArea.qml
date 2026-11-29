@@ -17,6 +17,10 @@ ColumnLayout {
     property alias text: area.text
     property alias placeholderText: area.placeholderText
     property int visibleLines: 4
+    // Read-only keeps the focus, the selection and copy, and takes no typing, paste or cut.
+    property bool readOnly: false
+    // Wrapping breaks long lines at the frame, so no horizontal bar shows; the default keeps one line per row.
+    property bool wraps: false
     readonly property alias input: area
 
     activeFocusOnTab: false
@@ -61,9 +65,11 @@ ColumnLayout {
             activeFocusOnTab: true
             hoverEnabled: true
             opacity: interaction.opacity
-            wrapMode: TextEdit.NoWrap
+            wrapMode: root.wraps ? TextEdit.Wrap : TextEdit.NoWrap
+            readOnly: root.readOnly
             // The placeholder must not set the width of the empty box: it is elided inside the frame instead.
-            implicitWidth: contentWidth + leftPadding + rightPadding
+            // Wrapping takes the width of the frame, so the content cannot size it.
+            implicitWidth: root.wraps ? leftPadding + rightPadding : contentWidth + leftPadding + rightPadding
             // The frame draws the field; Basic high contrast would add a second border inside it.
             background: null
             font.family: root.contract.bodyFontFamily
@@ -88,6 +94,14 @@ ColumnLayout {
                 event.accepted = true;
             }
         }
+    }
+
+    // The frame takes its width from the layout, so wrapped content cannot size it (the width would feed back into the wrapping).
+    Binding {
+        when: root.wraps
+        target: frame
+        property: "implicitWidth"
+        value: 0
     }
 
     FontMetrics {

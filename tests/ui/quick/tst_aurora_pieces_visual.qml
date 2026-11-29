@@ -202,6 +202,22 @@ TestCase {
                         placeholderText: "Links"
                         Layout.preferredWidth: 260
                     }
+                    AuroraTextArea {
+                        contract: testCase.contract
+                        controlId: "g-textarea-readonly"
+                        label: "Informações"
+                        text: "Fonte: exemplo.test"
+                        readOnly: true
+                        wraps: true
+                        Layout.preferredWidth: 260
+                    }
+                    AuroraIconCircle {
+                        objectName: "g-icon-circle-small"
+                        contract: testCase.contract
+                        iconName: "hourglass"
+                        diameter: 40
+                        iconSize: 20
+                    }
                     AuroraSelect {
                         contract: testCase.contract
                         controlId: "g-select"
@@ -433,6 +449,10 @@ TestCase {
         verify(missing);
         verify(findChild(missing, "playlist-entry-locate").visible);
         verify(findChild(findChild(gallery, "g-mosaic"), "playlist-mosaic-tile-3").width > 0);
+        const smallCircle = findChild(gallery, "g-icon-circle-small");
+        verify(smallCircle);
+        compare(smallCircle.width, 40);
+        verify(findChild(gallery, "g-textarea-readonly").readOnly);
         // Principal focado: copia o anel enquanto ele tem o foco e devolve o foco ao campo.
         win.focusPrimary.forceActiveFocus(Qt.TabFocusReason);
         verify(findChild(win.focusPrimary, "focus-ring").visible);

@@ -36,6 +36,7 @@ Row {
     Text {
         objectName: "feedback-text"
         text: root.text
+        textFormat: Text.PlainText
         color: root.inkColor
         font.family: root.contract.bodyFontFamily
         font.pixelSize: root.contract.typeCaption

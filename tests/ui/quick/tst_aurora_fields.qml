@@ -502,6 +502,51 @@ TestCase {
         });
         verify(six > child(b, "textarea-frame").height);
     }
+    function test_readOnlyTextAreaSelectsAndCopiesButNeverEdits() {
+        const a = hostArea({
+            label: "Informações",
+            text: "https://exemplo.test/a",
+            readOnly: true
+        });
+        compare(a.readOnly, true);
+        compare(a.input.readOnly, true);
+        verify(a.input.activeFocusOnTab);
+        a.input.forceActiveFocus(Qt.TabFocusReason);
+        keyClick("x");
+        keyClick(Qt.Key_Backspace);
+        keyClick(Qt.Key_Delete);
+        keyClick(Qt.Key_V, Qt.ControlModifier);
+        keyClick(Qt.Key_X, Qt.ControlModifier);
+        compare(a.text, "https://exemplo.test/a");
+        keyClick(Qt.Key_A, Qt.ControlModifier);
+        compare(a.input.selectedText, "https://exemplo.test/a");
+        keyClick(Qt.Key_C, Qt.ControlModifier);
+        compare(a.text, "https://exemplo.test/a");
+        const writable = hostArea({
+            label: "Links"
+        });
+        compare(writable.readOnly, false);
+    }
+    function test_textAreaCanWrap() {
+        const long = "uma linha muito mais larga do que o campo de trezentos pixels, que só cabe se quebrar";
+        const plain = hostArea({
+            label: "Links",
+            text: long
+        });
+        compare(plain.wraps, false);
+        compare(plain.input.wrapMode, TextEdit.NoWrap);
+        compare(plain.input.lineCount, 1);
+        const wrapped = hostArea({
+            label: "Links",
+            text: long,
+            wraps: true
+        });
+        compare(wrapped.input.wrapMode, TextEdit.Wrap);
+        tryVerify(() => wrapped.input.lineCount > 1);
+        const bar = child(wrapped, "textarea-frame").ScrollBar.horizontal;
+        tryVerify(() => !bar.visible || bar.size >= 1);
+        verify(wrapped.input.contentWidth <= child(wrapped, "textarea-frame").width);
+    }
     function test_tabLeavesTheTextArea() {
         const w = createTemporaryObject(areaBetweenButtonsHostComponent, testCase);
         verify(w);

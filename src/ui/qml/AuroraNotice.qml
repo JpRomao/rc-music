@@ -31,7 +31,7 @@ Control {
     signal secondaryTriggered
     signal moreRequested(Item opener)
 
-    readonly property string iconName: tone === AuroraNotice.Error ? "warning-circle" : (tone === AuroraNotice.Info ? "info" : "warning")
+    property string iconName: tone === AuroraNotice.Error ? "warning-circle" : (tone === AuroraNotice.Info ? "info" : "warning")
     readonly property color toneColor: tone === AuroraNotice.Error ? contract.errorColor : (tone === AuroraNotice.Info ? contract.accentColor : contract.warningColor)
 
     ControlsText {
@@ -72,6 +72,7 @@ Control {
                 objectName: "notice-title"
                 visible: text.length > 0
                 text: root.title
+                textFormat: Text.PlainText
                 color: root.contract.textPrimaryColor
                 font.family: root.contract.bodyFontFamily
                 font.pixelSize: root.contract.typeBody
@@ -83,6 +84,7 @@ Control {
                 objectName: "notice-text"
                 visible: text.length > 0
                 text: root.text
+                textFormat: Text.PlainText
                 color: root.contract.textPrimaryColor
                 font.family: root.contract.bodyFontFamily
                 font.pixelSize: root.contract.typeBody
