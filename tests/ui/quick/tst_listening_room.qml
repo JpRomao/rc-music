@@ -334,7 +334,14 @@ TestCase {
         compare(unavailable.iconName, "people");
         compare(unavailable.title, "Ouvir junto não está disponível nesta versão");
         compare(unavailable.hint, "Esta versão do RC Music não inclui o servidor que conecta as salas.");
-        compare(findChild(unavailable, "empty-title").text, "Ouvir junto não está disponível nesta versão");
+        // The page is always created next to the home: its title and hint must not answer for the home's
+        // empty-title and empty-hint.
+        compare(unavailable.titleObjectName, "room-unavailable-title");
+        compare(unavailable.hintObjectName, "room-unavailable-hint");
+        compare(findChild(unavailable, "room-unavailable-title").text, "Ouvir junto não está disponível nesta versão");
+        compare(findChild(unavailable, "room-unavailable-hint").text, "Esta versão do RC Music não inclui o servidor que conecta as salas.");
+        verify(!findChild(unavailable, "empty-title"));
+        verify(!findChild(unavailable, "empty-hint"));
         compare(unavailable.primaryActionText, "");
         compare(unavailable.secondaryActionText, "");
         verify(!unavailable.primaryButton.visible);

@@ -13,6 +13,10 @@ ColumnLayout {
     property string hint
     property string primaryActionText
     property string secondaryActionText
+    // Nomes do título e da dica. Um estado vazio sempre criado ao lado de outro, como o da sala ao lado da casa,
+    // troca os dois para não responder pelo nome do outro.
+    property string titleObjectName: "empty-title"
+    property string hintObjectName: "empty-hint"
     property alias primaryButton: primary
     property alias secondaryButton: secondary
 
@@ -30,7 +34,7 @@ ColumnLayout {
         Layout.bottomMargin: 8
     }
     Text {
-        objectName: "empty-title"
+        objectName: root.titleObjectName
         text: root.title
         color: root.contract.textPrimaryColor
         font.family: root.contract.headingFontFamily
@@ -42,7 +46,7 @@ ColumnLayout {
         Layout.fillWidth: true
     }
     Text {
-        objectName: "empty-hint"
+        objectName: root.hintObjectName
         visible: text.length > 0
         text: root.hint
         color: root.contract.textSecondaryColor

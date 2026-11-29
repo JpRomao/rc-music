@@ -415,6 +415,9 @@ PageSurface {
             visible: !root.available
             contract: root.contract
             controlId: "room-unavailable"
+            // The page is always created next to the home: its title must not answer for the home's empty-title.
+            titleObjectName: controlId + "-title"
+            hintObjectName: controlId + "-hint"
             iconName: "people"
             title: roomText.unavailable
             hint: roomText.unavailableHint

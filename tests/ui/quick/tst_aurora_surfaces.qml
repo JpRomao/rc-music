@@ -276,6 +276,24 @@ TestCase {
         compare(spy.count, 1);
         verify(!child(e, "queue-empty-secondary").visible);
     }
+    // O título e a dica se chamam empty-title e empty-hint; um estado vazio que fica sempre criado ao lado de outro
+    // troca os nomes, para que a busca por nome na janela ache o que está na tela.
+    function test_emptyStateTitleAndHintNamesCanChange() {
+        const e = open(emptyHost, {
+            title: "A fila está vazia",
+            hint: "Adicione arquivos para começar."
+        });
+        compare(e.titleObjectName, "empty-title");
+        compare(e.hintObjectName, "empty-hint");
+        compare(child(e, "empty-title").text, "A fila está vazia");
+        compare(child(e, "empty-hint").text, "Adicione arquivos para começar.");
+        e.titleObjectName = "queue-empty-title";
+        e.hintObjectName = "queue-empty-hint";
+        compare(child(e, "queue-empty-title").text, "A fila está vazia");
+        compare(child(e, "queue-empty-hint").text, "Adicione arquivos para começar.");
+        verify(!findChild(e, "empty-title"));
+        verify(!findChild(e, "empty-hint"));
+    }
     function test_emptyStateHighContrast() {
         const e = open(emptyHost, {
             iconName: "queue",
