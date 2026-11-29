@@ -14,8 +14,6 @@ Rectangle {
     readonly property real padding: 20
     // Largura útil, entre as margens internas.
     readonly property real contentWidth: Math.max(0, width - 2 * padding)
-    // Folga do anel de foco: 2 px mais o anel.
-    readonly property real ringBleed: 2 + contract.focusRingWidth
 
     objectName: controlId
     implicitWidth: column.implicitWidth + 2 * padding

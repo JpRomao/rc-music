@@ -73,7 +73,7 @@ PageSurface {
     embedded: true
     padding: 0
     // The page scrolls to the focused control with room for its focus ring.
-    revealMargin: contract.focusRingWidth + 2
+    revealMargin: ringBleed
     focus: true
     onSurfaceOpened: {
         if (role === 0)
