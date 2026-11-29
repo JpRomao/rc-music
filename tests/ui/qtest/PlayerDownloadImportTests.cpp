@@ -5,6 +5,7 @@
 #include "adapters/QtJsonWindowsSessionStore.hpp"
 #include "m0/adapters/SingleWorkerSessionWriter.hpp"
 #endif
+#include "presentation/DownloadApplicationBinding.hpp"
 #include "presentation/PlayerDownloadImport.hpp"
 #include "presentation/PlayerPresenter.hpp"
 #include "presentation/PlayerPresenterTestAccess.hpp"
@@ -500,6 +501,7 @@ class PlayerDownloadImportTests final : public QObject {
 #ifdef Q_OS_WIN
     void durableRealStoreKeepsQueueAndReceiptsTogether_data();
     void durableRealStoreKeepsQueueAndReceiptsTogether();
+    void activityNoticeSaysTheRetiredReceiptsWaitForTheSessionSave();
 #endif
 };
 
@@ -1366,6 +1368,43 @@ void PlayerDownloadImportTests::retiredReceiptReleasesCapacityOnlyAfterSavedWith
     h.writer.complete(SessionSaveStatus::Saved);
     h.poll();
 }
+
+#ifdef Q_OS_WIN
+// The Activity notice of a retirement the session could not save names the action that saves it again.
+void PlayerDownloadImportTests::activityNoticeSaysTheRetiredReceiptsWaitForTheSessionSave() {
+    const auto old_path = publishedPath();
+    LocalFileQueue stored_queue;
+    QVERIFY(stored_queue.append({old_path}));
+    const SessionSnapshot initial{.queue = stored_queue.snapshot(),
+                                  .download_import_receipts = {{.job_id = "old", .source_path = old_path}}};
+    DurableHarness h(initial, SessionLoadStatus::Loaded, false);
+    PlayerDownloadImport importer(h.presenter, {.max_receipts = 1}, PlayerDownloadImportPersistence::Session);
+    const std::vector<std::string> archived{"old"};
+    importer.retireArchivedReceipts(archived);
+    QVERIFY(h.writer.active);
+    h.writer.complete(SessionSaveStatus::Failed, true);
+    h.poll();
+    QVERIFY(h.presenter.downloadImportRetirementPending());
+    QCOMPARE(h.presenter.preferenceWarning(), PlayerPresenter::PreferenceWarning::SaveFailed);
+    QCOMPARE(h.presenter.persistenceWarningScope(), PlayerPresenter::PersistenceWarningScope::SessionPersistence);
+
+    ImportExecution execution;
+    RecoveredImportIdentity identity;
+    RecoveredImportCheckpointIo io;
+    DownloadService service(execution, importer, "activity", {}, &identity);
+    DownloadAdmissionController controller(service, io);
+    DownloadApplicationBinding binding(h.presenter, controller, service,
+                                       {.shutdown = [] {}, .stopped = [] { return true; }},
+                                       {.now_ms = [] { return std::int64_t{0}; }, .automatic_polling = false});
+    QVERIFY(binding.start());
+    binding.poll();
+    QCOMPARE(controller.state(), DownloadAdmissionControllerState::Ready);
+    QCOMPARE(binding.statusText(),
+             QStringLiteral("Aguardando a sessão confirmar a liberação de vagas para importação"));
+    QCOMPARE(binding.warningText(), QStringLiteral("As vagas para adicionar à fila continuam reservadas. Use Tentar "
+                                                   "salvar novamente no aviso sobre a sessão."));
+}
+#endif
 
 void PlayerDownloadImportTests::overlappingReceiptRetirementsKeepPendingImportsAndNewQueueEdits() {
     const auto first = publishedPath(u8"First.mp3");

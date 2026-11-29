@@ -791,6 +791,10 @@ class DownloadApplicationBindingTests final : public QObject {
         QVERIFY(!h.binding.setDownloadDirectory(QUrl("https://synthetic.example.test/path")));
         QVERIFY(!h.binding.setDownloadDirectory(QUrl("https://synthetic.example.test/other")));
         QVERIFY(h.binding.downloadDirectoryProblem());
+        QCOMPARE(
+            h.binding.downloadDirectoryStatus(),
+            QStringLiteral("Escolha uma pasta deste computador em que o RC Music possa gravar, na mesma unidade da "
+                           "pasta de downloads padrão."));
         QVERIFY(h.binding.setDownloadDirectory(QUrl::fromLocalFile(selected)));
         QVERIFY(h.binding.downloadDirectoryPending());
         QVERIFY(!h.binding.downloadDirectoryProblem());
@@ -806,7 +810,10 @@ class DownloadApplicationBindingTests final : public QObject {
         QTRY_VERIFY(!h.binding.downloadDirectoryPending());
         QCOMPARE(h.binding.downloadDirectory(), QUrl::fromLocalFile(selected));
         QCOMPARE(destination, selected);
-        QVERIFY(!h.binding.downloadDirectoryStatus().isEmpty());
+        QCOMPARE(
+            h.binding.downloadDirectoryStatus(),
+            QStringLiteral("Escolha uma pasta deste computador em que o RC Music possa gravar, na mesma unidade da "
+                           "pasta de downloads padrão."));
         QVERIFY(h.binding.downloadDirectoryProblem());
         QVERIFY(h.binding.openDownloadDirectory());
         QTRY_COMPARE(opened.urls, QList<QUrl>{QUrl::fromLocalFile(selected)});
@@ -896,9 +903,15 @@ class DownloadApplicationBindingTests final : public QObject {
         QTest::addColumn<int>("requests");
         QTest::addColumn<bool>("exact_bytes");
         QTest::addColumn<QString>("reason");
-        QTest::newRow("requests") << 4 << 1 << false << QStringLiteral("limite de downloads");
-        QTest::newRow("jobs") << 1 << 3 << false << QStringLiteral("limite de itens");
-        QTest::newRow("bytes") << 4 << 3 << true << QStringLiteral("limite de dados");
+        QTest::newRow("requests")
+            << 4 << 1 << false
+            << QStringLiteral("O histórico chegou ao limite de downloads. Arquive os encerrados para pedir novos.");
+        QTest::newRow("jobs") << 1 << 3 << false
+                              << QStringLiteral(
+                                     "O histórico chegou ao limite de itens. Arquive os encerrados para pedir novos.");
+        QTest::newRow("bytes") << 4 << 3 << true
+                               << QStringLiteral(
+                                      "O histórico chegou ao limite de dados. Arquive os encerrados para pedir novos.");
     }
     void historyCapacityWarningsIdentifyTheExhaustedQuota() {
         QFETCH(int, jobs);
@@ -917,7 +930,7 @@ class DownloadApplicationBindingTests final : public QObject {
         QCOMPARE(h.controller.begin(request).state, DownloadAdmissionState::Pending);
         h.io.saved();
         h.binding.poll();
-        QVERIFY2(h.binding.warningText().contains(reason), qPrintable(h.binding.warningText()));
+        QCOMPARE(h.binding.warningText(), reason);
         QCOMPARE(h.execution.starts, 1);
         QCOMPARE(h.binding.jobsModel()->rowCount(), 1);
     }
@@ -1517,7 +1530,9 @@ class DownloadApplicationBindingTests final : public QObject {
         QCOMPARE(h.validation.shutdowns, 1);
         QVERIFY(!h.binding.validateMedia(QStringLiteral("old-1")));
         QVERIFY(!h.reviewValue(DownloadJobsModel::CanValidateMediaRole).toBool());
-        QVERIFY(!h.binding.warningText().isEmpty());
+        QCOMPARE(h.binding.warningText(),
+                 QStringLiteral("A validação do MP3 foi interrompida. Reinicie o RC Music para verificar novamente; "
+                                "não há confirmação de que a faixa entrou na fila nem de que o arquivo foi liberado."));
         h.validation.throw_start = h.validation.throw_poll = h.validation.throw_release = false;
         h.validation.complete(DownloadRecoveryValidationOutcome::Released);
         h.binding.poll();
@@ -2034,6 +2049,9 @@ class DownloadApplicationBindingTests final : public QObject {
         QCOMPARE(h.review.requests.size(), std::size_t{1});
         QCOMPARE(h.review.shutdowns, 1);
         QVERIFY(h.reviewValue(DownloadJobsModel::ReviewTextRole).toString().contains(QStringLiteral("Reinicie")));
+        QCOMPARE(h.binding.warningText(),
+                 QStringLiteral("A verificação de arquivos foi interrompida. Reinicie o RC Music para tentar "
+                                "novamente. Nada foi apagado."));
         h.review.throw_start = false;
         h.review.throw_poll = false;
         h.review.complete(DownloadRecoveryReviewOutcome::OwnedFinalCandidate);
@@ -2162,6 +2180,7 @@ class DownloadApplicationBindingTests final : public QObject {
         h.io.loaded({.status = DownloadCheckpointLoadStatus::Unreadable});
         h.binding.poll();
         QCOMPARE(h.controller.state(), DownloadAdmissionControllerState::Blocked);
+        QCOMPARE(h.binding.warningText(), QStringLiteral("Não foi possível conferir o histórico. Nada foi apagado."));
         QVERIFY(h.binding.canRetryStartup());
         QVERIFY(h.binding.retryStartup());
         QCOMPARE(h.io.loads.size(), std::size_t{2});

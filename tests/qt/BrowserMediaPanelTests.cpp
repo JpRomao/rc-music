@@ -354,6 +354,13 @@ class BrowserMediaPanelTests final : public QObject {
         QCOMPARE(submission.requests.size(), std::size_t{1});
         QVERIFY(!showsAccepted(h));
     }
+    void downloadToolTipSaysWhatTheButtonDoes() {
+        Submission submission;
+        Harness h{false};
+        h.panel.setDownloadSubmission(&submission);
+        QVERIFY(h.load());
+        QCOMPARE(h.download()->toolTip(), QStringLiteral("Conferir novamente e enviar a seleção para download."));
+    }
     void submissionHintsNameTheActivity_data() {
         QTest::addColumn<int>("error");
         QTest::addColumn<QString>("expected");

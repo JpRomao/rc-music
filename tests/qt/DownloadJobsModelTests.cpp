@@ -1276,6 +1276,73 @@ class DownloadJobsModelTests final : public QObject {
             const auto text = value(h.model, DownloadJobsModel::ValidationTextRole).toString();
             QVERIFY2(!text.isEmpty() && !saysImport(text), qPrintable(text));
         }
+        {
+            // Released comes only after a release; ImportReady never reaches the model and shares Validated's text.
+            RecoveryModelHarness h;
+            QVERIFY(h.restored);
+            h.model.setValidationAvailable(true);
+            QVERIFY(h.reviewed(QStringLiteral("previous-1"), DownloadRecoveryReviewOutcome::OwnedFinalCandidate));
+            QVERIFY(h.model.beginValidation(QStringLiteral("previous-1")));
+            QVERIFY(
+                h.model.finishValidation(QStringLiteral("previous-1"), DownloadRecoveryValidationOutcome::Validated));
+            QVERIFY(h.model.beginValidationRelease(QStringLiteral("previous-1")));
+            QVERIFY(
+                h.model.finishValidation(QStringLiteral("previous-1"), DownloadRecoveryValidationOutcome::Released));
+            const auto text = value(h.model, DownloadJobsModel::ValidationTextRole).toString();
+            QVERIFY2(!text.isEmpty() && !saysImport(text), qPrintable(text));
+            QVERIFY(!h.model.finishValidation(QStringLiteral("previous-1"),
+                                              DownloadRecoveryValidationOutcome::ImportReady));
+        }
+    }
+
+    void recoveryTextsSayNothingWasDeleted_data() {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<int>("outcome");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("review conflict")
+            << QStringLiteral("review") << static_cast<int>(DownloadRecoveryReviewOutcome::Conflict)
+            << QStringLiteral("Os arquivos não batem com o histórico. Nada foi apagado; não use este resultado como "
+                              "um áudio validado. Você pode verificar novamente.");
+        QTest::newRow("review unreadable")
+            << QStringLiteral("review") << static_cast<int>(DownloadRecoveryReviewOutcome::Unreadable)
+            << QStringLiteral("Não foi possível verificar os arquivos. Nada foi apagado; verifique o acesso às pastas "
+                              "e tente novamente.");
+        QTest::newRow("review history invalid")
+            << QStringLiteral("review") << static_cast<int>(DownloadRecoveryReviewOutcome::HistoryInvalid)
+            << QStringLiteral("O histórico de arquivos não pôde ser validado. Nada foi apagado; não remova os dados "
+                              "para tentar recuperar este áudio.");
+        QTest::newRow("review history future")
+            << QStringLiteral("review") << static_cast<int>(DownloadRecoveryReviewOutcome::HistoryFuture)
+            << QStringLiteral("O histórico de arquivos pertence a uma versão mais nova. Nada foi apagado; use uma "
+                              "versão compatível do RC Music.");
+        QTest::newRow("review unreadable while the review is unavailable")
+            << QStringLiteral("unavailable") << static_cast<int>(DownloadRecoveryReviewOutcome::Unreadable)
+            << QStringLiteral("Não foi possível verificar os arquivos. Reinicie o RC Music antes de tentar novamente. "
+                              "Nada foi apagado.");
+        QTest::newRow("validation unreadable")
+            << QStringLiteral("validation") << static_cast<int>(DownloadRecoveryValidationOutcome::Unreadable)
+            << QStringLiteral("Não foi possível validar o arquivo. Verifique o acesso às pastas e tente novamente; "
+                              "nada foi adicionado à fila.");
+    }
+    void recoveryTextsSayNothingWasDeleted() {
+        QFETCH(QString, kind);
+        QFETCH(int, outcome);
+        QFETCH(QString, expected);
+        const auto id = QStringLiteral("previous-1");
+        RecoveryModelHarness h;
+        QVERIFY(h.restored);
+        if (kind == QStringLiteral("validation")) {
+            h.model.setValidationAvailable(true);
+            QVERIFY(h.reviewed(id, DownloadRecoveryReviewOutcome::OwnedFinalCandidate));
+            QVERIFY(h.model.beginValidation(id));
+            QVERIFY(h.model.finishValidation(id, static_cast<DownloadRecoveryValidationOutcome>(outcome)));
+            QCOMPARE(value(h.model, DownloadJobsModel::ValidationTextRole).toString(), expected);
+            return;
+        }
+        QVERIFY(h.reviewed(id, static_cast<DownloadRecoveryReviewOutcome>(outcome)));
+        if (kind == QStringLiteral("unavailable"))
+            h.model.setReviewUnavailable();
+        QCOMPARE(value(h.model, DownloadJobsModel::ReviewTextRole).toString(), expected);
     }
 
     void reviewAndValidationTextsGiveTheExactNewGuidance() {
