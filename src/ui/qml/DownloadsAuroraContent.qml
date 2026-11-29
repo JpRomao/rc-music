@@ -26,6 +26,8 @@ ColumnLayout {
     readonly property var jobsList: jobsListView
     required property var panel
 
+    // Room for the focus ring of the controls at the edges: the page viewport clips what passes it.
+    readonly property real ringBleed: 2 + root.panel.contract.focusRingWidth
     readonly property bool lyricsBusy: root.panel.lyricsAvailable && root.panel.lyricsBackend.busy === true
     readonly property int attention: {
         if (root.panel.retryFinalSaveAvailable)
@@ -334,6 +336,9 @@ ColumnLayout {
 
     PageHeader {
         Layout.fillWidth: true
+        Layout.topMargin: root.ringBleed
+        Layout.leftMargin: root.ringBleed
+        Layout.rightMargin: root.ringBleed
         contract: root.panel.contract
         eyebrow: navigationLabels.activityEyebrow
         title: navigationLabels.activity
@@ -366,6 +371,8 @@ ColumnLayout {
         Accessible.name: text
         Accessible.role: Accessible.StaticText
         Layout.fillWidth: true
+        Layout.leftMargin: root.ringBleed
+        Layout.rightMargin: root.ringBleed
         color: root.panel.contract.textSecondaryColor
         font.family: root.panel.contract.bodyFontFamily
         font.pixelSize: root.panel.contract.typeCaption
@@ -380,6 +387,8 @@ ColumnLayout {
         Accessible.name: text
         Accessible.role: Accessible.StaticText
         Layout.fillWidth: true
+        Layout.leftMargin: root.ringBleed
+        Layout.rightMargin: root.ringBleed
         color: root.panel.contract.textSecondaryColor
         font.family: root.panel.contract.bodyFontFamily
         font.pixelSize: root.panel.contract.typeCaption
@@ -390,17 +399,21 @@ ColumnLayout {
         wrapMode: Text.Wrap
     }
     AuroraFeedback {
+        Layout.leftMargin: root.ringBleed
+        Layout.rightMargin: root.ringBleed
         objectName: "downloads-folder-feedback"
         contract: root.panel.contract
         // The binding says whether the message reports a failure; the success message gets the success tone.
         tone: root.panel.downloads !== null && root.panel.downloads.downloadDirectoryProblem === true ? AuroraFeedback.Error : AuroraFeedback.Success
-        maximumWidth: root.width
+        maximumWidth: root.width - 2 * root.ringBleed
         text: root.panel.openFolderAvailable && typeof root.panel.downloads.downloadDirectoryStatus === "string" ? root.panel.downloads.downloadDirectoryStatus : ""
     }
     AuroraNotice {
         id: attention
 
         Layout.fillWidth: true
+        Layout.leftMargin: root.ringBleed
+        Layout.rightMargin: root.ringBleed
         contract: root.panel.contract
         controlId: "downloads-attention"
         visible: root.attentionShown
@@ -429,6 +442,8 @@ ColumnLayout {
     Flow {
         objectName: "downloads-toolbar"
         Layout.fillWidth: true
+        Layout.leftMargin: root.ringBleed
+        Layout.rightMargin: root.ringBleed
         spacing: 8
         visible: root.panel.downloads !== null
 
@@ -494,6 +509,8 @@ ColumnLayout {
         Accessible.role: Accessible.List
         Layout.fillHeight: true
         Layout.fillWidth: true
+        Layout.leftMargin: root.ringBleed
+        Layout.rightMargin: root.ringBleed
         Layout.minimumHeight: scrollsItself ? minimum : Math.max(contentHeight, minimum)
         Layout.preferredHeight: Layout.minimumHeight
         activeFocusOnTab: true

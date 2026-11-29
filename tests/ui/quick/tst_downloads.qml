@@ -2448,6 +2448,47 @@ TestCase {
         compare(downloads.archives, 0);
         verify(!findChild(shell, "downloads-archive-confirmation").visible);
     }
+    function test_edgeControlsKeepTheirFocusRingInView_data() {
+        return [
+            {
+                tag: "720x520",
+                width: 720,
+                height: 520,
+                wraps: true
+            },
+            {
+                tag: "1440x900",
+                width: 1440,
+                height: 900,
+                wraps: false
+            }
+        ];
+    }
+    // The page viewport clips what passes its edges: the ring of a control at an edge must still be whole.
+    function test_edgeControlsKeepTheirFocusRingInView(data) {
+        addJob("done", "completed", "Concluído", false, false, false, 1);
+        downloads.canArchiveSettled = true;
+        shell.width = data.width;
+        shell.height = data.height;
+        const panel = openDownloads();
+        const viewport = findChild(panel, "page-viewport");
+        const filters = findChild(shell, "downloads-filters");
+        const archive = findChild(shell, "downloads-archive");
+        // The narrow window wraps the archive action to a line of its own, against the left edge.
+        compare(archive.y > filters.y, data.wraps);
+        for (const name of ["downloads-open-folder", "downloads-archive"]) {
+            const control = findChild(shell, name);
+            control.forceActiveFocus(Qt.TabFocusReason);
+            tryCompare(control, "activeFocus", true);
+            verify(waitForPolish(shell));
+            const ring = findChild(control, "focus-ring");
+            tryCompare(ring, "visible", true);
+            tryVerify(() => {
+                const p = ring.mapToItem(viewport, 0, 0);
+                return p.x >= -0.5 && p.y >= -0.5 && p.x + ring.width <= viewport.width + 0.5 && p.y + ring.height <= viewport.height + 0.5;
+            }, 2000, name + " keeps its whole ring in view");
+        }
+    }
     function test_emptyActivityUsesTheEmptyState() {
         openDownloads();
         const empty = findChild(shell, "downloads-empty");
