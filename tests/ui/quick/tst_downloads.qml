@@ -3316,7 +3316,8 @@ TestCase {
                         tag: scene + "-" + size[0] + "-" + (dark ? "dark" : "light"),
                         scene: scene,
                         width: size[0],
-                        height: size[1],
+                        // The wide list shows its five downloads whole: the window is taller than the others.
+                        height: scene === "list" && size[0] === 1440 ? 1040 : size[1],
                         dark: dark
                     });
                 }
@@ -3363,6 +3364,7 @@ TestCase {
             openDownloads();
             compare(findChild(shell, "downloads-attention").tone, AuroraNotice.Info, "the lyrics notice");
             compare(shownChips(rowAt(3)), ["ready", "queue", "library"]);
+            compare(rowAt(4).statusText, "Aguardando");
             const list = findChild(shell, "downloads-list");
             list.forceActiveFocus(Qt.TabFocusReason);
             tryCompare(list, "activeFocus", true);
@@ -3373,6 +3375,15 @@ TestCase {
             const failed = list.currentItem;
             verify(failed.cursorFocused && findChild(failed, "focus-ring").visible, "the failed download is the current card");
             compare(failed.primaryControl.text, "Tentar novamente");
+            if (data.width === 1440) {
+                compare(list.count, 5);
+                verify(list.contentHeight <= list.height, "the five downloads fit the list: " + list.contentHeight + " of " + list.height);
+                for (let index = 0; index < list.count; ++index) {
+                    const card = list.itemAtIndex(index);
+                    const top = card.mapToItem(list, 0, 0).y;
+                    verify(top >= 0 && top + card.height <= list.height, "card " + index + " is whole");
+                }
+            }
         } else if (data.scene === "menu") {
             addJob("live", "downloading", "Baixando · 30%", true, false, false, 0.3);
             jobs.setProperty(0, "title", "Lia Campos — Maré de Vidro (ao vivo)");
