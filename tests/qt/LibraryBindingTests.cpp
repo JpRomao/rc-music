@@ -479,6 +479,26 @@ class LibraryBindingTests final : public QObject {
         QTRY_COMPARE(h.binding.count(), 1);
         QCOMPARE(h.binding.playingRecordId(), QString{});
     }
+    void recordForPathFindsOnlyConfirmedRecordsByExactPath() {
+        Harness h;
+        const std::filesystem::path path{L"C:/Música/日本 %1.mp3"};
+        // Before loading nothing is known.
+        QVERIFY(h.binding.recordForPath(QStringLiteral("C:/Música/日本 %1.mp3")).isEmpty());
+        h.store->setLoaded({.snapshot = {{{7, path, "Canção", "Lia Campos", "", 1'000, true}}, 8},
+                            .status = LibraryLoadStatus::Loaded});
+        h.startAndWait();
+        const auto found = h.binding.recordForPath(QStringLiteral("C:/Música/日本 %1.mp3"));
+        QCOMPARE(found.value("recordId").toString(), QStringLiteral("7"));
+        QCOMPARE(found.value("title").toString(), QStringLiteral("Canção"));
+        QCOMPARE(found.value("artist").toString(), QStringLiteral("Lia Campos"));
+        QVERIFY(found.value("available").toBool());
+        // Another case or separator is another path, as for playingRecordId.
+        QVERIFY(h.binding.recordForPath(QStringLiteral("c:/música/日本 %1.mp3")).isEmpty());
+        QVERIFY(h.binding.recordForPath(QStringLiteral("C:\\Música\\日本 %1.mp3")).isEmpty());
+        QVERIFY(h.binding.remove(QStringLiteral("7")));
+        QTRY_COMPARE(h.binding.count(), 0);
+        QVERIFY(h.binding.recordForPath(QStringLiteral("C:/Música/日本 %1.mp3")).isEmpty());
+    }
     void repeatingTheSameNowPlayingFileDoesNothing() {
         Harness h;
         h.store->setLoaded(twoRecords());

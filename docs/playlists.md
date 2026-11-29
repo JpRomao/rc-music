@@ -31,6 +31,12 @@ Limitação: a regra "a primeira que abre" só é observável com o backend de t
 
 Abrir uma playlist apenas mostra seu conteúdo. Salvar, editar, renomear ou excluir uma lista não inicia áudio, consulta remota ou download. A persistência da lista não depende da opção de restaurar a sessão do player.
 
+### Capas e arquivos ausentes (camada de apresentação)
+
+Cada item de `PlaylistsBinding::playlists()` traz `coverPaths`: até quatro caminhos distintos, na ordem da playlist, para o mosaico da capa. O valor segue o catálogo salvo e só muda depois do salvamento confirmado.
+
+`LibraryBinding::recordForPath(path)` devolve `{recordId, title, artist, available}` do registro confirmado cujo caminho é exatamente `path` (mesma caixa e mesmo separador) ou um mapa vazio. Não faz E/S: usa o índice por caminho já montado, porque `library.changed` também dispara a cada mudança de filtro. Um arquivo que a Biblioteca não conhece conta como disponível para a página: só um registro conhecido e marcado como indisponível aparece como ausente.
+
 ## Salvamento e erros
 
 O painel mostra a operação de salvamento e só publica a edição nas listas após o reconhecimento **Saved** do store. Enquanto há trabalho ativo, a operação de arquivos roda em um worker e novas edições ficam indisponíveis até sua conclusão; o áudio conserva seu fluxo normal.

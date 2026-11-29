@@ -162,6 +162,29 @@ class PlaylistsBindingTests final : public QObject {
         QCOMPARE(binding.selectedPlaylistId(), QStringLiteral("3"));
         QCOMPARE(store->saves.load() - saves_before, 1);
     }
+    void coverPathsAreTheFirstFourDistinctPaths() {
+        auto store = std::make_shared<Store>();
+        const std::filesystem::path a{L"C:/Música/a.mp3"}, b{L"D:/b.flac"}, c{L"D:/c.flac"}, d{L"D:/d.flac"},
+            e{L"D:/e.flac"};
+        store->disk = {{{{3, "Cheia", {{1, a}, {2, b}, {3, a}, {4, c}, {5, d}, {6, e}}}, {4, "Vazia", {}}}},
+                       PlaylistLoadStatus::Loaded};
+        PlaylistsBinding binding(store, [] { return PlaylistsBinding::Paths{}; }, [](auto) { return true; });
+        load(binding);
+        const auto covers = [&](int index) { return binding.playlists().at(index).toMap().value("coverPaths"); };
+        QCOMPARE(covers(0).toStringList(),
+                 (QStringList{QStringLiteral("C:/Música/a.mp3"), QStringLiteral("D:/b.flac"),
+                              QStringLiteral("D:/c.flac"), QStringLiteral("D:/d.flac")}));
+        QVERIFY(covers(1).isValid());
+        QVERIFY(covers(1).toStringList().isEmpty());
+        // The value follows the saved catalog only.
+        QVERIFY(binding.selectPlaylist(QStringLiteral("4")));
+        store->release = false;
+        QVERIFY(binding.appendToPlaylist(QStringLiteral("4"), {e}));
+        QVERIFY(covers(1).toStringList().isEmpty());
+        store->release = true;
+        QTRY_VERIFY_WITH_TIMEOUT(!binding.busy(), 2000);
+        QCOMPARE(covers(1).toStringList(), QStringList{QStringLiteral("D:/e.flac")});
+    }
     void createPlaylistWithRefusesBlankNamesEmptyPathsAndBusyBindings() {
         auto store = std::make_shared<Store>();
         const std::filesystem::path a{L"C:/Música/a.mp3"};

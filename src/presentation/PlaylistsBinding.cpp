@@ -286,11 +286,21 @@ QString PlaylistsBinding::selectedPlaylistId() const {
 }
 QVariantList PlaylistsBinding::playlists() const {
     QVariantList result;
-    for (const auto& item : impl_->library.snapshot().playlists)
+    for (const auto& item : impl_->library.snapshot().playlists) {
+        // The first four distinct paths, in playlist order, feed the cover mosaic.
+        QStringList covers;
+        for (const auto& entry : item.entries) {
+            if (covers.size() == 4)
+                break;
+            if (const auto text = pathText(entry.source_path); !covers.contains(text))
+                covers.push_back(text);
+        }
         result.push_back(QVariantMap{{"id", QString::number(item.id)},
                                      {"name", QString::fromUtf8(item.name)},
                                      {"count", static_cast<int>(item.entries.size())},
-                                     {"visibleToRoom", item.visibility == PlaylistVisibility::Room}});
+                                     {"visibleToRoom", item.visibility == PlaylistVisibility::Room},
+                                     {"coverPaths", covers}});
+    }
     return result;
 }
 QVariantList PlaylistsBinding::entries() const {

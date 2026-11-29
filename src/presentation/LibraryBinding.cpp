@@ -526,6 +526,36 @@ void LibraryBinding::setNowPlaying(std::optional<std::filesystem::path> path) {
 int LibraryBinding::playingRecordLookups() const { return impl_->playing_lookups; }
 QString LibraryBinding::playingRecordId() const { return impl_->playing_id; }
 bool LibraryBinding::statusProblem() const { return impl_->notice_problem; }
+QVariantMap LibraryBinding::recordForPath(const QString& path) const {
+    // Exact native path against the confirmed catalog; the page calls this per row, so no I/O.
+#ifdef Q_OS_WIN
+    const std::filesystem::path native(path.toStdWString());
+#else
+    const auto utf8 = path.toUtf8();
+    const std::filesystem::path native(std::string(utf8.constData(), static_cast<std::size_t>(utf8.size())));
+#endif
+    const auto found = impl_->id_by_path.find(native.native());
+    if (found == impl_->id_by_path.end())
+        return {};
+    const auto* record = impl_->confirmed.find(found->second);
+    if (!record)
+        return {};
+    const auto utf8_text = [](const std::string& value) {
+        return QString::fromUtf8(value.data(), static_cast<qsizetype>(value.size()));
+    };
+    QString title = utf8_text(record->title);
+    if (title.isEmpty()) {
+#ifdef Q_OS_WIN
+        title = QString::fromStdWString(record->source_path.stem().native());
+#else
+        title = utf8_text(record->source_path.stem().native());
+#endif
+    }
+    return {{"recordId", QString::number(record->id)},
+            {"title", title},
+            {"artist", utf8_text(record->artist)},
+            {"available", record->available}};
+}
 bool LibraryBinding::enqueue(const QString& record_id) {
     const auto id = recordId(record_id);
     const auto* record = id ? impl_->confirmed.find(*id) : nullptr;

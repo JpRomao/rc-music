@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 
 #include <filesystem>
 #include <functional>
@@ -98,6 +99,9 @@ class LibraryBinding final : public QObject {
     [[nodiscard]] QString filterText() const;
     void setFilterText(const QString& text);
     [[nodiscard]] int visibleCount() const;
+    // {recordId, title, artist, available} of the confirmed record whose native path is exactly `path`;
+    // empty when the library does not know the file or is not ready. No I/O.
+    Q_INVOKABLE QVariantMap recordForPath(const QString& path) const;
     // Adds the record's file to the end of the queue without playback.
     Q_INVOKABLE bool enqueue(const QString& record_id);
     // Plays the record's file right after the current track; false when the record is
