@@ -730,10 +730,11 @@ TestCase {
         tryVerify(() => testCase.findAll(testCase.shell.contentItem, "room-member-row", []).some(row => row.visible && row.nickname === nickname), 1000, nickname);
         const dialog = openMemberDialog(nickname);
         let shownWithTheDialog = null;
-        dialog.visibleChanged.connect(() => {
+        const watchHiding = () => {
             if (!dialog.visible && shownWithTheDialog === null)
                 shownWithTheDialog = testCase.popupShown(name);
-        });
+        };
+        dialog.visibleChanged.connect(watchHiding);
         inDialog(dialog, button).forceActiveFocus(Qt.TabFocusReason);
         const before = fakeRoom.calls;
         keyClick(Qt.Key_Return);
@@ -741,6 +742,7 @@ TestCase {
         const confirmation = findChild(shell, name);
         verify(confirmation, name);
         tryCompare(confirmation, "opened", true);
+        dialog.visibleChanged.disconnect(watchHiding);
         compare(shownWithTheDialog, false, "the confirmation opens once the person's dialog has closed");
         verify(!dialog.visible);
         return confirmation;
@@ -756,10 +758,11 @@ TestCase {
         const close = menuItem(menu, "room-host-menu-close");
         verify(close, "room-host-menu-close");
         let shownWithTheMenu = null;
-        menu.visibleChanged.connect(() => {
+        const watchHiding = () => {
             if (!menu.visible && shownWithTheMenu === null)
                 shownWithTheMenu = testCase.popupShown("room-close-confirmation");
-        });
+        };
+        menu.visibleChanged.connect(watchHiding);
         const before = fakeRoom.calls;
         mouseClick(close);
         compare(fakeRoom.calls, before, "nothing happens before the confirmation");
@@ -769,6 +772,7 @@ TestCase {
         const confirmation = findChild(shell, "room-close-confirmation");
         verify(confirmation, "room-close-confirmation");
         tryCompare(confirmation, "opened", true);
+        menu.visibleChanged.disconnect(watchHiding);
         compare(shownWithTheMenu, false, "the confirmation opens once the menu has closed");
         verify(!menu.visible);
         return confirmation;
