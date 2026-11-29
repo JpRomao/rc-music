@@ -1,20 +1,21 @@
 import QtQml
 
 QtObject {
-    readonly property string unavailable: qsTr("Sala indisponível neste build")
-    readonly property string unavailableHint: qsTr("Esta versão do RC Music foi gerada sem o servidor de apresentação da sala.")
+    readonly property string unavailable: qsTr("Ouvir junto não está disponível nesta versão")
+    readonly property string unavailableHint: qsTr("Esta versão do RC Music não inclui o servidor que conecta as salas.")
     readonly property string create: qsTr("Criar sala")
     readonly property string joinStart: qsTr("Entrar com link")
+    readonly property string idleTitle: qsTr("Ouça junto, ao mesmo tempo")
     readonly property string idleHint: qsTr("Crie uma sala e mande o convite, ou cole o link que alguém mandou para você.")
     readonly property string privacyTitle: qsTr("Antes da primeira sala")
-    readonly property string privacyNotice: qsTr("Como em chamadas de voz, os participantes de uma sala ficam sabendo o endereço IP uns dos outros. Só convide quem você conhece.")
+    readonly property string privacyNotice: qsTr("Como em chamadas de voz, quem está na mesma sala consegue ver o endereço IP dos outros. Só convide quem você conhece.")
     readonly property string privacyAccept: qsTr("Entendi")
     readonly property string capacity: qsTr("Quantas pessoas podem entrar")
     readonly property string onePerson: qsTr("1 pessoa")
     readonly property string people: qsTr("%1 pessoas")
     readonly property string duration: qsTr("Duração do convite")
-    readonly property string untilAppCloses: qsTr("Termina quando eu fechar o app")
-    readonly property string untilRevoked: qsTr("Vale até eu revogar")
+    readonly property string untilAppCloses: qsTr("Até você fechar o RC Music")
+    readonly property string untilRevoked: qsTr("Até você cancelar o convite")
     readonly property string open: qsTr("Abrir sala")
     readonly property string back: qsTr("Voltar")
     readonly property string linkField: qsTr("Link de convite")
@@ -105,6 +106,12 @@ QtObject {
     readonly property string uploadOwn: qsTr("Adicionar música minha")
     readonly property string uploadOwnName: qsTr("Adicionar uma música sua à fila da sala")
     readonly property string uploading: qsTr("Enviando sua música…")
+
+    function peopleCount(count) {
+        if (count === 1)
+            return onePerson;
+        return people.arg(count);
+    }
 
     function permissionName(index) {
         switch (index) {

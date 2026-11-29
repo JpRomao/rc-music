@@ -109,7 +109,7 @@ ApplicationWindow {
     readonly property bool seekShortcutsEnabled: arrowShortcutsEnabled && transportShortcutsEnabled && !transport.roomGuest && presenter.seekable && !presenter.seekPreviewActive && !presenter.seekPending
     // S10.1: a guest's transport keys send room intents; the binding refuses each one without its permission.
     readonly property bool roomKeysEnabled: room !== null && room.available && room.role === 2 && navigationShortcutsEnabled
-    readonly property bool inlinePageClosingAllowed: inlinePages && currentPage !== "home" && currentPage !== "queue" && !playlistsPanel.blockingUiOpen && !libraryPanel.blockingUiOpen && !searchPanel.blockingUiOpen && !downloadsPanel.blockingUiOpen && !preferencesPanel.blockingUiOpen && !lyricsPanel.queryOpen && !browserError.visible && !windowNotice.visible && !trackDetailsPanel.visible && !preferencePersistenceNotice.replacementConfirmationOpen && !presenter.exiting && !presenter.selectingAudioFiles && presenter.locatingOccurrenceId.length === 0
+    readonly property bool inlinePageClosingAllowed: inlinePages && currentPage !== "home" && currentPage !== "queue" && !playlistsPanel.blockingUiOpen && !libraryPanel.blockingUiOpen && !searchPanel.blockingUiOpen && !roomPanel.blockingUiOpen && !downloadsPanel.blockingUiOpen && !preferencesPanel.blockingUiOpen && !lyricsPanel.queryOpen && !browserError.visible && !windowNotice.visible && !trackDetailsPanel.visible && !preferencePersistenceNotice.replacementConfirmationOpen && !presenter.exiting && !presenter.selectingAudioFiles && presenter.locatingOccurrenceId.length === 0
     readonly property int homeQueueCount: homeLoader.item ? homeLoader.item.queueCount : 0
     // A menu of the home shelves is open: the window shortcuts stand down for it.
     readonly property bool homeBlockingUiOpen: homeLoader.item ? homeLoader.item.blockingUiOpen : false
@@ -726,6 +726,7 @@ ApplicationWindow {
         contract: window.uiContract
         room: window.room
         presenter: window.presenter
+        compact: window.width <= window.uiContract.compactWidth
         enabled: !window.presenter.exiting
         onClosed: {
             if (window.active && !window.presenter.exiting && !libraryPanel.visible && !searchPanel.visible && !playlistsPanel.visible && !downloadsPanel.visible && !preferencesPanel.visible && roomButton.visible)

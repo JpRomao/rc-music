@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import MusicPlayer.M0
 
@@ -20,21 +19,29 @@ PageSurface {
     property var room: null
     // S9.1: the output offset is a preference of the player.
     property var presenter: null
+    // One column in a narrow window: the form goes under the start card.
+    property bool compact: false
     readonly property bool available: room !== null && room.available
     readonly property int role: available ? room.role : 0
     readonly property bool busy: available && room.busy
-    // Steps outside a room: 0 start, 1 privacy notice, 2 host form, 3 join form.
+    // Steps outside a room: the start card alone, or with the host form or the join form beside it.
     readonly property int startStep: 0
-    readonly property int noticeStep: 1
-    readonly property int hostStep: 2
-    readonly property int joinStep: 3
+    readonly property int hostStep: 1
+    readonly property int joinStep: 2
     property int step: startStep
     property int stepAfterNotice: hostStep
-    property int capacityIndex: available ? room.defaultListeners - room.minimumListeners : 4
-    property int durationIndex: 0
+    // Where the keyboard goes once the privacy notice has closed: nowhere new (the notice gives it back to
+    // its opener) or the first field of the form the notice opened. A literal would be visible text to the catalog check.
+    readonly property int focusAfterNoticeNone: 0
+    readonly property int focusAfterNoticeForm: 1
+    property int pendingFocus: focusAfterNoticeNone
     property bool linkCopied: false
-    // S10.1: the per-person menu holds the keyboard while it is open.
-    readonly property bool blockingUiOpen: memberMenu.opened
+    readonly property real ringBleed: 2 + contract.focusRingWidth
+    // The form is 400 px beside the start card, or the page width under it. It comes from the page, never from the
+    // card: the duration wraps inside the card, and a width read back from the card would loop through the layout.
+    readonly property real formWidth: compact ? width - 2 * ringBleed : 400
+    // The privacy notice and the per-person menu hold the keyboard while they are open.
+    blockingUiOpen: privacyDialog.visible || memberMenu.opened
     // S11.2: a guest's view of the host's playlists visible to the room.
     readonly property var catalog: available && role === 2 ? room.catalog : null
     readonly property bool hasCatalog: !!catalog && catalog.count > 0
@@ -43,50 +50,52 @@ PageSurface {
     focus: true
     onSurfaceOpened: {
         if (role === 0)
-            showStep(startStep);
+            step = startStep;
         Qt.callLater(root.focusFirst);
+    }
+    onAboutToHide: {
+        pendingFocus = focusAfterNoticeNone;
+        privacyDialog.close();
     }
     onRoleChanged: {
         linkCopied = false;
         if (role === 0)
-            showStep(startStep);
+            step = startStep;
         if (visible)
             Qt.callLater(root.focusFirst);
     }
 
-    function capacityOptions() {
+    function stepFocusTarget() {
         if (!available)
-            return [];
-        const options = [];
-        for (let count = room.minimumListeners; count <= room.maximumListeners; ++count)
-            options.push(count === 1 ? roomText.onePerson : roomText.people.arg(count));
-        return options;
+            return null;
+        if (role === 1)
+            return copyButton;
+        if (role === 2)
+            return leaveButton;
+        if (step === hostStep)
+            return capacityStepper;
+        if (step === joinStep)
+            return linkField.input;
+        return createButton;
     }
-    function focusFirst() {
-        if (!visible)
-            return;
-        let target = null;
-        if (!available)
-            target = null;
-        else if (role === 1)
-            target = copyButton;
-        else if (role === 2)
-            target = leaveButton;
-        else if (step === noticeStep)
-            target = privacyAccept;
-        else if (step === hostStep)
-            target = capacityPreference.control;
-        else if (step === joinStep)
-            target = linkField;
-        else
-            target = createButton;
-        if (target !== null && target.visible)
+    function focusItem(target) {
+        if (visible && target !== null && target.visible && target.enabled)
             target.forceActiveFocus(Qt.TabFocusReason);
+    }
+    // A popup holding the keyboard keeps it: the focus moves once it has closed.
+    function focusFirst() {
+        if (!blockingUiOpen)
+            focusItem(stepFocusTarget());
     }
     function showStep(next) {
         step = next;
-        if (visible)
+        if (visible && !blockingUiOpen)
             Qt.callLater(root.focusFirst);
+    }
+    // Voltar hides the form and gives the keyboard back to the button that opened it.
+    function backToStart(opener) {
+        step = startStep;
+        focusItem(opener);
     }
     function begin(next) {
         if (!available || busy)
@@ -94,18 +103,21 @@ PageSurface {
         room.dismissError();
         if (room.privacyNoticeRequired) {
             stepAfterNotice = next;
-            showStep(noticeStep);
+            privacyDialog.open();
         } else {
             showStep(next);
         }
     }
     function acknowledgeNotice() {
         room.acknowledgePrivacyNotice();
-        showStep(stepAfterNotice);
+        pendingFocus = focusAfterNoticeForm;
+        step = stepAfterNotice;
+        privacyDialog.previousFocus = null;
+        privacyDialog.close();
     }
     function openRoom() {
         if (available && !busy)
-            room.openRoom(room.minimumListeners + capacityIndex, durationIndex === 1);
+            room.openRoom(capacityStepper.value, durationChoice.currentIndex === 1);
     }
     function joinRoom() {
         if (available && !busy && linkField.text.trim().length > 0)
@@ -125,6 +137,7 @@ PageSurface {
 
     background: Rectangle {
         color: root.contract.canvasColor
+        border.width: 0
     }
     contentItem: ColumnLayout {
         spacing: root.contract.spacingUnit * 2
@@ -133,65 +146,51 @@ PageSurface {
 
         PageHeader {
             Layout.fillWidth: true
+            Layout.topMargin: root.ringBleed
+            Layout.leftMargin: root.ringBleed
+            Layout.rightMargin: root.ringBleed
             contract: root.contract
             editorial: true
             eyebrow: navigationLabels.listenTogetherEyebrow
             title: navigationLabels.listenTogether
             description: navigationLabels.listenTogetherDescription
-            legacyTitleSize: root.contract.typeSection
+            titleOnly: root.compact
         }
 
-        Text {
-            objectName: "room-unavailable"
+        AuroraEmptyState {
             Layout.fillWidth: true
+            Layout.topMargin: root.contract.spacingUnit * 4
+            Layout.leftMargin: root.ringBleed
+            Layout.rightMargin: root.ringBleed
             visible: !root.available
-            text: roomText.unavailable
-            textFormat: Text.PlainText
-            wrapMode: Text.WordWrap
-            font.family: root.contract.bodyFontFamily
-            font.pixelSize: root.contract.typeBody
-            color: root.contract.textPrimaryColor
-        }
-        Text {
-            Layout.fillWidth: true
-            visible: !root.available
-            text: roomText.unavailableHint
-            textFormat: Text.PlainText
-            wrapMode: Text.WordWrap
-            font.family: root.contract.bodyFontFamily
-            font.pixelSize: root.contract.typeCaption
-            color: root.contract.textSecondaryColor
+            contract: root.contract
+            controlId: "room-unavailable"
+            iconName: "people"
+            title: roomText.unavailable
+            hint: roomText.unavailableHint
         }
 
-        RowLayout {
+        AuroraNotice {
             Layout.fillWidth: true
+            Layout.leftMargin: root.ringBleed
+            Layout.rightMargin: root.ringBleed
             visible: root.available && root.room.errorText.length > 0
-            spacing: root.contract.spacingUnit
-            Text {
-                objectName: "room-error"
-                Layout.fillWidth: true
-                text: root.available ? root.room.errorText : ""
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
-                font.family: root.contract.bodyFontFamily
-                font.pixelSize: root.contract.typeBody
-                color: root.contract.errorColor
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
-            }
-            AccessibleTransportButton {
-                objectName: "room-error-dismiss"
-                contract: root.contract
-                flat: true
-                iconName: "close"
-                text: roomText.dismissError
-                onClicked: root.room.dismissError()
+            contract: root.contract
+            controlId: "room-error"
+            tone: AuroraNotice.Error
+            title: root.available ? root.room.errorText : ""
+            secondaryActionText: roomText.dismissError
+            onSecondaryTriggered: {
+                root.room.dismissError();
+                Qt.callLater(root.focusFirst);
             }
         }
 
         Text {
             objectName: "room-preparing"
             Layout.fillWidth: true
+            Layout.leftMargin: root.ringBleed
+            Layout.rightMargin: root.ringBleed
             visible: root.busy
             text: roomText.preparing
             textFormat: Text.PlainText
@@ -202,187 +201,208 @@ PageSurface {
             Accessible.name: text
         }
 
-        // Outside a room: create or join.
-        ColumnLayout {
+        // Outside a room: the start card, and the form it opens beside it (under it in a narrow window).
+        GridLayout {
             Layout.fillWidth: true
-            visible: root.available && root.role === 0 && root.step === root.startStep
-            spacing: root.contract.spacingUnit * 2
-            Text {
-                Layout.fillWidth: true
-                text: roomText.idleHint
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
-                font.family: root.contract.bodyFontFamily
-                font.pixelSize: root.contract.typeBody
-                color: root.contract.textSecondaryColor
-            }
-            RowLayout {
-                spacing: root.contract.spacingUnit
-                AccessibleTransportButton {
-                    id: createButton
-                    objectName: "room-create"
-                    contract: root.contract
-                    primary: true
-                    iconName: "people"
-                    iconWithText: true
-                    enabled: !root.busy
-                    text: roomText.create
-                    onClicked: root.begin(root.hostStep)
-                }
-                AccessibleTransportButton {
-                    objectName: "room-join-start"
-                    contract: root.contract
-                    iconName: "arrow"
-                    iconWithText: true
-                    enabled: !root.busy
-                    text: roomText.joinStart
-                    onClicked: root.begin(root.joinStep)
-                }
-            }
-        }
+            // A nested layout fills by default; the cards keep their own height.
+            Layout.fillHeight: false
+            Layout.leftMargin: root.ringBleed
+            Layout.rightMargin: root.ringBleed
+            visible: root.available && root.role === 0
+            columns: root.compact ? 1 : 2
+            columnSpacing: root.contract.spacingUnit * 2
+            rowSpacing: root.contract.spacingUnit * 2
 
-        // FR-058: the one-time notice before the first room.
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.maximumWidth: 640
-            visible: root.available && root.role === 0 && root.step === root.noticeStep
-            implicitHeight: noticeColumn.implicitHeight + root.contract.spacingUnit * 4
-            radius: root.contract.radiusMedium
-            color: root.contract.surfaceRaisedColor
-            border.width: 1
-            border.color: root.contract.borderColor
-            ColumnLayout {
-                id: noticeColumn
-                anchors.fill: parent
-                anchors.margins: root.contract.spacingUnit * 2
-                spacing: root.contract.spacingUnit * 2
-                Text {
-                    Layout.fillWidth: true
-                    text: roomText.privacyTitle
-                    textFormat: Text.PlainText
-                    font.family: root.contract.headingFontFamily
-                    font.pixelSize: root.contract.typeSection
-                    color: root.contract.textPrimaryColor
+            RoomCard {
+                Layout.fillWidth: true
+                Layout.fillHeight: !root.compact
+                Layout.alignment: Qt.AlignTop
+                contract: root.contract
+                controlId: "room-start"
+
+                AuroraIconCircle {
+                    contract: root.contract
+                    iconName: "people"
                 }
                 Text {
-                    objectName: "room-privacy-notice"
+                    objectName: "room-idle-title"
                     Layout.fillWidth: true
-                    text: roomText.privacyNotice
+                    text: roomText.idleTitle
                     textFormat: Text.PlainText
-                    wrapMode: Text.WordWrap
-                    font.family: root.contract.bodyFontFamily
-                    font.pixelSize: root.contract.typeBody
+                    wrapMode: Text.Wrap
+                    font.family: root.contract.headingFontFamily
+                    font.pixelSize: root.contract.typeTitle
                     color: root.contract.textPrimaryColor
-                    Accessible.role: Accessible.StaticText
+                    Accessible.role: Accessible.Heading
                     Accessible.name: text
                 }
-                RowLayout {
-                    spacing: root.contract.spacingUnit
-                    AccessibleTransportButton {
-                        id: privacyAccept
-                        objectName: "room-privacy-accept"
-                        contract: root.contract
-                        primary: true
-                        text: roomText.privacyAccept
-                        onClicked: root.acknowledgeNotice()
-                    }
-                    AccessibleTransportButton {
-                        objectName: "room-privacy-back"
-                        contract: root.contract
-                        flat: true
-                        text: roomText.back
-                        onClicked: root.showStep(root.startStep)
-                    }
-                }
-            }
-        }
-
-        // Host form: how many people and how long the invite lasts.
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.maximumWidth: 480
-            visible: root.available && root.role === 0 && root.step === root.hostStep
-            spacing: root.contract.spacingUnit * 2
-            PreferenceChoice {
-                id: capacityPreference
-                Layout.fillWidth: true
-                contract: root.contract
-                controlId: "room-capacity"
-                label: roomText.capacity
-                options: root.capacityOptions()
-                selected: root.capacityIndex
-                onValueActivated: index => root.capacityIndex = index
-            }
-            PreferenceChoice {
-                Layout.fillWidth: true
-                contract: root.contract
-                controlId: "room-duration"
-                label: roomText.duration
-                options: [roomText.untilAppCloses, roomText.untilRevoked]
-                selected: root.durationIndex
-                onValueActivated: index => root.durationIndex = index
-            }
-            RowLayout {
-                spacing: root.contract.spacingUnit
-                AccessibleTransportButton {
-                    objectName: "room-open"
-                    contract: root.contract
-                    primary: true
-                    enabled: !root.busy
-                    text: roomText.open
-                    onClicked: root.openRoom()
-                }
-                AccessibleTransportButton {
-                    objectName: "room-back"
-                    contract: root.contract
-                    flat: true
-                    text: roomText.back
-                    onClicked: root.showStep(root.startStep)
-                }
-            }
-        }
-
-        // Join form: paste the invite.
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.maximumWidth: 640
-            visible: root.available && root.role === 0 && root.step === root.joinStep
-            spacing: root.contract.spacingUnit
-            Text {
-                Layout.fillWidth: true
-                text: roomText.linkField
-                textFormat: Text.PlainText
-                color: root.contract.textPrimaryColor
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: root.contract.spacingUnit
-                TextField {
-                    id: linkField
-                    objectName: "room-link-field"
+                Text {
+                    objectName: "room-idle-hint"
                     Layout.fillWidth: true
-                    enabled: !root.busy
-                    maximumLength: 2048
-                    placeholderText: roomText.linkPlaceholder
+                    Layout.maximumWidth: 440
+                    text: roomText.idleHint
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
                     font.family: root.contract.bodyFontFamily
                     font.pixelSize: root.contract.typeBody
-                    Accessible.name: roomText.linkField
+                    color: root.contract.textSecondaryColor
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    Layout.topMargin: root.contract.spacingUnit
+                    spacing: root.contract.spacingUnit
+                    AuroraButton {
+                        id: createButton
+                        contract: root.contract
+                        controlId: "room-create"
+                        kind: AuroraButton.Primary
+                        iconName: "people"
+                        enabled: !root.busy
+                        text: roomText.create
+                        onClicked: root.begin(root.hostStep)
+                    }
+                    AuroraButton {
+                        id: joinStartButton
+                        contract: root.contract
+                        controlId: "room-join-start"
+                        kind: AuroraButton.Tonal
+                        iconName: "link"
+                        enabled: !root.busy
+                        text: roomText.joinStart
+                        onClicked: root.begin(root.joinStep)
+                    }
+                }
+            }
+
+            // Host form: how many people and how long the invite lasts.
+            RoomCard {
+                id: hostForm
+                Layout.preferredWidth: root.formWidth
+                Layout.alignment: Qt.AlignTop
+                visible: root.step === root.hostStep
+                contract: root.contract
+                controlId: "room-host-form"
+                title: roomText.create
+
+                Text {
+                    Layout.fillWidth: true
+                    text: roomText.capacity
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    font.family: root.contract.bodyFontFamily
+                    font.pixelSize: root.contract.typeCaption
+                    font.weight: Font.DemiBold
+                    color: root.contract.textPrimaryColor
+                    Accessible.ignored: true
+                }
+                AuroraStepper {
+                    id: capacityStepper
+                    contract: root.contract
+                    controlId: "room-capacity"
+                    // Room for the widest value, 10 pessoas, between the minus and plus buttons.
+                    implicitWidth: 200
+                    label: roomText.capacity
+                    from: root.available ? root.room.minimumListeners : 1
+                    to: root.available ? root.room.maximumListeners : 1
+                    value: root.available ? root.room.defaultListeners : 1
+                    formatValue: count => roomText.peopleCount(count)
+                    enabled: !root.busy
+                }
+                Text {
+                    Layout.fillWidth: true
+                    Layout.topMargin: root.contract.spacingUnit
+                    text: roomText.duration
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    font.family: root.contract.bodyFontFamily
+                    font.pixelSize: root.contract.typeCaption
+                    font.weight: Font.DemiBold
+                    color: root.contract.textPrimaryColor
+                    Accessible.ignored: true
+                }
+                AuroraSegmented {
+                    id: durationChoice
+                    contract: root.contract
+                    controlId: "room-duration"
+                    label: roomText.duration
+                    options: [roomText.untilAppCloses, roomText.untilRevoked]
+                    maximumWidth: root.formWidth - 2 * hostForm.padding
+                    enabled: !root.busy
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    Layout.topMargin: root.contract.spacingUnit
+                    spacing: root.contract.spacingUnit
+                    AuroraButton {
+                        contract: root.contract
+                        controlId: "room-open"
+                        kind: AuroraButton.Primary
+                        iconName: "arrow"
+                        enabled: !root.busy
+                        text: roomText.open
+                        onClicked: root.openRoom()
+                    }
+                    AuroraButton {
+                        contract: root.contract
+                        controlId: "room-back"
+                        kind: AuroraButton.Quiet
+                        text: roomText.back
+                        onClicked: root.backToStart(createButton)
+                    }
+                }
+            }
+
+            // Join form: paste the invite.
+            RoomCard {
+                Layout.preferredWidth: root.formWidth
+                Layout.alignment: Qt.AlignTop
+                visible: root.step === root.joinStep
+                contract: root.contract
+                controlId: "room-join-form"
+                title: roomText.joinStart
+
+                Text {
+                    Layout.fillWidth: true
+                    text: roomText.linkField
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    font.family: root.contract.bodyFontFamily
+                    font.pixelSize: root.contract.typeCaption
+                    font.weight: Font.DemiBold
+                    color: root.contract.textPrimaryColor
+                    Accessible.ignored: true
+                }
+                AuroraTextField {
+                    id: linkField
+                    Layout.fillWidth: true
+                    contract: root.contract
+                    controlId: "room-link-field"
+                    label: roomText.linkField
+                    placeholderText: roomText.linkPlaceholder
+                    maximumLength: 2048
+                    enabled: !root.busy
                     onAccepted: root.joinRoom()
                 }
-                AccessibleTransportButton {
-                    objectName: "room-join"
-                    contract: root.contract
-                    primary: true
-                    enabled: !root.busy && linkField.text.trim().length > 0
-                    text: roomText.join
-                    onClicked: root.joinRoom()
-                }
-                AccessibleTransportButton {
-                    objectName: "room-join-back"
-                    contract: root.contract
-                    flat: true
-                    text: roomText.back
-                    onClicked: root.showStep(root.startStep)
+                Flow {
+                    Layout.fillWidth: true
+                    Layout.topMargin: root.contract.spacingUnit
+                    spacing: root.contract.spacingUnit
+                    AuroraButton {
+                        contract: root.contract
+                        controlId: "room-join"
+                        kind: AuroraButton.Primary
+                        iconName: "arrow"
+                        enabled: !root.busy && linkField.text.trim().length > 0
+                        text: roomText.join
+                        onClicked: root.joinRoom()
+                    }
+                    AuroraButton {
+                        contract: root.contract
+                        controlId: "room-join-back"
+                        kind: AuroraButton.Quiet
+                        text: roomText.back
+                        onClicked: root.backToStart(joinStartButton)
+                    }
                 }
             }
         }
@@ -436,8 +456,9 @@ PageSurface {
                     text: roomText.revoke
                     onClicked: root.room.revoke()
                 }
+                // Until the host menu arrives, this button carries the id of the menu item that replaces it.
                 AccessibleTransportButton {
-                    objectName: "room-close"
+                    objectName: "room-host-menu-close"
                     contract: root.contract
                     flat: true
                     iconName: "close"
@@ -814,6 +835,52 @@ PageSurface {
         Item {
             Layout.fillHeight: true
         }
+    }
+
+    // FR-058: the one-time notice before the first room. Accepting opens the asked form; Voltar and Esc go back.
+    AuroraDialog {
+        id: privacyDialog
+        contract: root.contract
+        controlId: "room-privacy-notice"
+        title: roomText.privacyTitle
+        closable: false
+        initialFocusItem: privacyAccept
+        onClosed: {
+            const target = root.pendingFocus === root.focusAfterNoticeForm ? root.stepFocusTarget() : null;
+            root.pendingFocus = root.focusAfterNoticeNone;
+            root.focusItem(target);
+        }
+
+        Text {
+            objectName: "room-privacy-text"
+            width: parent ? parent.width : implicitWidth
+            text: roomText.privacyNotice
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            font.family: root.contract.bodyFontFamily
+            font.pixelSize: root.contract.typeBody
+            color: root.contract.textPrimaryColor
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+        }
+
+        actions: [
+            AuroraButton {
+                contract: root.contract
+                controlId: "room-privacy-back"
+                kind: AuroraButton.Quiet
+                text: roomText.back
+                onClicked: privacyDialog.close()
+            },
+            AuroraButton {
+                id: privacyAccept
+                contract: root.contract
+                controlId: "room-privacy-accept"
+                kind: AuroraButton.Primary
+                text: roomText.privacyAccept
+                onClicked: root.acknowledgeNotice()
+            }
+        ]
     }
 
     RoomMemberMenu {

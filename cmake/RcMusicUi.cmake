@@ -174,6 +174,7 @@ function(rc_music_add_ui target support qml_output)
             SearchText.qml
             SearchPanel.qml
             RoomText.qml
+            RoomCard.qml
             ListeningRoomPanel.qml
             QueuePanel.qml
             QueueText.qml

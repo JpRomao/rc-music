@@ -232,12 +232,31 @@ TestCase {
         compare(visibleChild("room-join-start").text, "Entrar com link");
     }
 
+    function inside(item, ancestor) {
+        for (let node = item; node; node = node.parent) {
+            if (node === ancestor)
+                return true;
+        }
+        return false;
+    }
+
     function test_withoutAnOriginThePageSaysTheRoomIsUnavailable() {
         fakeRoom.available = false;
         createShell();
-        openPage();
-        compare(visibleChild("room-unavailable").text, "Sala indisponível neste build");
+        const panel = openPage();
+        const unavailable = visibleChild("room-unavailable");
+        compare(unavailable.iconName, "people");
+        compare(unavailable.title, "Ouvir junto não está disponível nesta versão");
+        compare(unavailable.hint, "Esta versão do RC Music não inclui o servidor que conecta as salas.");
+        compare(findChild(unavailable, "empty-title").text, "Ouvir junto não está disponível nesta versão");
+        compare(unavailable.primaryActionText, "");
+        compare(unavailable.secondaryActionText, "");
+        verify(!unavailable.primaryButton.visible);
+        verify(!unavailable.secondaryButton.visible);
         verify(!findChild(shell, "room-create").visible);
+        verify(!findChild(shell, "room-start").visible);
+        // Nothing on the page takes the keyboard: the empty state has no stop.
+        verify(!inside(shell.activeFocusItem, panel.contentItem), String(shell.activeFocusItem));
     }
 
     function test_theHostFormOffersOneToTenListenersAndTwoDurations() {
@@ -245,18 +264,32 @@ TestCase {
         openPage();
         mouseClick(visibleChild("room-create"));
         const capacity = visibleChild("room-capacity");
-        compare(capacity.count, 10);
-        compare(capacity.currentIndex, 4);
-        compare(capacity.textAt(0), "1 pessoa");
-        compare(capacity.textAt(9), "10 pessoas");
+        tryVerify(() => capacity.fieldFocused, 1000, "the form opens on the capacity");
+        compare(capacity.label, "Quantas pessoas podem entrar");
+        compare(capacity.from, 1);
+        compare(capacity.to, 10);
+        compare(capacity.value, 5);
+        compare(capacity.displayText, "5 pessoas");
         const duration = visibleChild("room-duration");
-        compare(duration.count, 2);
+        compare(duration.label, "Duração do convite");
+        compare(duration.options.length, 2);
         compare(duration.currentIndex, 0);
-        compare(duration.currentText, "Termina quando eu fechar o app");
-        compare(duration.textAt(1), "Vale até eu revogar");
+        compare(visibleChild("room-duration-0").Accessible.name, "Até você fechar o RC Music");
+        compare(visibleChild("room-duration-1").Accessible.name, "Até você cancelar o convite");
         mouseClick(visibleChild("room-open"));
         compare(fakeRoom.calls, ["open:5:false"]);
         tryVerify(() => visibleChild("room-invite-link").text === "https://sala.example/r#convite");
+
+        // Back outside the room, the steps go down to one person.
+        fakeRoom.closeRoom();
+        mouseClick(visibleChild("room-create"));
+        const again = visibleChild("room-capacity");
+        tryVerify(() => again.fieldFocused);
+        compare(again.value, 5);
+        for (let step = 0; step < 4; ++step)
+            keyClick(Qt.Key_Down);
+        compare(again.value, 1);
+        compare(again.displayText, "1 pessoa");
     }
 
     function test_theChosenCapacityAndDurationReachTheRoom() {
@@ -264,13 +297,116 @@ TestCase {
         openPage();
         mouseClick(visibleChild("room-create"));
         const capacity = visibleChild("room-capacity");
-        capacity.activated(9);
-        const duration = visibleChild("room-duration");
-        duration.activated(1);
-        compare(capacity.currentIndex, 9);
-        compare(duration.currentIndex, 1);
+        tryVerify(() => capacity.fieldFocused);
+        for (let step = 0; step < 6; ++step)
+            keyClick(Qt.Key_Up);
+        compare(capacity.value, 10);
+        compare(capacity.displayText, "10 pessoas");
+        keyClick(Qt.Key_Tab);
+        const first = visibleChild("room-duration-0");
+        tryVerify(() => first.activeFocus, 1000, "the duration follows the capacity");
+        keyClick(Qt.Key_Right);
+        compare(visibleChild("room-duration").currentIndex, 1);
         mouseClick(visibleChild("room-open"));
         compare(fakeRoom.calls, ["open:10:true"]);
+    }
+
+    function test_noRoomShowsTheStartCardAndOneFormBesideIt() {
+        createShell();
+        const panel = openPage();
+        verify(!panel.compact);
+        const start = visibleChild("room-start");
+        const circle = findChild(start, "empty-icon-circle");
+        verify(circle && circle.visible);
+        compare(circle.diameter, 64);
+        compare(circle.width, 64);
+        compare(circle.iconName, "people");
+        const title = visibleChild("room-idle-title");
+        compare(title.text, "Ouça junto, ao mesmo tempo");
+        compare(title.font.family, shell.uiContract.headingFontFamily);
+        compare(visibleChild("room-idle-hint").text, "Crie uma sala e mande o convite, ou cole o link que alguém mandou para você.");
+        const create = visibleChild("room-create");
+        compare(create.kind, AuroraButton.Primary);
+        compare(create.iconName, "people");
+        compare(create.text, "Criar sala");
+        const joinStart = visibleChild("room-join-start");
+        compare(joinStart.kind, AuroraButton.Tonal);
+        compare(joinStart.iconName, "link");
+        compare(joinStart.text, "Entrar com link");
+        tryVerify(() => create.activeFocus, 1000, "the page opens on Criar sala");
+        verify(!findChild(shell, "room-host-form").visible);
+        verify(!findChild(shell, "room-join-form").visible);
+
+        // "Criar sala": the form beside the start card, the focus on the capacity.
+        keyClick(Qt.Key_Return);
+        const hostForm = visibleChild("room-host-form");
+        const capacity = visibleChild("room-capacity");
+        tryVerify(() => capacity.fieldFocused, 1000, "the form opens on the capacity");
+        tryVerify(() => hostForm.mapToItem(testCase.shell.contentItem, 0, 0).x > start.mapToItem(testCase.shell.contentItem, 0, 0).x, 1000, "the form sits beside the start card");
+        tryCompare(hostForm, "width", 400);
+        compare(findChild(hostForm, "room-host-form-title").text, "Criar sala");
+        verify(!findChild(shell, "room-join-form").visible);
+        mouseClick(visibleChild("room-back"));
+        tryVerify(() => !hostForm.visible);
+        tryVerify(() => create.activeFocus, 1000, "Voltar returns to Criar sala");
+
+        // "Entrar com link": the other form, the focus on the link.
+        mouseClick(joinStart);
+        const joinForm = visibleChild("room-join-form");
+        const field = visibleChild("room-link-field");
+        tryVerify(() => field.activeFocus, 1000, "the form opens on the link");
+        compare(field.Accessible.name, "Link de convite");
+        compare(field.placeholderText, "Cole aqui o link que você recebeu");
+        tryVerify(() => joinForm.mapToItem(testCase.shell.contentItem, 0, 0).x > start.mapToItem(testCase.shell.contentItem, 0, 0).x, 1000, "the join form sits beside the start card");
+        compare(findChild(joinForm, "room-join-form-title").text, "Entrar com link");
+        const join = visibleChild("room-join");
+        verify(!join.enabled, "nothing to join without a link");
+        field.text = "https://sala.example/r#abc";
+        verify(join.enabled);
+        field.text = "";
+        verify(!hostForm.visible);
+        mouseClick(visibleChild("room-join-back"));
+        tryVerify(() => !joinForm.visible);
+        tryVerify(() => joinStart.activeFocus, 1000, "Voltar returns to Entrar com link");
+    }
+
+    // A narrow window has one column: the form goes under the start card, as wide as it, and the duration wraps.
+    function test_aNarrowWindowPutsTheFormUnderTheStartCard() {
+        createShell();
+        shell.width = 720;
+        shell.height = 520;
+        const panel = openPage();
+        tryVerify(() => panel.compact);
+        verify(!findChild(panel, "page-eyebrow").visible, "a narrow page shows only the title");
+        const start = visibleChild("room-start");
+        mouseClick(visibleChild("room-create"));
+        const hostForm = visibleChild("room-host-form");
+        tryVerify(() => hostForm.mapToItem(testCase.shell.contentItem, 0, 0).y >= start.mapToItem(testCase.shell.contentItem, 0, 0).y + start.height, 1000, "the form sits under the start card");
+        tryCompare(hostForm, "width", start.width);
+        compare(hostForm.mapToItem(shell.contentItem, 0, 0).x, start.mapToItem(shell.contentItem, 0, 0).x);
+        const duration = visibleChild("room-duration");
+        verify(duration.width <= hostForm.width - 40, String(duration.width));
+        tryCompare(duration, "maximumWidth", hostForm.width - 40);
+    }
+
+    function test_openRoomDialogsBlockPageClosing() {
+        fakeRoom.privacyNoticeRequired = true;
+        createShell();
+        const panel = openPage();
+        verify(shell.inlinePageClosingAllowed);
+        verify(!panel.blockingUiOpen);
+        mouseClick(visibleChild("room-create"));
+        const notice = findChild(shell, "room-privacy-notice");
+        verify(notice);
+        tryCompare(notice, "opened", true);
+        verify(panel.blockingUiOpen);
+        verify(!shell.inlinePageClosingAllowed);
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !notice.visible);
+        compare(shell.currentPage, "room");
+        verify(panel.visible);
+        verify(!panel.blockingUiOpen);
+        verify(shell.inlinePageClosingAllowed);
     }
 
     function test_joiningSendsThePastedLink() {
@@ -572,19 +708,61 @@ TestCase {
         fakeRoom.privacyNoticeRequired = true;
         createShell();
         openPage();
-        mouseClick(visibleChild("room-create"));
-        const notice = visibleChild("room-privacy-notice");
-        verify(notice.text.indexOf("endereço IP") >= 0);
+        const create = visibleChild("room-create");
+        const joinStart = visibleChild("room-join-start");
+        const notice = findChild(shell, "room-privacy-notice");
+        verify(notice);
+        verify(!notice.visible);
+
+        // Esc closes the notice and gives the keyboard back to the button that opened it.
+        mouseClick(create);
+        tryCompare(notice, "opened", true);
+        compare(notice.title, "Antes da primeira sala");
+        const text = findChild(notice, "room-privacy-text");
+        verify(text && text.visible);
+        verify(text.text.indexOf("endereço IP") >= 0, text.text);
+        verify(text.text.indexOf("quem está na mesma sala") >= 0, text.text);
+        compare(text.wrapMode, Text.Wrap);
+        const understood = findChild(notice, "room-privacy-accept");
+        compare(understood.text, "Entendi");
+        compare(understood.kind, AuroraButton.Primary);
+        const back = findChild(notice, "room-privacy-back");
+        compare(back.text, "Voltar");
+        compare(back.kind, AuroraButton.Quiet);
+        verify(back.activeFocusOnTab);
+        tryVerify(() => understood.activeFocus, 1000, "the notice opens on Entendi");
         verify(!findChild(shell, "room-capacity").visible);
-        const understood = visibleChild("room-privacy-accept");
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !notice.visible);
+        tryVerify(() => create.activeFocus, 1000, "Esc returns to Criar sala");
+        compare(fakeRoom.calls, []);
+        verify(!findChild(shell, "room-host-form").visible);
+
+        // Voltar does the same from the other button.
+        mouseClick(joinStart);
+        tryCompare(notice, "opened", true);
+        mouseClick(back);
+        tryVerify(() => !notice.visible);
+        tryVerify(() => joinStart.activeFocus, 1000, "Voltar returns to Entrar com link");
+        compare(fakeRoom.calls, []);
+        verify(!findChild(shell, "room-join-form").visible);
+
+        // Enter accepts: the notice closes and the asked form takes the keyboard.
+        mouseClick(create);
+        tryCompare(notice, "opened", true);
         tryVerify(() => understood.activeFocus);
         keyClick(Qt.Key_Return);
         compare(fakeRoom.calls, ["privacy"]);
-        visibleChild("room-capacity");
+        tryVerify(() => !notice.visible);
+        const capacity = visibleChild("room-capacity");
+        tryVerify(() => capacity.fieldFocused, 1000, "accepting opens the form on the capacity");
+
+        // The second time the form opens at once.
         mouseClick(visibleChild("room-back"));
-        mouseClick(visibleChild("room-join-start"));
-        visibleChild("room-link-field");
-        verify(!findChild(shell, "room-privacy-notice").visible);
+        mouseClick(joinStart);
+        const field = visibleChild("room-link-field");
+        tryVerify(() => field.activeFocus);
+        verify(!notice.visible);
         compare(fakeRoom.calls, ["privacy"]);
     }
 
@@ -838,7 +1016,7 @@ TestCase {
         // A refused file says so.
         fakeRoom.uploading = false;
         fakeRoom.errorText = "Esse arquivo não é um áudio que o RC Music toca. Escolha outro.";
-        compare(visibleChild("room-error").text, "Esse arquivo não é um áudio que o RC Music toca. Escolha outro.");
+        compare(visibleChild("room-error").title, "Esse arquivo não é um áudio que o RC Music toca. Escolha outro.");
         tryVerify(() => !findChild(testCase.shell, "room-uploading").visible);
         fakeRoom.canUploadOwnTracks = false;
         tryVerify(() => !upload.visible);
@@ -863,8 +1041,15 @@ TestCase {
         fakeRoom.errorText = "A sala está cheia.";
         createShell();
         openPage();
-        compare(visibleChild("room-error").text, "A sala está cheia.");
-        mouseClick(visibleChild("room-error-dismiss"));
-        tryVerify(() => !findChild(shell, "room-error").visible);
+        const error = visibleChild("room-error");
+        compare(error.tone, AuroraNotice.Error);
+        compare(error.title, "A sala está cheia.");
+        compare(error.secondaryActionText, "Fechar aviso");
+        const dismiss = visibleChild("room-error-secondary");
+        compare(dismiss.text, "Fechar aviso");
+        compare(findChild(shell, "room-error-dismiss"), null);
+        mouseClick(dismiss);
+        compare(fakeRoom.errorText, "");
+        tryVerify(() => !error.visible);
     }
 }

@@ -114,6 +114,12 @@ TestCase {
             return true;
         }
     }
+    // The room page with no signaling origin: the header still shows.
+    QtObject {
+        id: unavailableRoom
+        property bool available: false
+        property int role: 0
+    }
     QtObject {
         id: compactLyrics
         property string title: "Local"
@@ -236,6 +242,15 @@ TestCase {
                 absentClose: "downloads-close"
             },
             {
+                tag: "room",
+                open: "openRoomPage",
+                panel: "room-panel",
+                title: "Ouvir junto",
+                nav: "room",
+                close: "",
+                absentClose: "room-close"
+            },
+            {
                 tag: "settings",
                 open: "openPreferences",
                 panel: "preferences-panel",
@@ -247,6 +262,7 @@ TestCase {
     }
     function test_pagesUseTheEditorialHeaderWithoutACard(data) {
         loadQueue();
+        shell.room = unavailableRoom;
         shell[data.open]();
         const panel = findChild(shell, data.panel);
         tryCompare(panel, "opened", true);
