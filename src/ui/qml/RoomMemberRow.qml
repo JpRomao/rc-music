@@ -19,6 +19,8 @@ Item {
     property string roleName: ""
     property bool actionsShown: false
     readonly property bool roleShown: roleName.length > 0 && !isHost
+    // O botão ⋯: o teclado volta a ele quando o diálogo desta pessoa fecha.
+    readonly property alias actionsButton: actions
 
     signal actionsRequested(Item opener)
 

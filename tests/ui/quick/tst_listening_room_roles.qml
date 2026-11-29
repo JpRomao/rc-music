@@ -71,8 +71,12 @@ TestCase {
             });
             return id;
         }
+        // A name the binding refuses (already taken, for example).
+        property string refusedRoleName: ""
         function renameRole(roleId, name) {
             record("rename:" + roleId + ":" + name);
+            if (name === refusedRoleName)
+                return false;
             roles.setProperty(roleRow(roleId), "name", name);
             return true;
         }
@@ -109,12 +113,38 @@ TestCase {
             personOverrides = next;
             return true;
         }
+        // The binding resets its people model on every arrival and departure: everyone is removed, then added back.
+        function replaceMembers(rows) {
+            members.clear();
+            for (const row of rows)
+                members.append(row);
+        }
+        function withoutMember(fingerprint) {
+            const rows = [];
+            for (let row = 0; row < members.count; ++row) {
+                const member = members.get(row);
+                if (member.fingerprint !== fingerprint)
+                    rows.push({
+                        fingerprint: member.fingerprint,
+                        nickname: member.nickname,
+                        avatarSource: member.avatarSource,
+                        isHost: member.isHost,
+                        isSelf: member.isSelf,
+                        hasSyncDrift: member.hasSyncDrift,
+                        syncDriftMs: member.syncDriftMs
+                    });
+            }
+            return rows;
+        }
+        // Like the binding, kicking and blocking take the person out of the room inside the call.
         function kick(fingerprint) {
             record("kick:" + fingerprint);
+            replaceMembers(withoutMember(fingerprint));
             return true;
         }
         function block(fingerprint) {
             record("block:" + fingerprint);
+            replaceMembers(withoutMember(fingerprint));
             return true;
         }
         function unblock(fingerprint) {
@@ -206,6 +236,8 @@ TestCase {
         fakeRoom.roomPlaying = false;
         fakeRoom.roomHasCurrent = false;
         fakeRoom.rosterUnsaved = false;
+        fakeRoom.refusedRoleName = "";
+        fakeRoom.untilRevoked = false;
         fakeRoom.calls = [];
         fakeRoom.personRoleId = 1;
         fakeRoom.personOverrides = [-1, -1, -1, -1, -1, -1, -1];
@@ -223,15 +255,27 @@ TestCase {
             initial: false,
             holders: 0
         });
-        fakeRoom.members.append({
-            fingerprint: "fp-host",
-            nickname: "Joao",
-            avatarSource: "qrc:/rc_music/avatars/avatar-04.svg",
-            isHost: true,
-            isSelf: true,
+        fakeRoom.members.append(hostRow());
+    }
+    function memberRow(fingerprint, nickname, avatar, isHost) {
+        return {
+            fingerprint: fingerprint,
+            nickname: nickname,
+            avatarSource: "qrc:/rc_music/avatars/" + avatar + ".svg",
+            isHost: isHost,
+            isSelf: isHost,
             hasSyncDrift: false,
             syncDriftMs: 0
-        });
+        };
+    }
+    function hostRow() {
+        return memberRow("fp-host", "Joao", "avatar-04", true);
+    }
+    function liaRow() {
+        return memberRow("fp-lia", "Lia", "avatar-02", false);
+    }
+    function anaRow() {
+        return memberRow("fp-ana", "Ana", "avatar-03", false);
     }
     function cleanup() {
         if (shell)
@@ -279,6 +323,14 @@ TestCase {
         }
         return found;
     }
+    function descendants(parent, found) {
+        const items = parent.children || [];
+        for (let index = 0; index < items.length; ++index) {
+            found.push(items[index]);
+            descendants(items[index], found);
+        }
+        return found;
+    }
     // The one visible item of that name (Repeater rows repeat their names).
     function shownItem(name) {
         let shown = null;
@@ -306,127 +358,394 @@ TestCase {
         return null;
     }
     function addLia() {
-        fakeRoom.members.append({
-            fingerprint: "fp-lia",
-            nickname: "Lia",
-            avatarSource: "qrc:/rc_music/avatars/avatar-02.svg",
-            isHost: false,
-            isSelf: false,
-            hasSyncDrift: false,
-            syncDriftMs: 0
-        });
+        fakeRoom.members.append(liaRow());
     }
+    // A control inside an open dialog (the dialog body is a popup: findChild misses Repeater rows).
+    function inDialog(dialog, name) {
+        const item = findItem(dialog.contentItem, name);
+        verify(item, name);
+        return item;
+    }
+    // The ⋯ of a person as the page shows it now (the rows are rebuilt whenever someone comes or goes).
+    function actionsOf(nickname) {
+        const rows = findAll(shell.contentItem, "room-member-row", []).filter(row => row.visible && row.nickname === nickname);
+        verify(rows.length === 1, nickname);
+        return findItem(rows[0], "room-member-actions");
+    }
+    function openMemberDialog(nickname) {
+        const actions = actionsOf(nickname);
+        actions.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        const dialog = findChild(shell, "room-member-dialog");
+        verify(dialog);
+        tryCompare(dialog, "opened", true);
+        return dialog;
+    }
+    function openRolesDialog() {
+        const edit = visibleChild("room-roles-edit");
+        edit.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        const dialog = findChild(shell, "room-roles-dialog");
+        verify(dialog);
+        tryCompare(dialog, "opened", true);
+        return dialog;
+    }
+    readonly property var permissionNames: ["Pular", "Pausar", "Adicionar faixas das playlists", "Adicionar playlists inteiras", "Editar fila", "Enviar faixas do computador", "Adicionar do YouTube"]
+    readonly property var permissionDescriptions: ["Próxima, anterior e mudar a posição", "Pausar e continuar", "Faixas das playlists visíveis para a sala", "Uma playlist visível inteira", "Remover e reordenar", "Enviar arquivos seus para o anfitrião", "Reservado"]
 
     function test_theRoleEditorWorksFromTheKeyboardAndNamesEachPermission() {
+        fakeRoom.roles.setProperty(1, "holders", 2);
         createShell();
-        openPage();
+        const panel = openPage();
         tryVerify(() => findChild(testCase.shell, "room-copy-link").activeFocus);
+        // Editar cargos… is a Tab stop of the page; Enter opens the roles window on the initial role.
+        tabTo("room-roles-edit");
+        keyClick(Qt.Key_Return);
+        const dialog = findChild(shell, "room-roles-dialog");
+        verify(dialog);
+        tryCompare(dialog, "opened", true);
+        compare(dialog.title, "Cargos da sala");
+        compare(inDialog(dialog, "dialog-title").text, "Cargos da sala");
+        verify(panel.blockingUiOpen);
+        const initial = inDialog(dialog, "room-initial-role");
+        tryVerify(() => initial.activeFocus);
+        compare(inDialog(dialog, "room-roles-hint").text, "O que cada cargo pode fazer na sala. As mudanças valem na hora para quem está na sala.");
+        compare(inDialog(dialog, "room-initial-role-label").text, "Cargo inicial do convite");
+        const field = inDialog(dialog, "room-role-name");
+        compare(field.text, "Ouvinte");
+        compare(field.Accessible.name, "Nome do cargo Ouvinte");
+        compare(inDialog(dialog, "room-role-name-label").text, "Nome do cargo Ouvinte");
+
+        // The list names each role and how many people have it; choosing DJ shows DJ.
+        const list = inDialog(dialog, "room-roles-list");
+        const dj = findItem(list, "room-role-2");
+        verify(dj, "DJ is in the list");
+        compare(dj.Accessible.name, "DJ");
+        compare(dj.Accessible.description, "2 pessoas com este cargo");
+        verify(findItem(list, "room-role-1").checked, "the initial role starts chosen");
+        verify(!dj.checked);
+        dj.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Space);
+        tryCompare(field, "text", "DJ");
+        verify(dj.checked);
+        compare(inDialog(dialog, "room-role-name-label").text, "Nome do cargo DJ");
+
+        // Every permission is a switch with its name and description in view, and says which role it belongs to.
+        for (let index = 0; index < 7; ++index) {
+            const box = inDialog(dialog, "room-role-permission-" + index);
+            compare(box.Accessible.name, permissionNames[index] + " — cargo DJ");
+            compare(box.Accessible.role, Accessible.CheckBox);
+            compare(box.description, permissionDescriptions[index]);
+            compare(box.Accessible.description, permissionDescriptions[index]);
+            verify(box.activeFocusOnTab);
+            verify(box.checked, "DJ has every permission");
+            compare(inDialog(dialog, "room-role-permission-" + index + "-label").text, permissionNames[index]);
+            compare(inDialog(dialog, "room-role-permission-" + index + "-description").text, permissionDescriptions[index]);
+        }
+
+        // Creating: type the name and press Enter; the new role is the one being edited.
         tabTo("room-new-role-name");
+        compare(inDialog(dialog, "room-new-role-name").Accessible.name, "Nome do novo cargo");
+        compare(inDialog(dialog, "room-new-role-name-label").text, "Nome do novo cargo");
         keyClick("A");
         for (const letter of "migos")
             keyClick(letter);
         keyClick(Qt.Key_Return);
         compare(fakeRoom.calls, ["create:Amigos:0"]);
-        tryVerify(() => findItem(testCase.shell.contentItem, "room-role-3") !== null);
+        tryCompare(field, "text", "Amigos");
+        compare(inDialog(dialog, "room-new-role-name").text, "");
+        verify(findItem(list, "room-role-3"));
 
-        // Every permission box is reachable by Tab and says which permission of which role it is.
-        const names = ["Pular", "Pausar", "Adicionar da sala", "Adicionar playlist", "Editar fila", "Enviar músicas próprias", "Adicionar do YouTube"];
-        for (let index = 0; index < 7; ++index) {
-            const box = visibleChild("room-role-3-permission-" + index);
-            compare(box.Accessible.name, names[index] + " — cargo Amigos");
-            compare(box.Accessible.role, Accessible.CheckBox);
-            verify(box.activeFocusOnTab);
-            compare(visibleChild("room-role-1-permission-" + index).Accessible.name, names[index] + " — cargo Ouvinte");
-        }
-        findChild(shell, "room-copy-link").forceActiveFocus(Qt.TabFocusReason);
-        tabTo("room-role-3-permission-0");
+        // Space on a switch sets the permission of the chosen role.
+        tabTo("room-role-permission-0");
         keyClick(Qt.Key_Space);
         keyClick(Qt.Key_Tab);
-        verify(visibleChild("room-role-3-permission-1").activeFocus);
+        verify(inDialog(dialog, "room-role-permission-1").activeFocus);
         keyClick(Qt.Key_Space);
         compare(fakeRoom.calls, ["create:Amigos:0", "permission:3:0:true", "permission:3:1:true"]);
-        verify(visibleChild("room-role-3-permission-0").checked);
-        verify(visibleChild("room-role-3-permission-1").checked);
-        verify(!visibleChild("room-role-3-permission-2").checked);
+        verify(inDialog(dialog, "room-role-permission-0").checked);
+        verify(inDialog(dialog, "room-role-permission-1").checked);
+        verify(!inDialog(dialog, "room-role-permission-2").checked);
+        compare(inDialog(dialog, "room-role-permission-0").Accessible.name, "Pular — cargo Amigos");
 
         // Renaming is typing a new name and pressing Enter.
-        const name = visibleChild("room-role-name-3");
-        compare(name.Accessible.name, "Nome do cargo Amigos");
-        name.forceActiveFocus(Qt.TabFocusReason);
-        name.selectAll();
+        compare(field.Accessible.name, "Nome do cargo Amigos");
+        field.forceActiveFocus(Qt.TabFocusReason);
+        field.selectAll();
         for (const letter of "Turma")
             keyClick(letter);
         keyClick(Qt.Key_Return);
         compare(fakeRoom.calls[fakeRoom.calls.length - 1], "rename:3:Turma");
+        tryCompare(field, "text", "Turma");
     }
 
     function test_theInitialRoleCannotBeRemovedUntilAnotherIsChosen() {
         createShell();
         openPage();
-        const remove = visibleChild("room-role-remove-1");
+        const dialog = openRolesDialog();
+        const remove = inDialog(dialog, "room-role-remove");
+        compare(remove.text, "Excluir cargo");
         compare(remove.Accessible.name, "Excluir o cargo Ouvinte");
-        remove.forceActiveFocus(Qt.TabFocusReason);
-        keyClick(Qt.Key_Return);
-        compare(fakeRoom.calls, ["remove:1"]);
-        const message = visibleChild("room-roles-message");
-        compare(message.text, "Escolha outro cargo inicial antes");
-        compare(message.Accessible.role, Accessible.AlertMessage);
+        compare(remove.kind, AuroraButton.Danger);
+        compare(remove.iconName, "trash");
+        verify(!remove.enabled, "the initial role cannot be removed");
+        compare(remove.description, "Para excluir, escolha outro cargo inicial");
+        compare(remove.Accessible.description, "Para excluir, escolha outro cargo inicial");
+        mouseClick(remove);
+        compare(fakeRoom.calls, []);
         compare(fakeRoom.roles.count, 2);
 
-        const initial = visibleChild("room-initial-role");
+        const initial = inDialog(dialog, "room-initial-role");
         compare(initial.Accessible.name, "Cargo inicial do convite");
         compare(initial.currentText, "Ouvinte");
         initial.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Down);
         compare(fakeRoom.initialRoleId, 2);
         tryCompare(initial, "currentText", "DJ");
-        visibleChild("room-role-remove-1").forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => remove.enabled);
+        compare(remove.description, "");
+        remove.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Return);
+        compare(fakeRoom.calls, ["initial:2", "remove:1"]);
         compare(fakeRoom.roles.count, 1);
-        tryVerify(() => !findChild(testCase.shell, "room-roles-message").visible);
+        // The window moves on to the initial role, and the keyboard to its place in the list.
+        tryCompare(inDialog(dialog, "room-role-name"), "text", "DJ");
+        tryVerify(() => testCase.findItem(dialog.contentItem, "room-role-2").activeFocus);
+        verify(!inDialog(dialog, "room-roles-message").visible);
+
+        // A name the binding refuses shows the error and keeps the old name.
+        fakeRoom.refusedRoleName = "Ouvinte";
+        const field = inDialog(dialog, "room-role-name");
+        field.forceActiveFocus(Qt.TabFocusReason);
+        field.selectAll();
+        for (const letter of "Ouvinte")
+            keyClick(letter);
+        keyClick(Qt.Key_Return);
+        compare(fakeRoom.calls[fakeRoom.calls.length - 1], "rename:2:Ouvinte");
+        const message = inDialog(dialog, "room-roles-message");
+        tryVerify(() => message.visible);
+        compare(message.text, "Não foi possível salvar o cargo. Use um nome que ainda não existe.");
+        compare(message.tone, AuroraFeedback.Error);
+        compare(message.Accessible.role, Accessible.AlertMessage);
+        tryCompare(field, "text", "DJ");
     }
 
     function test_theHostSetsAPersonsRoleAndOverridesAndKicksWithBlock() {
         addLia();
+        fakeRoom.personOverrides = [-1, -1, 1, 0, -1, -1, -1];
         createShell();
-        openPage();
+        const panel = openPage();
         const actions = shownItem("room-member-actions");
         compare(actions.Accessible.name, "Cargo e permissões de Lia");
         actions.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Return);
-        const menu = findChild(shell, "room-member-menu");
-        verify(menu);
-        tryVerify(() => menu.opened);
-        const role = findChild(menu.contentItem, "room-member-role");
+        const dialog = findChild(shell, "room-member-dialog");
+        verify(dialog);
+        tryCompare(dialog, "opened", true);
+        verify(panel.blockingUiOpen);
+        compare(dialog.title, "Lia");
+        compare(dialog.width, 600);
+        compare(inDialog(dialog, "room-member-dialog-avatar").size, 56);
+        compare(inDialog(dialog, "room-member-dialog-close").text, "Fechar");
+        const role = inDialog(dialog, "room-member-role");
         tryVerify(() => role.activeFocus);
         compare(role.Accessible.name, "Cargo de Lia");
+        compare(inDialog(dialog, "room-member-role-label").text, "Cargo de Lia");
         compare(role.currentText, "Ouvinte");
         keyClick(Qt.Key_Down);
         compare(fakeRoom.calls, ["assign:fp-lia:2"]);
+        tryCompare(role, "currentText", "DJ");
+        compare(inDialog(dialog, "room-member-permissions-title").text, "Permissões de Lia");
 
-        // Pausar (permission 1) denied for Lia only.
+        // Each permission: its name and description, and Como o cargo, Liberar or Negar for Lia, from today's overrides.
+        for (let index = 0; index < 7; ++index) {
+            compare(inDialog(dialog, "room-member-permission-" + index + "-label").text, permissionNames[index]);
+            compare(inDialog(dialog, "room-member-permission-" + index + "-description").text, permissionDescriptions[index]);
+            const choice = inDialog(dialog, "room-member-override-" + index);
+            compare(choice.Accessible.name, permissionNames[index] + " (Lia)");
+            compare(choice.options, ["Como o cargo", "Liberar", "Negar"]);
+        }
+        compare(inDialog(dialog, "room-member-override-2").currentIndex, 1, "Adicionar faixas das playlists allowed");
+        compare(inDialog(dialog, "room-member-override-3").currentIndex, 2, "Adicionar playlists inteiras denied");
+
+        // Pausar (permission 1): allowed, denied, then back to the role, with the arrows and Home.
         keyClick(Qt.Key_Tab);
-        const skip = findItem(menu.contentItem, "room-member-override-0");
+        const skip = inDialog(dialog, "room-member-override-0");
         tryVerify(() => skip.activeFocus);
-        compare(skip.Accessible.name, "Pular para Lia");
-        compare(skip.currentText, "Como o cargo");
+        compare(skip.Accessible.name, "Pular (Lia)");
+        compare(skip.currentIndex, 0);
         keyClick(Qt.Key_Tab);
-        const pause = findItem(menu.contentItem, "room-member-override-1");
+        const pause = inDialog(dialog, "room-member-override-1");
         tryVerify(() => pause.activeFocus);
-        compare(pause.Accessible.name, "Pausar para Lia");
-        keyClick(Qt.Key_Down);
-        keyClick(Qt.Key_Down);
-        compare(fakeRoom.calls, ["assign:fp-lia:2", "override:fp-lia:1:1", "override:fp-lia:1:0"]);
+        compare(pause.Accessible.name, "Pausar (Lia)");
+        keyClick(Qt.Key_Right);
+        compare(fakeRoom.calls, ["assign:fp-lia:2", "override:fp-lia:1:1"]);
+        compare(pause.currentIndex, 1);
+        keyClick(Qt.Key_Right);
+        compare(fakeRoom.calls[fakeRoom.calls.length - 1], "override:fp-lia:1:0");
+        compare(pause.currentIndex, 2);
+        keyClick(Qt.Key_Home);
+        compare(fakeRoom.calls[fakeRoom.calls.length - 1], "override:fp-lia:1:-1");
+        compare(pause.currentIndex, 0);
 
-        const block = findItem(menu.contentItem, "room-member-block");
+        const kick = inDialog(dialog, "room-member-kick");
+        compare(kick.text, "Expulsar");
+        compare(kick.Accessible.name, "Expulsar Lia");
+        compare(kick.kind, AuroraButton.Danger);
+        compare(kick.iconName, "user-minus");
+        const block = inDialog(dialog, "room-member-block");
+        compare(block.text, "Expulsar e bloquear");
         compare(block.Accessible.name, "Expulsar e bloquear Lia");
+        compare(block.kind, AuroraButton.Danger);
+        compare(block.iconName, "prohibit");
+        // No fingerprint is ever shown.
+        for (const item of descendants(dialog.contentItem, []))
+            verify(String(item.text || "").indexOf("fp-") < 0 && String(item.Accessible.name || "").indexOf("fp-") < 0, item.objectName);
+
+        // Expulsar e bloquear acts at once in this slice; Lia leaves, and only the host is left: Copiar link.
         block.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Return);
         compare(fakeRoom.calls[fakeRoom.calls.length - 1], "block:fp-lia");
-        tryVerify(() => !menu.opened);
-        tryVerify(() => actions.activeFocus);
-        // No fingerprint is ever shown.
-        verify(findItem(shell.contentItem, "room-member-name").text.indexOf("fp-") < 0);
+        tryVerify(() => !dialog.visible);
+        tryVerify(() => testCase.findChild(testCase.shell, "room-copy-link").activeFocus, 1000, "nobody left after Lia: Copiar link");
+        verify(!panel.blockingUiOpen);
+    }
+
+    // F1: the people model resets on every arrival and departure; the dialog follows its person by fingerprint.
+    function test_theMemberDialogFollowsItsPerson() {
+        fakeRoom.replaceMembers([hostRow(), liaRow(), anaRow()]);
+        createShell();
+        const panel = openPage();
+        let dialog = openMemberDialog("Lia");
+        verify(panel.memberPresent("fp-lia"));
+        verify(!panel.memberPresent("fp-nobody"));
+
+        // Lia leaves: the dialog closes, and the keyboard goes to the next person, Ana.
+        fakeRoom.replaceMembers([hostRow(), anaRow()]);
+        tryVerify(() => !dialog.visible);
+        verify(!panel.memberPresent("fp-lia"));
+        tryVerify(() => testCase.actionsOf("Ana").activeFocus, 1000, "the next person after Lia");
+
+        // Ana's dialog closes when the room ends.
+        dialog = openMemberDialog("Ana");
+        fakeRoom.role = 0;
+        fakeRoom.state = "idle";
+        tryVerify(() => !dialog.visible);
+        verify(!panel.blockingUiOpen);
+
+        // Ana leaves and Lia stays: Lia's dialog stays open, and closing it returns to Lia's ⋯ of now.
+        fakeRoom.role = 1;
+        fakeRoom.state = "open";
+        fakeRoom.replaceMembers([hostRow(), liaRow(), anaRow()]);
+        dialog = openMemberDialog("Lia");
+        fakeRoom.replaceMembers([hostRow(), liaRow()]);
+        wait(0);
+        verify(dialog.opened, "Lia is still in the room");
+        compare(dialog.title, "Lia");
+        compare(dialog.fingerprint, "fp-lia");
+        mouseClick(inDialog(dialog, "room-member-dialog-close"));
+        tryVerify(() => !dialog.visible);
+        tryVerify(() => testCase.actionsOf("Lia").activeFocus, 1000, "back to the ⋯ of Lia, rebuilt by the reset");
+
+        // The last person leaves: the one before her, else Copiar link.
+        fakeRoom.replaceMembers([hostRow(), anaRow(), liaRow()]);
+        dialog = openMemberDialog("Lia");
+        fakeRoom.replaceMembers([hostRow(), anaRow()]);
+        tryVerify(() => !dialog.visible);
+        tryVerify(() => testCase.actionsOf("Ana").activeFocus, 1000, "the person before Lia");
+    }
+
+    function test_theRolesDialogOpensFromTheMenuAfterItCloses() {
+        createShell();
+        const panel = openPage();
+        const more = visibleChild("room-host-more");
+        const menu = findChild(shell, "room-host-menu");
+        const dialog = findChild(shell, "room-roles-dialog");
+        verify(menu, "room-host-menu");
+        verify(dialog, "room-roles-dialog");
+        // The window starts only once the menu is gone.
+        const menuShownAtOpening = [];
+        dialog.aboutToShow.connect(() => menuShownAtOpening.push(menu.visible || menu.opened));
+        more.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryCompare(menu, "opened", true);
+        let roles = null;
+        for (let index = 0; index < menu.count; ++index) {
+            if (menu.itemAt(index).objectName === "room-host-menu-roles")
+                roles = menu.itemAt(index);
+        }
+        verify(roles, "room-host-menu-roles");
+        compare(roles.text, "Editar cargos…");
+        compare(roles.iconName, "pencil");
+        verify(!roles.danger);
+        tryVerify(() => roles.activeFocus, 1000, "without a revocable invite the keyboard starts on Editar cargos…");
+        keyClick(Qt.Key_Return);
+        tryCompare(dialog, "opened", true);
+        compare(menuShownAtOpening, [false]);
+        verify(!menu.visible);
+        tryVerify(() => testCase.inDialog(dialog, "room-initial-role").activeFocus);
+        verify(panel.blockingUiOpen);
+        compare(shell.inlinePageClosingAllowed, false);
+        const close = inDialog(dialog, "room-roles-dialog-close");
+        compare(close.text, "Fechar");
+        mouseClick(close);
+        tryVerify(() => !dialog.visible);
+        tryVerify(() => more.activeFocus, 1000, "back to Mais ações");
+        verify(!panel.blockingUiOpen);
+
+        // From the card, Esc returns to Editar cargos….
+        const edit = visibleChild("room-roles-edit");
+        edit.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryCompare(dialog, "opened", true);
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !dialog.visible);
+        tryVerify(() => edit.activeFocus, 1000, "back to Editar cargos…");
+        compare(shell.currentPage, "room");
+
+        // In the minimum window the dialog keeps a margin and the list sits above the editor.
+        shell.width = 720;
+        shell.height = 520;
+        tryVerify(() => panel.compact);
+        edit.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryCompare(dialog, "opened", true);
+        verify(dialog.width <= 672, "dialog width " + dialog.width);
+        const list = inDialog(dialog, "room-roles-list");
+        const field = inDialog(dialog, "room-role-name");
+        verify(list.mapToItem(null, 0, 0).y + list.height <= field.mapToItem(null, 0, 0).y, "the list above the editor");
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !dialog.visible);
+    }
+
+    function test_theRolesCardSummarizesEachRole() {
+        fakeRoom.roles.setProperty(0, "holders", 1);
+        fakeRoom.roles.setProperty(1, "holders", 2);
+        createShell();
+        openPage();
+        const card = visibleChild("room-roles");
+        compare(findChild(card, "room-roles-title").text, "Cargos");
+        const listener = findItem(card, "room-role-summary-1");
+        const dj = findItem(card, "room-role-summary-2");
+        verify(listener, "room-role-summary-1");
+        verify(dj, "room-role-summary-2");
+        compare(findItem(listener, "room-role-summary-name").text, "Ouvinte");
+        compare(findItem(dj, "room-role-summary-name").text, "DJ");
+        const initialChip = findItem(listener, "room-role-summary-initial");
+        verify(initialChip.visible);
+        compare(initialChip.text, "cargo inicial");
+        compare(initialChip.tone, AuroraChip.Neutral);
+        verify(!findItem(dj, "room-role-summary-initial").visible);
+        compare(findItem(listener, "room-role-summary-holders").text, "1 pessoa com este cargo");
+        compare(findItem(dj, "room-role-summary-holders").text, "2 pessoas com este cargo");
+        const edit = findItem(card, "room-roles-edit");
+        verify(edit && edit.visible);
+        compare(edit.kind, AuroraButton.Tonal);
+        compare(edit.iconName, "pencil");
+        compare(edit.text, "Editar cargos…");
+        // The old inline editor is gone.
+        verify(!findItem(shell.contentItem, "room-roles-editor"));
+        verify(!findItem(shell.contentItem, "room-role-name-1"));
     }
 
     function test_aBlockedPersonIsLetBackInFromTheKnownList() {
@@ -577,12 +896,19 @@ TestCase {
         driver.clearAccessibleAnnouncements();
         fakeRoom.rosterUnsaved = true;
         tryVerify(() => notice.visible);
-        compare(notice.text, "Não deu para salvar cargos, ajustes e bloqueios. Eles valem só até a sala fechar.");
+        const text = "Não foi possível salvar os cargos, ajustes e bloqueios. Eles valem só até a sala fechar.";
+        // A warning notice at the top of the left column, above the people in the room.
+        compare(notice.tone, AuroraNotice.Warning);
+        compare(notice.title, text);
+        compare(notice.text, "");
         compare(notice.Accessible.role, Accessible.AlertMessage);
-        compare(notice.Accessible.name, notice.text);
+        compare(notice.Accessible.name, text);
+        const members = visibleChild("room-members");
+        tryVerify(() => notice.mapToItem(null, 0, 0).y + notice.height <= members.mapToItem(null, 0, 0).y, 1000, "above Na sala");
+        verify(Math.abs(notice.mapToItem(null, 0, 0).x - members.mapToItem(null, 0, 0).x) < 1, "in the left column");
         // Screen readers hear it once, when it appears.
         tryVerify(() => testCase.driver.accessibleAnnouncementCount() === 1);
-        compare(driver.lastAccessibleAnnouncement(), notice.text);
+        compare(driver.lastAccessibleAnnouncement(), text);
         fakeRoom.rosterUnsaved = false;
         tryVerify(() => !notice.visible);
         wait(50);

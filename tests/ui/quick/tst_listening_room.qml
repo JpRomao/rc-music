@@ -878,15 +878,20 @@ TestCase {
         keyClick(Qt.Key_Return);
         tryCompare(menu, "opened", true);
         const revoke = menuItem(menu, "room-host-menu-revoke");
+        const roles = menuItem(menu, "room-host-menu-roles");
         const separator = menuItem(menu, "room-host-menu-separator");
         const close = menuItem(menu, "room-host-menu-close");
-        verify(revoke && separator && close);
-        compare(menu.count, 3);
-        verify(menu.itemAt(0) === revoke && menu.itemAt(1) === separator && menu.itemAt(2) === close, "Cancelar convite, a separator, then Fechar sala");
+        verify(revoke && roles && separator && close);
+        compare(menu.count, 4);
+        verify(menu.itemAt(0) === revoke && menu.itemAt(1) === roles && menu.itemAt(2) === separator && menu.itemAt(3) === close, "Cancelar convite, Editar cargos…, a separator, then Fechar sala");
         tryVerify(() => revoke.activeFocus, 1000, "the keyboard starts on the first item");
         compare(revoke.text, "Cancelar convite");
         compare(revoke.iconName, "prohibit");
         verify(!revoke.danger);
+        compare(roles.text, "Editar cargos…");
+        compare(roles.iconName, "pencil");
+        verify(!roles.danger);
+        verify(separator.visible);
         compare(close.text, "Fechar sala");
         compare(close.iconName, "close");
         verify(close.danger, "closing the room is the dangerous item");
@@ -901,12 +906,13 @@ TestCase {
         verify(shell.inlinePageClosingAllowed);
         compare(fakeRoom.calls, ["copy"]);
 
-        // Without a revocable invite the menu has only Fechar sala, where the keyboard starts.
+        // Without a revocable invite the keyboard starts on Editar cargos…; the separator stays before Fechar sala.
         fakeRoom.untilRevoked = false;
         keyClick(Qt.Key_Space);
         tryCompare(menu, "opened", true);
         verify(!revoke.visible);
-        tryVerify(() => close.activeFocus, 1000, "Space opens it from the keyboard too");
+        verify(separator.visible);
+        tryVerify(() => roles.activeFocus, 1000, "Space opens it from the keyboard too");
         // The room ending closes the menu.
         fakeRoom.role = 0;
         fakeRoom.state = "idle";

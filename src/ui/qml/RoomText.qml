@@ -56,6 +56,8 @@ QtObject {
     readonly property string badgeSelfOne: qsTr("Sua sala · 1 pessoa")
     readonly property string badgeJoining: qsTr("Entrando na sala…")
     readonly property string rolesTitle: qsTr("Cargos")
+    readonly property string rolesWindowTitle: qsTr("Cargos da sala")
+    readonly property string editRoles: qsTr("Editar cargos…")
     readonly property string rolesHint: qsTr("O que cada cargo pode fazer na sala. As mudanças valem na hora para quem está na sala.")
     readonly property string initialRole: qsTr("Cargo inicial do convite")
     readonly property string initialTag: qsTr("cargo inicial")
@@ -65,17 +67,24 @@ QtObject {
     readonly property string createRole: qsTr("Criar cargo")
     readonly property string removeRole: qsTr("Excluir cargo")
     readonly property string removeRoleName: qsTr("Excluir o cargo %1")
-    readonly property string chooseAnotherInitialRole: qsTr("Escolha outro cargo inicial antes")
-    readonly property string rosterUnsaved: qsTr("Não deu para salvar cargos, ajustes e bloqueios. Eles valem só até a sala fechar.")
+    readonly property string chooseAnotherInitialRole: qsTr("Para excluir, escolha outro cargo inicial")
+    readonly property string rosterUnsaved: qsTr("Não foi possível salvar os cargos, ajustes e bloqueios. Eles valem só até a sala fechar.")
     readonly property string roleRefused: qsTr("Não foi possível salvar o cargo. Use um nome que ainda não existe.")
     readonly property string permissionForRole: qsTr("%1 — cargo %2")
     readonly property string permissionSkip: qsTr("Pular")
     readonly property string permissionPause: qsTr("Pausar")
-    readonly property string permissionAddFromRoom: qsTr("Adicionar da sala")
-    readonly property string permissionAddPlaylist: qsTr("Adicionar playlist")
+    readonly property string permissionAddFromRoom: qsTr("Adicionar faixas das playlists")
+    readonly property string permissionAddPlaylist: qsTr("Adicionar playlists inteiras")
     readonly property string permissionEditQueue: qsTr("Editar fila")
-    readonly property string permissionUploadOwnTracks: qsTr("Enviar músicas próprias")
+    readonly property string permissionUploadOwnTracks: qsTr("Enviar faixas do computador")
     readonly property string permissionAddYoutube: qsTr("Adicionar do YouTube")
+    readonly property string permissionSkipDescription: qsTr("Próxima, anterior e mudar a posição")
+    readonly property string permissionPauseDescription: qsTr("Pausar e continuar")
+    readonly property string permissionAddFromRoomDescription: qsTr("Faixas das playlists visíveis para a sala")
+    readonly property string permissionAddPlaylistDescription: qsTr("Uma playlist visível inteira")
+    readonly property string permissionEditQueueDescription: qsTr("Remover e reordenar")
+    readonly property string permissionUploadOwnTracksDescription: qsTr("Enviar arquivos seus para o anfitrião")
+    readonly property string permissionAddYoutubeDescription: qsTr("Reservado")
     readonly property string knownTitle: qsTr("Pessoas conhecidas")
     readonly property string blockedTag: qsTr("bloqueada")
     readonly property string unblock: qsTr("Desbloquear")
@@ -83,10 +92,11 @@ QtObject {
     readonly property string memberActionsName: qsTr("Cargo e permissões de %1")
     readonly property string memberMenuTitle: qsTr("%1 na sala")
     readonly property string memberRole: qsTr("Cargo de %1")
+    readonly property string memberPermissionsTitle: qsTr("Permissões de %1")
     readonly property string overrideFromRole: qsTr("Como o cargo")
     readonly property string overrideAllow: qsTr("Liberar")
     readonly property string overrideDeny: qsTr("Negar")
-    readonly property string overrideName: qsTr("%1 para %2")
+    readonly property string overrideName: qsTr("%1 (%2)")
     readonly property string kick: qsTr("Expulsar")
     readonly property string kickName: qsTr("Expulsar %1")
     readonly property string block: qsTr("Expulsar e bloquear")
@@ -133,6 +143,25 @@ QtObject {
             return permissionUploadOwnTracks;
         default:
             return permissionAddYoutube;
+        }
+    }
+
+    function permissionDescription(index) {
+        switch (index) {
+        case 0:
+            return permissionSkipDescription;
+        case 1:
+            return permissionPauseDescription;
+        case 2:
+            return permissionAddFromRoomDescription;
+        case 3:
+            return permissionAddPlaylistDescription;
+        case 4:
+            return permissionEditQueueDescription;
+        case 5:
+            return permissionUploadOwnTracksDescription;
+        default:
+            return permissionAddYoutubeDescription;
         }
     }
 }

@@ -38,6 +38,11 @@ PageSurface {
     readonly property int focusAfterNoticeNone: 0
     readonly property int focusAfterNoticeForm: 1
     property int pendingFocus: focusAfterNoticeNone
+    // Editar cargos… in the host menu opens the roles window once the menu has closed.
+    property bool rolesDialogPending: false
+    // The people with a ⋯, by fingerprint, as they were when the person's dialog opened: where the keyboard goes
+    // when that person leaves.
+    property var memberOrder: []
     property bool linkCopied: false
     // S10.1: the role name of each person the host knows, by fingerprint, for the chips of the people in the room.
     property var roleNamesByFingerprint: ({})
@@ -47,8 +52,8 @@ PageSurface {
     // The form is 400 px beside the start card, or the page width under it. It comes from the page, never from the
     // card: the duration wraps inside the card, and a width read back from the card would loop through the layout.
     readonly property real formWidth: compact ? width - 2 * ringBleed : 400
-    // The privacy notice, the per-person menu and the host menu hold the keyboard while they are open.
-    blockingUiOpen: privacyDialog.visible || memberMenu.opened || hostMenu.visible
+    // The privacy notice, the dialogs of a person and of the roles and the host menu hold the keyboard while open.
+    blockingUiOpen: privacyDialog.visible || memberDialog.visible || rolesDialog.visible || hostMenu.visible
     // S11.2: a guest's view of the host's playlists visible to the room.
     readonly property var catalog: available && role === 2 ? room.catalog : null
     readonly property bool hasCatalog: !!catalog && catalog.count > 0
@@ -62,12 +67,20 @@ PageSurface {
     }
     onAboutToHide: {
         pendingFocus = focusAfterNoticeNone;
+        rolesDialogPending = false;
         privacyDialog.close();
+        hostMenu.close();
+        memberDialog.close();
+        rolesDialog.close();
     }
     onRoleChanged: {
         linkCopied = false;
-        if (role !== 1)
+        if (role !== 1) {
+            rolesDialogPending = false;
             hostMenu.close();
+            memberDialog.close();
+            rolesDialog.close();
+        }
         if (role === 0)
             step = startStep;
         if (visible)
@@ -141,6 +154,85 @@ PageSurface {
         if (!available || role !== 1)
             return;
         hostMenu.openFrom(hostMoreButton, hostMoreButton, hostMoreButton.width - hostMenu.implicitWidth, hostMoreButton.height, keyboard);
+    }
+    // The roles window, from Editar cargos… in the card or in the host menu; the keyboard goes back to the opener.
+    function openRolesDialog(opener: Item) {
+        if (!available || role !== 1)
+            return;
+        rolesDialog.opener = opener;
+        rolesDialog.open();
+    }
+    function memberPresent(fingerprint: string): bool {
+        for (let index = 0; index < membersWatch.count; ++index) {
+            const member = membersWatch.objectAt(index) as RoomMember;
+            if (member && member.fingerprint === fingerprint)
+                return true;
+        }
+        return false;
+    }
+    function memberFor(fingerprint: string): RoomMember {
+        for (let index = 0; index < membersWatch.count; ++index) {
+            const member = membersWatch.objectAt(index) as RoomMember;
+            if (member && member.fingerprint === fingerprint)
+                return member;
+        }
+        return null;
+    }
+    // The ⋯ of a person in the rows shown now: the rows are rebuilt whenever someone comes or goes.
+    function memberActionsFor(fingerprint: string): Item {
+        const card = hostMembers.item as MembersCard;
+        return card ? card.actionsFor(fingerprint) : null;
+    }
+    function openMemberDialog(fingerprint: string, nickname: string, opener: Item) {
+        if (!available || role !== 1)
+            return;
+        const order = [];
+        for (let index = 0; index < membersWatch.count; ++index) {
+            const member = membersWatch.objectAt(index) as RoomMember;
+            if (member && !member.isHost && !member.isSelf)
+                order.push(member.fingerprint);
+        }
+        memberOrder = order;
+        memberDialog.openFor(fingerprint, nickname, opener);
+        showMemberDetails();
+    }
+    // What the dialog shows of the person's row: the avatar and the sync difference.
+    function showMemberDetails() {
+        const member = memberFor(memberDialog.fingerprint);
+        if (!member)
+            return;
+        memberDialog.avatarSource = member.avatarSource;
+        memberDialog.hasSyncDrift = member.hasSyncDrift;
+        memberDialog.syncDriftMs = member.syncDriftMs;
+    }
+    // After the people model has been rebuilt: the dialog closes only if its person is really gone.
+    function checkDepartures() {
+        if (memberDialog.visible && !memberPresent(memberDialog.fingerprint))
+            memberDialog.close();
+        else if (memberDialog.visible)
+            showMemberDetails();
+    }
+    // The person left: the next person with a ⋯, else the one before, else Copiar link.
+    function focusAfterMemberLeft(fingerprint: string) {
+        const at = memberOrder.indexOf(fingerprint);
+        const after = at < 0 ? [] : memberOrder.slice(at + 1);
+        const before = at < 0 ? [] : memberOrder.slice(0, at).reverse();
+        for (const candidate of after.concat(before)) {
+            const target = memberPresent(candidate) ? memberActionsFor(candidate) : null;
+            if (target !== null && target.visible && target.enabled) {
+                focusItem(target);
+                return;
+            }
+        }
+        focusItem(copyButton);
+    }
+    function focusAfterMemberDialog() {
+        const fingerprint = memberDialog.fingerprint;
+        const target = memberPresent(fingerprint) ? memberActionsFor(fingerprint) : null;
+        if (target !== null && target.visible && target.enabled)
+            focusItem(target);
+        else
+            focusAfterMemberLeft(fingerprint);
     }
     function knownShown(present, blocked) {
         return !present || blocked;
@@ -479,6 +571,21 @@ PageSurface {
                 Layout.alignment: Qt.AlignTop
                 spacing: root.contract.spacingUnit * 2
 
+                // S10.1: the roles file did not take the last change; it lasts only until the room closes.
+                AuroraNotice {
+                    id: rosterUnsavedNotice
+                    Layout.fillWidth: true
+                    visible: root.available && root.role === 1 && root.room.rosterUnsaved === true
+                    contract: root.contract
+                    controlId: "room-roster-unsaved"
+                    tone: AuroraNotice.Warning
+                    title: roomText.rosterUnsaved
+                    onVisibleChanged: {
+                        if (visible)
+                            rosterUnsavedNotice.Accessible.announce(title, Accessible.Assertive);
+                    }
+                }
+
                 RoomCard {
                     id: requestsCard
                     Layout.fillWidth: true
@@ -539,6 +646,7 @@ PageSurface {
                 }
 
                 Loader {
+                    id: hostMembers
                     Layout.fillWidth: true
                     active: root.available && root.role === 1
                     visible: active && root.room.members.count > 0
@@ -619,6 +727,71 @@ PageSurface {
                     }
                 }
 
+                // S10.1: the roles at a glance; Editar cargos… opens the roles window.
+                RoomCard {
+                    Layout.fillWidth: true
+                    visible: root.available && root.role === 1
+                    contract: root.contract
+                    controlId: "room-roles"
+                    title: roomText.rolesTitle
+
+                    AuroraButton {
+                        id: rolesEditButton
+                        contract: root.contract
+                        controlId: "room-roles-edit"
+                        kind: AuroraButton.Tonal
+                        iconName: "pencil"
+                        text: roomText.editRoles
+                        onClicked: root.openRolesDialog(rolesEditButton)
+                    }
+                    Repeater {
+                        model: root.available && root.role === 1 ? root.room.roles : null
+                        delegate: RowLayout {
+                            id: roleSummary
+                            required property int roleId
+                            required property string name
+                            required property bool initial
+                            required property int holders
+                            objectName: "room-role-summary-" + roleId
+                            Layout.fillWidth: true
+                            spacing: root.contract.spacingUnit
+                            Accessible.role: Accessible.ListItem
+                            Accessible.name: [roleSummary.name, roleSummary.initial ? roomText.initialTag : "", roomText.roleHolders(roleSummary.holders)].filter(part => part.length > 0).join(" · ")
+                            Text {
+                                objectName: "room-role-summary-name"
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                text: roleSummary.name
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                font.family: root.contract.bodyFontFamily
+                                font.pixelSize: root.contract.typeBody
+                                color: root.contract.textPrimaryColor
+                                Accessible.ignored: true
+                            }
+                            AuroraChip {
+                                objectName: "room-role-summary-initial"
+                                visible: roleSummary.initial
+                                contract: root.contract
+                                text: roomText.initialTag
+                                Accessible.ignored: true
+                            }
+                            Item {
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                objectName: "room-role-summary-holders"
+                                text: roomText.roleHolders(roleSummary.holders)
+                                textFormat: Text.PlainText
+                                font.family: root.contract.bodyFontFamily
+                                font.pixelSize: root.contract.typeCaption
+                                color: root.contract.textSecondaryColor
+                                Accessible.ignored: true
+                            }
+                        }
+                    }
+                }
+
                 // S10.1: everyone the host knows who is out of the room or blocked (blocked people can be let back in).
                 RoomCard {
                     Layout.fillWidth: true
@@ -679,15 +852,6 @@ PageSurface {
                         }
                     }
                 }
-            }
-
-            // S10.1: the roles, under both columns: the editor needs the width until its own dialog replaces it.
-            RoomRolesEditor {
-                objectName: "room-roles-editor"
-                Layout.fillWidth: true
-                Layout.columnSpan: root.compact ? 1 : 2
-                contract: root.contract
-                room: root.room
             }
         }
 
@@ -881,26 +1045,60 @@ PageSurface {
         }
     }
 
-    // Everyone in the room, host first as the room sends it. Only the host sees the role chips and the menus.
+    // Everyone in the room, host first as the room sends it. Only the host sees the role chips and the ⋯.
     Component {
         id: membersCard
-        RoomCard {
-            contract: root.contract
-            controlId: "room-members"
-            title: roomText.membersTitle
+        MembersCard {}
+    }
+    component MembersCard: RoomCard {
+        contract: root.contract
+        controlId: "room-members"
+        title: roomText.membersTitle
 
-            Repeater {
-                model: root.available && root.role !== 0 ? root.room.members : null
-                delegate: RoomMemberRow {
-                    id: member
-                    Layout.fillWidth: true
-                    contract: root.contract
-                    roleName: root.role === 1 ? (root.roleNamesByFingerprint[member.fingerprint] || "") : ""
-                    actionsShown: root.role === 1 && !member.isHost && !member.isSelf
-                    onActionsRequested: opener => memberMenu.openFor(member.fingerprint, member.nickname, opener)
-                }
+        // The ⋯ of a person, found by fingerprint in the rows of now.
+        function actionsFor(fingerprint: string): Item {
+            for (let index = 0; index < memberRows.count; ++index) {
+                const row = memberRows.itemAt(index) as RoomMemberRow;
+                if (row && row.fingerprint === fingerprint)
+                    return row.actionsButton;
+            }
+            return null;
+        }
+
+        Repeater {
+            id: memberRows
+            model: root.available && root.role !== 0 ? root.room.members : null
+            delegate: RoomMemberRow {
+                id: member
+                Layout.fillWidth: true
+                contract: root.contract
+                roleName: root.role === 1 ? (root.roleNamesByFingerprint[member.fingerprint] || "") : ""
+                actionsShown: root.role === 1 && !member.isHost && !member.isSelf
+                onActionsRequested: opener => root.openMemberDialog(member.fingerprint, member.nickname, opener)
             }
         }
+    }
+
+    // F1: the people in the room, watched for the person's dialog. The binding rebuilds this model on every arrival
+    // and departure, so a removal only schedules a look once the rebuild is over.
+    Instantiator {
+        id: membersWatch
+        model: root.available && root.role === 1 ? root.room.members : null
+        delegate: RoomMember {
+            onHasSyncDriftChanged: root.checkDepartures()
+            onSyncDriftMsChanged: root.checkDepartures()
+        }
+        onObjectRemoved: Qt.callLater(root.checkDepartures)
+    }
+
+    // One person in the room, as the person's dialog reads it.
+    component RoomMember: QtObject {
+        required property string fingerprint
+        required property url avatarSource
+        required property bool isHost
+        required property bool isSelf
+        required property bool hasSyncDrift
+        required property int syncDriftMs
     }
 
     // S10.1: the known people of the host, watched for the role chips and for what Pessoas conhecidas shows.
@@ -988,14 +1186,19 @@ PageSurface {
         id: hostMenu
         objectName: "room-host-menu"
         contract: root.contract
-        // Closing the room from the menu: the start card takes the keyboard once the menu is gone.
+        // Closing the room from the menu: the start card takes the keyboard once the menu is gone. Editar cargos…
+        // opens its window only now, from the button the menu gave the keyboard back to.
         onClosed: {
-            if (root.role !== 1)
+            if (root.role !== 1) {
+                root.rolesDialogPending = false;
                 Qt.callLater(root.focusFirst);
+            } else if (root.rolesDialogPending) {
+                root.rolesDialogPending = false;
+                root.openRolesDialog(hostMoreButton);
+            }
         }
 
         AuroraMenuItem {
-            id: revokeItem
             contract: root.contract
             controlId: "room-host-menu-revoke"
             iconName: "prohibit"
@@ -1008,11 +1211,16 @@ PageSurface {
                     root.room.revoke();
             }
         }
+        AuroraMenuItem {
+            contract: root.contract
+            controlId: "room-host-menu-roles"
+            iconName: "pencil"
+            text: roomText.editRoles
+            onTriggered: root.rolesDialogPending = true
+        }
         AuroraMenuSeparator {
             objectName: "room-host-menu-separator"
             contract: root.contract
-            visible: revokeItem.visible
-            height: visible ? implicitHeight : 0
         }
         AuroraMenuItem {
             contract: root.contract
@@ -1027,9 +1235,38 @@ PageSurface {
         }
     }
 
-    RoomMemberMenu {
-        id: memberMenu
+    // S10.1: the role and the permissions of one person. In this slice Expulsar and Expulsar e bloquear act at once.
+    RoomMemberDialog {
+        id: memberDialog
         contract: root.contract
         room: root.room
+        // The keyboard goes back by fingerprint (the rows are rebuilt), never to an item kept from the opening.
+        onAboutToShow: previousFocus = null
+        onClosed: {
+            if (root.role !== 1)
+                Qt.callLater(root.focusFirst);
+            else
+                root.focusAfterMemberDialog();
+        }
+        onKickRequested: fingerprint => {
+            if (root.available && root.role === 1)
+                root.room.kick(fingerprint);
+        }
+        onBlockRequested: fingerprint => {
+            if (root.available && root.role === 1)
+                root.room.block(fingerprint);
+        }
+    }
+
+    // S10.1: the roles of the host, in their own window.
+    RoomRolesDialog {
+        id: rolesDialog
+        contract: root.contract
+        room: root.room
+        compact: root.compact
+        onClosed: {
+            if (root.role !== 1)
+                Qt.callLater(root.focusFirst);
+        }
     }
 }
