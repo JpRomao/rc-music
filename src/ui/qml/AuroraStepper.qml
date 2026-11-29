@@ -11,6 +11,10 @@ SpinBox {
     required property string label
     // Texto do catálogo de quem usa, como s ou ms; vazio não acrescenta nada.
     property string suffix: ""
+    // Função que recebe o valor e devolve o texto mostrado, vinda do catálogo de quem usa; nula mostra o valor e o sufixo.
+    property var formatValue: null
+    // Descrição acessível, por exemplo o que o valor ajusta.
+    property string description: ""
 
     readonly property bool fieldFocused: control.activeFocus || input.activeFocus
 
@@ -27,12 +31,18 @@ SpinBox {
     Accessible.role: Accessible.SpinBox
     Accessible.id: controlId
     Accessible.name: label
+    Accessible.description: description
     Accessible.focusable: enabled
 
-    textFromValue: (value, locale) => suffix.length > 0 ? String(value) + " " + suffix : String(value)
+    textFromValue: (value, locale) => {
+        if (control.formatValue)
+            return control.formatValue(value);
+        return suffix.length > 0 ? String(value) + " " + suffix : String(value);
+    }
+    // Aceita o sinal antes do número: mais, hífen ou o menos tipográfico (U+2212).
     valueFromText: (text, locale) => {
-        const found = text.match(/-?[0-9]+/);
-        return found ? parseInt(found[0], 10) : control.value;
+        const found = text.match(/[+\-−]?[0-9]+/);
+        return found ? parseInt(found[0].replace(/−/, "-"), 10) : control.value;
     }
 
     contentItem: TextInput {
@@ -49,7 +59,7 @@ SpinBox {
         readOnly: !control.editable
         inputMethodHints: Qt.ImhFormattedNumbersOnly
         validator: RegularExpressionValidator {
-            regularExpression: /^-?[0-9]*( \S*)?$/
+            regularExpression: /^[+\-−]?[0-9]*( \S*)?$/
         }
         Accessible.ignored: true
     }

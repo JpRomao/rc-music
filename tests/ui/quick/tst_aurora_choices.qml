@@ -213,6 +213,50 @@ TestCase {
         keyClick(Qt.Key_Tab);
         verify(h.after.activeFocus);
     }
+    function test_segmentedWrapsWithinItsMaximumWidth() {
+        const options = ["Até você fechar o aplicativo X", "Até você cancelar este convite"];
+        compare(options[0].length, 30);
+        compare(options[1].length, 30);
+        const h = hostSegmented({
+            options: options,
+            currentIndex: 0,
+            maximumWidth: 240
+        });
+        const seg = h.segmented;
+        verify(seg.width <= 240, "largura " + seg.width);
+        const first = child(seg, "view-0");
+        const second = child(seg, "view-1");
+        compare(first.width, 120);
+        compare(second.width, 120);
+        compare(first.height, second.height);
+        verify(first.height >= contract.controlTargetMinimum, "altura " + first.height);
+        for (let i = 0; i < 2; ++i) {
+            const option = child(seg, "view-" + i);
+            const label = child(option, "segment-label");
+            verify(label.lineCount > 1, "linhas " + label.lineCount);
+            verify(!label.truncated, "sem elipse");
+            verify(label.y >= 0 && label.y + label.height <= option.height, "o texto cabe na opção");
+            compare(option.Accessible.name, options[i]);
+        }
+        const mark = child(first, "state-mark");
+        const label = child(first, "segment-label");
+        verify(mark.y >= label.y + label.height, "a marca fica abaixo da última linha");
+        verify(mark.y + mark.height <= first.height, "a marca cabe na opção");
+    }
+    function test_segmentedKeepsItsNaturalWidthBelowTheMaximum() {
+        const natural = hostSegmented({
+            options: ["Lista", "Capas"],
+            currentIndex: 0
+        }).segmented;
+        const limited = hostSegmented({
+            options: ["Lista", "Capas"],
+            currentIndex: 0,
+            maximumWidth: 400
+        }).segmented;
+        compare(limited.width, natural.width);
+        compare(limited.height, contract.controlTargetMinimum);
+        compare(child(child(limited, "view-0"), "segment-label").lineCount, 1);
+    }
     function test_segmentFocusRingStaysInsideTheTrack() {
         const h = hostSegmented({
             options: ["Sistema", "Claro", "Escuro"],
@@ -367,6 +411,42 @@ TestCase {
         keyClick(Qt.Key_Up);
         compare(st.value, 60);
         verify(st.up.indicator.width >= 40 && st.down.indicator.height >= 40);
+    }
+    function test_stepperFormatsItsValueAndReadsSigns() {
+        const st = hostStepper({
+            label: "Ajuste",
+            from: -500,
+            to: 500,
+            stepSize: 10,
+            value: 0,
+            description: "Adianta ou atrasa o som",
+            formatValue: v => v > 0 ? "+" + v + " ms" : v < 0 ? "−" + (-v) + " ms" : v + " ms"
+        });
+        compare(st.Accessible.description, "Adianta ou atrasa o som");
+        st.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Up);
+        compare(st.value, 10);
+        compare(st.displayText, "+10 ms");
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Down);
+        compare(st.value, -10);
+        compare(st.displayText, "−10 ms");
+        st.contentItem.text = "−30";
+        verify(st.contentItem.acceptableInput, "o validador aceita o sinal de menos");
+        keyClick(Qt.Key_Return);
+        compare(st.value, -30);
+        compare(st.displayText, "−30 ms");
+        st.contentItem.selectAll();
+        keyClick("+");
+        keyClick(Qt.Key_4);
+        keyClick(Qt.Key_0);
+        compare(st.contentItem.text, "+40");
+        keyClick(Qt.Key_Return);
+        compare(st.value, 40);
+        compare(st.displayText, "+40 ms");
+        st.contentItem.text = "-20";
+        keyClick(Qt.Key_Return);
+        compare(st.value, -20);
     }
     function test_stepperCenterRestsOnSurface_data() {
         return themes();

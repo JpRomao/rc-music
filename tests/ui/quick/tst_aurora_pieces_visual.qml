@@ -242,6 +242,13 @@ TestCase {
                         options: ["Lista", "Capas", "Álbuns"]
                         currentIndex: 1
                     }
+                    AuroraSegmented {
+                        contract: testCase.contract
+                        controlId: "g-segmented-wrap"
+                        label: "Duração"
+                        options: ["Até você fechar o RC Music", "Até você cancelar o convite"]
+                        maximumWidth: 260
+                    }
                     RowLayout {
                         spacing: 12
                         AuroraSwitch {
@@ -271,6 +278,17 @@ TestCase {
                         contract: testCase.contract
                         controlId: "g-stepper"
                         label: "Valor"
+                    }
+                    AuroraStepper {
+                        contract: testCase.contract
+                        controlId: "g-stepper-signed"
+                        label: "Ajuste"
+                        description: "Adianta ou atrasa o som"
+                        from: -500
+                        to: 500
+                        stepSize: 10
+                        value: -40
+                        formatValue: v => v > 0 ? "+" + v + " ms" : v < 0 ? "−" + (-v) + " ms" : v + " ms"
                     }
                     RowLayout {
                         spacing: 8
@@ -453,6 +471,10 @@ TestCase {
         verify(smallCircle);
         compare(smallCircle.width, 40);
         verify(findChild(gallery, "g-textarea-readonly").readOnly);
+        const wrapped = findChild(gallery, "g-segmented-wrap");
+        verify(wrapped && wrapped.width <= 260, "segmentado estreito");
+        verify(findChild(findChild(wrapped, "g-segmented-wrap-0"), "segment-label").lineCount > 1);
+        compare(findChild(gallery, "g-stepper-signed").displayText, "−40 ms");
         // Principal focado: copia o anel enquanto ele tem o foco e devolve o foco ao campo.
         win.focusPrimary.forceActiveFocus(Qt.TabFocusReason);
         verify(findChild(win.focusPrimary, "focus-ring").visible);

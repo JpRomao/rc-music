@@ -18,13 +18,37 @@ FocusScope {
     property int currentIndex: 0
     // Para onde Shift+Tab leva a partir da opção escolhida; vazio segue a ordem da janela.
     property Item backtabItem: null
+    // Largura máxima da chave. Quando a soma das larguras naturais passa dela, as opções dividem a largura por igual
+    // e o texto quebra por palavra, sem reticências; todas crescem até a altura do texto mais alto.
+    property real maximumWidth: Infinity
+
+    // Soma das larguras das opções sem quebra de linha, medida por um texto oculto de cada uma.
+    readonly property real naturalWidth: {
+        let total = 0;
+        for (const child of row.children) {
+            if (child !== repeater)
+                total += child.naturalWidth;
+        }
+        return total;
+    }
+    readonly property bool wraps: naturalWidth > maximumWidth
+    readonly property real optionHeight: {
+        if (!wraps)
+            return contract.controlTargetMinimum;
+        let tallest = 0;
+        for (const child of row.children) {
+            if (child !== repeater)
+                tallest = Math.max(tallest, child.labelHeight);
+        }
+        return Math.max(contract.controlTargetMinimum, tallest + 12);
+    }
 
     signal activated(int index)
 
     objectName: controlId
     activeFocusOnTab: false
     implicitWidth: row.implicitWidth
-    implicitHeight: contract.controlTargetMinimum
+    implicitHeight: optionHeight
     width: implicitWidth
     height: implicitHeight
     opacity: groupInteraction.opacity
@@ -72,10 +96,12 @@ FocusScope {
                     readonly property bool hovered: hover.hovered
                     readonly property bool down: tap.pressed
                     readonly property bool filled: chosen && !(root.contract.highContrast && groupInteraction.inactive)
+                    readonly property real naturalWidth: Math.max(64, naturalLabel.implicitWidth + 32)
+                    readonly property real labelHeight: segmentLabel.height
 
                     objectName: root.controlId + "-" + option.index
-                    width: Math.max(64, segmentLabel.implicitWidth + 32)
-                    height: root.contract.controlTargetMinimum
+                    width: root.wraps ? root.maximumWidth / root.options.length : naturalWidth
+                    height: root.optionHeight
                     // Uma opção com foco fica na ordem de Tab mesmo se a escolha mudar por fora.
                     activeFocusOnTab: chosen || activeFocus
                     KeyNavigation.backtab: root.backtabItem
@@ -134,12 +160,24 @@ FocusScope {
                         }
                     }
 
+                    // Mede a largura natural do rótulo; o rótulo visível pode quebrar linha, e medir por ele
+                    // ligaria a largura da opção ao próprio texto quebrado.
+                    Text {
+                        id: naturalLabel
+                        visible: false
+                        text: segmentLabel.text
+                        font: segmentLabel.font
+                    }
+
                     Text {
                         id: segmentLabel
                         objectName: "segment-label"
                         anchors.horizontalCenter: parent.horizontalCenter
+                        width: root.wraps ? option.width - 32 : implicitWidth
                         y: (parent.height - height) / 2 - 2
                         text: String(option.modelData)
+                        wrapMode: root.wraps ? Text.WordWrap : Text.NoWrap
+                        horizontalAlignment: Text.AlignHCenter
                         font.family: root.contract.bodyFontFamily
                         font.pixelSize: root.contract.typeBody
                         font.weight: option.chosen ? Font.DemiBold : Font.Normal
@@ -152,12 +190,13 @@ FocusScope {
                         }
                     }
 
+                    // A marca fica sob a última linha, na largura da linha mais larga quando o texto quebra.
                     Rectangle {
                         objectName: "state-mark"
-                        width: segmentLabel.width
+                        width: root.wraps ? segmentLabel.contentWidth : segmentLabel.width
                         height: 3
                         radius: 1.5
-                        x: segmentLabel.x
+                        x: segmentLabel.x + (segmentLabel.width - width) / 2
                         y: segmentLabel.y + segmentLabel.height + 1
                         color: root.contract.highContrast ? groupInteraction.ink(root.contract.accentTextColor) : root.contract.accentColor
                         visible: option.chosen
