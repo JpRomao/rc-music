@@ -15,7 +15,6 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -39,13 +38,6 @@ class FolderOpenCapture final : public QObject {
 
   private slots:
     void capture(const QUrl& url) { urls.push_back(url); }
-};
-// The desktop refuses the folder: openUrl reports false only when the handler cannot be invoked, so the
-// handler names a method this object does not have.
-class FolderOpenRefusal final : public QObject {
-  public:
-    FolderOpenRefusal() { QDesktopServices::setUrlHandler("file", this, "missingFolderHandler"); }
-    ~FolderOpenRefusal() override { QDesktopServices::unsetUrlHandler("file"); }
 };
 // A validator whose copy throws once armed: the binding copies it to start the check.
 struct CopyThrowingValidator final {
@@ -341,6 +333,8 @@ struct Harness final {
     bool copy_accepted{true};
     bool copy_throws{false};
     std::function<void()> on_copy{};
+    // Empty: the desktop opens the folder (the tests capture it with a URL handler).
+    std::function<bool(const QUrl&)> open_folder{};
     DownloadApplicationBinding binding;
     explicit Harness(SessionLoadResult session = {}, bool with_review = false, bool with_validation = false,
                      DownloadServiceLimits limits = {})
@@ -376,6 +370,12 @@ struct Harness final {
                            if (copy_throws)
                                throw std::runtime_error{"private synthetic copy failure: COPY_CANARY"};
                            return copy_accepted;
+                       },
+                   .open_folder =
+                       [&](const QUrl& url) {
+                           if (open_folder)
+                               return open_folder(url);
+                           return QDesktopServices::openUrl(url);
                        }}) {}
     bool ready() {
         if (!binding.start() || io.loads.size() != 1)
@@ -827,16 +827,21 @@ class DownloadApplicationBindingTests final : public QObject {
     void reportsWhenTheDownloadDirectoryCannotBeOpenedOrChecked() {
         const QString directory = "C:/Synthetic/Default";
         {
+            // The desktop refuses the folder.
             Harness h;
-            FolderOpenRefusal refusal;
+            QList<QUrl> refused;
+            h.open_folder = [&refused](const QUrl& url) {
+                refused.push_back(url);
+                return false;
+            };
             h.binding.configureDownloadDirectory(directory, [](const QString&) { return true; }, [](QString) {});
             QSignalSpy changed(&h.binding, &DownloadApplicationBinding::downloadDirectoryChanged);
-            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("No such method.*missingFolderHandler"));
             QVERIFY(h.binding.openDownloadDirectory());
             QCOMPARE(changed.count(), 1);
             QVERIFY(h.binding.downloadDirectoryPending());
             QTRY_VERIFY(!h.binding.downloadDirectoryPending());
             QCOMPARE(changed.count(), 2);
+            QCOMPARE(refused, QList<QUrl>{QUrl::fromLocalFile(directory)});
             QVERIFY(h.binding.downloadDirectoryProblem());
             QCOMPARE(h.binding.downloadDirectoryStatus(),
                      QStringLiteral("Não foi possível abrir a pasta de downloads."));
