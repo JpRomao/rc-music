@@ -194,8 +194,6 @@ function(rc_music_add_ui target support qml_output)
             PreferenceToggle.qml
             PreferenceSecondsField.qml
             RoomOutputOffsetField.qml
-            RoomRolesEditor.qml
-            RoomMemberMenu.qml
             TrackDetailsField.qml
             TrackDetailsPanel.qml
             TrackDetailsText.qml
