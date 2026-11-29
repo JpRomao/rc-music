@@ -33,15 +33,24 @@ PageSurface {
     readonly property int joinStep: 2
     property int step: startStep
     property int stepAfterNotice: hostStep
-    // Where the keyboard goes once the privacy notice has closed: nowhere new (the notice gives it back to
-    // its opener) or the first field of the form the notice opened. A literal would be visible text to the catalog check.
-    readonly property int focusAfterNoticeNone: 0
-    readonly property int focusAfterNoticeForm: 1
-    property int pendingFocus: focusAfterNoticeNone
-    // Editar cargos… in the host menu opens the roles window once the menu has closed.
-    property bool rolesDialogPending: false
-    // The people with a ⋯, by fingerprint, as they were when the person's dialog opened: where the keyboard goes
-    // when that person leaves.
+    // Where the keyboard goes once a popup has closed, decided when it was answered (F5): nowhere new (the popup
+    // gives it back as it decides), the first field of the form the privacy notice opened, the person after the one a
+    // confirmation took out, or the start card after the room closed. A literal would be visible text to the catalog check.
+    readonly property int focusNone: 0
+    readonly property int focusForm: 1
+    readonly property int focusNextPerson: 2
+    readonly property int focusStart: 3
+    property int pendingFocus: focusNone
+    // What opens once the popup on screen has closed: an item of the host menu or a button of the person's dialog
+    // asked for it.
+    readonly property int nextPopupNone: 0
+    readonly property int nextPopupRoles: 1
+    readonly property int nextPopupKick: 2
+    readonly property int nextPopupBlock: 3
+    readonly property int nextPopupClose: 4
+    property int nextPopup: nextPopupNone
+    // The people with a ⋯, by fingerprint, as they were when the person's dialog or a confirmation opened: where the
+    // keyboard goes when that person leaves.
     property var memberOrder: []
     property bool linkCopied: false
     // S10.1: the role name of each person the host knows, by fingerprint, for the chips of the people in the room.
@@ -52,8 +61,9 @@ PageSurface {
     // The form is 400 px beside the start card, or the page width under it. It comes from the page, never from the
     // card: the duration wraps inside the card, and a width read back from the card would loop through the layout.
     readonly property real formWidth: compact ? width - 2 * ringBleed : 400
-    // The privacy notice, the dialogs of a person and of the roles and the host menu hold the keyboard while open.
-    blockingUiOpen: privacyDialog.visible || memberDialog.visible || rolesDialog.visible || hostMenu.visible
+    // The privacy notice, the dialogs of a person and of the roles, the host menu and the three confirmations hold the
+    // keyboard while open.
+    blockingUiOpen: privacyDialog.visible || memberDialog.visible || rolesDialog.visible || hostMenu.visible || kickConfirmation.visible || blockConfirmation.visible || closeConfirmation.visible
     // S11.2: a guest's view of the host's playlists visible to the room.
     readonly property var catalog: available && role === 2 ? room.catalog : null
     readonly property bool hasCatalog: !!catalog && catalog.count > 0
@@ -65,22 +75,11 @@ PageSurface {
             step = startStep;
         Qt.callLater(root.focusFirst);
     }
-    onAboutToHide: {
-        pendingFocus = focusAfterNoticeNone;
-        rolesDialogPending = false;
-        privacyDialog.close();
-        hostMenu.close();
-        memberDialog.close();
-        rolesDialog.close();
-    }
+    onAboutToHide: closeDialogs()
     onRoleChanged: {
         linkCopied = false;
-        if (role !== 1) {
-            rolesDialogPending = false;
-            hostMenu.close();
-            memberDialog.close();
-            rolesDialog.close();
-        }
+        if (role !== 1)
+            closeHostPopups();
         if (role === 0)
             step = startStep;
         if (visible)
@@ -132,7 +131,7 @@ PageSurface {
     }
     function acknowledgeNotice() {
         room.acknowledgePrivacyNotice();
-        pendingFocus = focusAfterNoticeForm;
+        pendingFocus = focusForm;
         step = stepAfterNotice;
         privacyDialog.previousFocus = null;
         privacyDialog.close();
@@ -183,9 +182,23 @@ PageSurface {
         const card = hostMembers.item as MembersCard;
         return card ? card.actionsFor(fingerprint) : null;
     }
-    function openMemberDialog(fingerprint: string, nickname: string, opener: Item) {
-        if (!available || role !== 1)
-            return;
+    // Everything the page opens over itself closes with it.
+    function closeDialogs() {
+        pendingFocus = focusNone;
+        privacyDialog.close();
+        closeHostPopups();
+    }
+    // The host's menu, dialogs and confirmations: they close when the page does or when the room is no longer hosted.
+    function closeHostPopups() {
+        nextPopup = nextPopupNone;
+        hostMenu.close();
+        memberDialog.close();
+        rolesDialog.close();
+        kickConfirmation.close();
+        blockConfirmation.close();
+        closeConfirmation.close();
+    }
+    function rememberMemberOrder() {
         const order = [];
         for (let index = 0; index < membersWatch.count; ++index) {
             const member = membersWatch.objectAt(index) as RoomMember;
@@ -193,8 +206,27 @@ PageSurface {
                 order.push(member.fingerprint);
         }
         memberOrder = order;
+    }
+    function openMemberDialog(fingerprint: string, nickname: string, opener: Item) {
+        if (!available || role !== 1)
+            return;
+        rememberMemberOrder();
         memberDialog.openFor(fingerprint, nickname, opener);
         showMemberDetails();
+    }
+    // Expulsar or Expulsar e bloquear, asked once the person's dialog has closed, while the person is still there.
+    function askAboutPerson(confirmation: PersonConfirmation, fingerprint: string, nickname: string): bool {
+        if (!stillHosting(fingerprint))
+            return false;
+        rememberMemberOrder();
+        confirmation.fingerprint = fingerprint;
+        confirmation.nickname = nickname;
+        confirmation.open();
+        return true;
+    }
+    // An answer is checked again when it comes: the person may have left, or the room closed, meanwhile.
+    function stillHosting(fingerprint: string): bool {
+        return available && role === 1 && memberPresent(fingerprint);
     }
     // What the dialog shows of the person's row: the avatar and the sync difference.
     function showMemberDetails() {
@@ -205,12 +237,16 @@ PageSurface {
         memberDialog.hasSyncDrift = member.hasSyncDrift;
         memberDialog.syncDriftMs = member.syncDriftMs;
     }
-    // After the people model has been rebuilt: the dialog closes only if its person is really gone.
+    // After the people model has been rebuilt: the dialog and a confirmation close only if their person is really gone.
     function checkDepartures() {
         if (memberDialog.visible && !memberPresent(memberDialog.fingerprint))
             memberDialog.close();
         else if (memberDialog.visible)
             showMemberDetails();
+        for (const confirmation of [kickConfirmation, blockConfirmation]) {
+            if (confirmation.visible && !memberPresent(confirmation.fingerprint))
+                confirmation.close();
+        }
     }
     // The person left: the next person with a ⋯, else the one before, else Copiar link.
     function focusAfterMemberLeft(fingerprint: string) {
@@ -226,13 +262,24 @@ PageSurface {
         }
         focusItem(copyButton);
     }
-    function focusAfterMemberDialog() {
-        const fingerprint = memberDialog.fingerprint;
+    // Back to the person's ⋯ in the rows of now; if the person left, the one after.
+    function focusOnPerson(fingerprint: string) {
         const target = memberPresent(fingerprint) ? memberActionsFor(fingerprint) : null;
         if (target !== null && target.visible && target.enabled)
             focusItem(target);
         else
             focusAfterMemberLeft(fingerprint);
+    }
+    // A person's confirmation has closed. Confirmed (or the person left): the person after. Cancelled: the person's ⋯.
+    function focusAfterPersonConfirmation(fingerprint: string) {
+        const next = pendingFocus;
+        pendingFocus = focusNone;
+        if (role !== 1)
+            Qt.callLater(root.focusFirst);
+        else if (next === focusNextPerson)
+            focusAfterMemberLeft(fingerprint);
+        else
+            focusOnPerson(fingerprint);
     }
     function knownShown(present, blocked) {
         return !present || blocked;
@@ -1144,8 +1191,8 @@ PageSurface {
         closable: false
         initialFocusItem: privacyAccept
         onClosed: {
-            const target = root.pendingFocus === root.focusAfterNoticeForm ? root.stepFocusTarget() : null;
-            root.pendingFocus = root.focusAfterNoticeNone;
+            const target = root.pendingFocus === root.focusForm ? root.stepFocusTarget() : null;
+            root.pendingFocus = root.focusNone;
             root.focusItem(target);
         }
 
@@ -1181,21 +1228,22 @@ PageSurface {
         ]
     }
 
-    // More actions of the host: cancel the invite (when it lasts until cancelled) and close the room.
+    // More actions of the host: cancel the invite (when it lasts until cancelled), edit the roles and close the room.
     AuroraMenu {
         id: hostMenu
         objectName: "room-host-menu"
         contract: root.contract
-        // Closing the room from the menu: the start card takes the keyboard once the menu is gone. Editar cargos…
-        // opens its window only now, from the button the menu gave the keyboard back to.
+        // The room ended meanwhile: the start card takes the keyboard once the menu is gone. Editar cargos… and
+        // Fechar sala… open their window only now, from the button the menu gave the keyboard back to.
         onClosed: {
-            if (root.role !== 1) {
-                root.rolesDialogPending = false;
+            const next = root.nextPopup;
+            root.nextPopup = root.nextPopupNone;
+            if (root.role !== 1)
                 Qt.callLater(root.focusFirst);
-            } else if (root.rolesDialogPending) {
-                root.rolesDialogPending = false;
+            else if (next === root.nextPopupRoles)
                 root.openRolesDialog(hostMoreButton);
-            }
+            else if (next === root.nextPopupClose)
+                closeConfirmation.open();
         }
 
         AuroraMenuItem {
@@ -1216,7 +1264,7 @@ PageSurface {
             controlId: "room-host-menu-roles"
             iconName: "pencil"
             text: roomText.editRoles
-            onTriggered: root.rolesDialogPending = true
+            onTriggered: root.nextPopup = root.nextPopupRoles
         }
         AuroraMenuSeparator {
             objectName: "room-host-menu-separator"
@@ -1227,15 +1275,13 @@ PageSurface {
             controlId: "room-host-menu-close"
             iconName: "close"
             danger: true
-            text: roomText.close
-            onTriggered: {
-                if (root.available && root.role === 1)
-                    root.room.closeRoom();
-            }
+            text: roomText.closeRoomItem
+            onTriggered: root.nextPopup = root.nextPopupClose
         }
     }
 
-    // S10.1: the role and the permissions of one person. In this slice Expulsar and Expulsar e bloquear act at once.
+    // S10.1: the role and the permissions of one person. Expulsar and Expulsar e bloquear ask first, once the dialog
+    // has closed.
     RoomMemberDialog {
         id: memberDialog
         contract: root.contract
@@ -1243,18 +1289,82 @@ PageSurface {
         // The keyboard goes back by fingerprint (the rows are rebuilt), never to an item kept from the opening.
         onAboutToShow: previousFocus = null
         onClosed: {
-            if (root.role !== 1)
+            const next = root.nextPopup;
+            root.nextPopup = root.nextPopupNone;
+            if (root.role !== 1) {
+                Qt.callLater(root.focusFirst);
+                return;
+            }
+            const confirmation = next === root.nextPopupKick ? kickConfirmation : (next === root.nextPopupBlock ? blockConfirmation : null);
+            if (confirmation === null || !root.askAboutPerson(confirmation, memberDialog.fingerprint, memberDialog.nickname))
+                root.focusOnPerson(memberDialog.fingerprint);
+        }
+        onKickRequested: root.nextPopup = root.nextPopupKick
+        onBlockRequested: root.nextPopup = root.nextPopupBlock
+    }
+
+    // Comportamento novo 6: Expulsar, Expulsar e bloquear and Fechar sala ask first. A person's confirmation keeps who
+    // it is about by fingerprint and closes when that person leaves or the room is no longer hosted.
+    component PersonConfirmation: AuroraConfirmDialog {
+        property string fingerprint: ""
+        property string nickname: ""
+        contract: root.contract
+        destructive: true
+        confirmEnabled: root.role === 1 && root.memberPresent(fingerprint)
+        // The keyboard goes back by fingerprint (the rows are rebuilt), never to an item kept from the opening.
+        onAboutToShow: previousFocus = null
+        onClosed: root.focusAfterPersonConfirmation(fingerprint)
+    }
+    PersonConfirmation {
+        id: kickConfirmation
+        controlId: "room-kick-confirmation"
+        question: roomText.kickTitle.arg(kickConfirmation.nickname)
+        consequence: roomText.kickAdvice.arg(kickConfirmation.nickname)
+        confirmText: roomText.kick
+        onConfirmed: {
+            if (!root.stillHosting(kickConfirmation.fingerprint))
+                return;
+            root.pendingFocus = root.focusNextPerson;
+            root.room.kick(kickConfirmation.fingerprint);
+        }
+    }
+    PersonConfirmation {
+        id: blockConfirmation
+        controlId: "room-block-confirmation"
+        question: roomText.blockTitle.arg(blockConfirmation.nickname)
+        consequence: roomText.blockAdvice.arg(blockConfirmation.nickname)
+        confirmText: roomText.block
+        onConfirmed: {
+            if (!root.stillHosting(blockConfirmation.fingerprint))
+                return;
+            root.pendingFocus = root.focusNextPerson;
+            root.room.block(blockConfirmation.fingerprint);
+        }
+    }
+    AuroraConfirmDialog {
+        id: closeConfirmation
+        contract: root.contract
+        controlId: "room-close-confirmation"
+        question: roomText.closeRoomTitle
+        consequence: roomText.closeRoomAdvice
+        confirmText: roomText.close
+        destructive: true
+        confirmEnabled: root.role === 1
+        onAboutToShow: previousFocus = null
+        onConfirmed: {
+            if (!root.available || root.role !== 1)
+                return;
+            root.pendingFocus = root.focusStart;
+            root.room.closeRoom();
+        }
+        // Confirmed: the start card, once the room is gone. Cancelled: back to Mais ações.
+        onClosed: {
+            const next = root.pendingFocus;
+            root.pendingFocus = root.focusNone;
+            if (root.role !== 1 || next === root.focusStart)
                 Qt.callLater(root.focusFirst);
             else
-                root.focusAfterMemberDialog();
-        }
-        onKickRequested: fingerprint => {
-            if (root.available && root.role === 1)
-                root.room.kick(fingerprint);
-        }
-        onBlockRequested: fingerprint => {
-            if (root.available && root.role === 1)
-                root.room.block(fingerprint);
+                root.focusItem(hostMoreButton);
         }
     }
 

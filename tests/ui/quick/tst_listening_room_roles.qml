@@ -188,6 +188,9 @@ TestCase {
             return false;
         }
         function closeRoom() {
+            record("close");
+            role = 0;
+            state = "idle";
         }
         function revoke() {
         }
@@ -238,6 +241,7 @@ TestCase {
         fakeRoom.rosterUnsaved = false;
         fakeRoom.refusedRoleName = "";
         fakeRoom.untilRevoked = false;
+        fakeRoom.privacyNoticeRequired = false;
         fakeRoom.calls = [];
         fakeRoom.personRoleId = 1;
         fakeRoom.personOverrides = [-1, -1, -1, -1, -1, -1, -1];
@@ -607,11 +611,17 @@ TestCase {
         for (const item of descendants(dialog.contentItem, []))
             verify(String(item.text || "").indexOf("fp-") < 0 && String(item.Accessible.name || "").indexOf("fp-") < 0, item.objectName);
 
-        // Expulsar e bloquear acts at once in this slice; Lia leaves, and only the host is left: Copiar link.
+        // Expulsar e bloquear asks first; confirming takes Lia out, and only the host is left: Copiar link.
         block.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Return);
+        compare(fakeRoom.calls[fakeRoom.calls.length - 1], "override:fp-lia:1:-1", "nothing happens before the confirmation");
+        const confirmation = findChild(shell, "room-block-confirmation");
+        verify(confirmation, "room-block-confirmation");
+        tryCompare(confirmation, "opened", true);
+        verify(!dialog.visible);
+        mouseClick(inDialog(confirmation, "room-block-confirmation-confirm"));
         compare(fakeRoom.calls[fakeRoom.calls.length - 1], "block:fp-lia");
-        tryVerify(() => !dialog.visible);
+        tryVerify(() => !confirmation.visible);
         tryVerify(() => testCase.findChild(testCase.shell, "room-copy-link").activeFocus, 1000, "nobody left after Lia: Copiar link");
         verify(!panel.blockingUiOpen);
     }
@@ -672,6 +682,400 @@ TestCase {
         verify(dialog.width <= 672, "dialog width " + dialog.width);
         keyClick(Qt.Key_Escape);
         tryVerify(() => !dialog.visible);
+    }
+
+    function biaRow() {
+        return memberRow("fp-bia", "Bia", "avatar-01", false);
+    }
+    function menuItem(menu, name) {
+        for (let index = 0; index < menu.count; ++index) {
+            if (menu.itemAt(index).objectName === name)
+                return menu.itemAt(index);
+        }
+        return null;
+    }
+    function popupShown(name) {
+        const popup = findChild(shell, name);
+        return popup !== null && popup.visible;
+    }
+    // The page looks again only once a change of the people is over (Qt.callLater). Later calls run in the order they
+    // were asked: once this one has run, the page's look has too.
+    function settleLaterCalls() {
+        let done = false;
+        Qt.callLater(() => {
+            done = true;
+        });
+        tryVerify(() => done, 1000, "the later calls ran");
+    }
+    // The keyboard is on an item of the page, never nowhere.
+    function focusInPage(panel) {
+        const focused = shell.activeFocusItem;
+        verify(focused !== null, "something holds the keyboard");
+        for (let node = focused; node; node = node.parent) {
+            if (node === panel)
+                return focused;
+        }
+        fail("the keyboard left the page: " + focused.objectName);
+        return null;
+    }
+    // Expulsar or Expulsar e bloquear in the person's dialog: nothing happens yet, and the confirmation opens only
+    // once the dialog has closed.
+    function askAbout(nickname, button, name) {
+        tryVerify(() => testCase.findAll(testCase.shell.contentItem, "room-member-row", []).some(row => row.visible && row.nickname === nickname), 1000, nickname);
+        const dialog = openMemberDialog(nickname);
+        let shownWithTheDialog = null;
+        dialog.visibleChanged.connect(() => {
+            if (!dialog.visible && shownWithTheDialog === null)
+                shownWithTheDialog = testCase.popupShown(name);
+        });
+        inDialog(dialog, button).forceActiveFocus(Qt.TabFocusReason);
+        const before = fakeRoom.calls;
+        keyClick(Qt.Key_Return);
+        compare(fakeRoom.calls, before, "nothing happens before the confirmation");
+        const confirmation = findChild(shell, name);
+        verify(confirmation, name);
+        tryCompare(confirmation, "opened", true);
+        compare(shownWithTheDialog, false, "the confirmation opens once the person's dialog has closed");
+        verify(!dialog.visible);
+        return confirmation;
+    }
+    // Fechar sala… in the host menu: nothing happens yet, and the confirmation opens only once the menu has closed.
+    function askToCloseRoom() {
+        const more = visibleChild("room-host-more");
+        const menu = findChild(shell, "room-host-menu");
+        verify(menu, "room-host-menu");
+        more.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryCompare(menu, "opened", true);
+        const close = menuItem(menu, "room-host-menu-close");
+        verify(close, "room-host-menu-close");
+        let shownWithTheMenu = null;
+        menu.visibleChanged.connect(() => {
+            if (!menu.visible && shownWithTheMenu === null)
+                shownWithTheMenu = testCase.popupShown("room-close-confirmation");
+        });
+        const before = fakeRoom.calls;
+        mouseClick(close);
+        compare(fakeRoom.calls, before, "nothing happens before the confirmation");
+        compare(close.text, "Fechar sala…");
+        compare(close.iconName, "close");
+        verify(close.danger, "closing the room is the dangerous item");
+        const confirmation = findChild(shell, "room-close-confirmation");
+        verify(confirmation, "room-close-confirmation");
+        tryCompare(confirmation, "opened", true);
+        compare(shownWithTheMenu, false, "the confirmation opens once the menu has closed");
+        verify(!menu.visible);
+        return confirmation;
+    }
+
+    function test_kickAndBlockAskFirst_data() {
+        return [
+            {
+                tag: "kick",
+                button: "room-member-kick",
+                confirmation: "room-kick-confirmation",
+                question: "Expulsar Lia?",
+                consequence: "Lia sai da sala agora. Com o convite, pode pedir para entrar novamente.",
+                confirmText: "Expulsar",
+                call: "kick:fp-lia"
+            },
+            {
+                tag: "block",
+                button: "room-member-block",
+                confirmation: "room-block-confirmation",
+                question: "Expulsar e bloquear Lia?",
+                consequence: "Lia sai da sala e não consegue mais entrar nas suas salas. Você pode desbloquear depois em Pessoas conhecidas.",
+                confirmText: "Expulsar e bloquear",
+                call: "block:fp-lia"
+            }
+        ];
+    }
+    // Comportamento novo 6: Expulsar and Expulsar e bloquear ask first, with the danger button filled.
+    function test_kickAndBlockAskFirst(data) {
+        addLia();
+        createShell();
+        const panel = openPage();
+        let confirmation = askAbout("Lia", data.button, data.confirmation);
+        verify(panel.blockingUiOpen);
+        compare(confirmation.title, data.question);
+        compare(inDialog(confirmation, "dialog-title").text, data.question);
+        compare(inDialog(confirmation, "confirm-consequence").text, data.consequence);
+        const cancel = inDialog(confirmation, data.confirmation + "-cancel");
+        const confirm = inDialog(confirmation, data.confirmation + "-confirm");
+        tryVerify(() => cancel.activeFocus, 1000, "the keyboard opens on Cancelar");
+        compare(cancel.text, "Cancelar");
+        compare(confirm.text, data.confirmText);
+        compare(confirm.kind, AuroraButton.DangerFilled);
+        verify(confirm.enabled);
+        // No fingerprint is ever shown.
+        for (const item of descendants(confirmation.contentItem, []))
+            verify(String(item.text || "").indexOf("fp-") < 0 && String(item.Accessible.name || "").indexOf("fp-") < 0, item.objectName);
+
+        // Cancelar calls nothing.
+        mouseClick(cancel);
+        tryVerify(() => !confirmation.visible);
+        compare(fakeRoom.calls, []);
+        verify(!panel.blockingUiOpen);
+
+        // Confirming calls the room once.
+        confirmation = askAbout("Lia", data.button, data.confirmation);
+        mouseClick(inDialog(confirmation, data.confirmation + "-confirm"));
+        tryVerify(() => !confirmation.visible);
+        compare(fakeRoom.calls, [data.call]);
+        verify(!panel.blockingUiOpen);
+    }
+
+    // Comportamento novo 6: Fechar sala… asks first.
+    function test_closingTheRoomAsksFirst() {
+        createShell();
+        const panel = openPage();
+        let confirmation = askToCloseRoom();
+        verify(panel.blockingUiOpen);
+        compare(confirmation.title, "Fechar a sala?");
+        compare(inDialog(confirmation, "confirm-consequence").text, "Todas as pessoas saem da sala agora. A sua fila continua com você, sem as faixas que as pessoas enviaram do computador.");
+        const cancel = inDialog(confirmation, "room-close-confirmation-cancel");
+        const confirm = inDialog(confirmation, "room-close-confirmation-confirm");
+        tryVerify(() => cancel.activeFocus, 1000, "the keyboard opens on Cancelar");
+        compare(cancel.text, "Cancelar");
+        compare(confirm.text, "Fechar sala");
+        compare(confirm.kind, AuroraButton.DangerFilled);
+        verify(confirm.enabled);
+        mouseClick(cancel);
+        tryVerify(() => !confirmation.visible);
+        compare(fakeRoom.calls, []);
+        compare(fakeRoom.role, 1);
+
+        confirmation = askToCloseRoom();
+        mouseClick(inDialog(confirmation, "room-close-confirmation-confirm"));
+        tryVerify(() => !confirmation.visible);
+        compare(fakeRoom.calls, ["close"]);
+        // The page is back at the start.
+        verify(visibleChild("room-start").visible);
+        verify(!findChild(shell, "room-host-more").visible);
+        verify(!panel.blockingUiOpen);
+    }
+
+    // Foco 1: a confirmation follows its person by fingerprint and its room; a late answer calls nothing.
+    function test_confirmationsFollowTheirPersonAndRoom() {
+        fakeRoom.replaceMembers([hostRow(), anaRow(), liaRow()]);
+        createShell();
+        const panel = openPage();
+
+        // Lia leaves: her confirmation closes, and an answer after that does nothing.
+        let confirmation = askAbout("Lia", "room-member-kick", "room-kick-confirmation");
+        fakeRoom.replaceMembers([hostRow(), anaRow()]);
+        tryVerify(() => !confirmation.visible, 1000, "Lia left");
+        confirmation.confirmed();
+        compare(fakeRoom.calls, []);
+
+        // Ana, before Lia in the list, leaves: the confirmation is about Lia, not about a place in the list.
+        fakeRoom.replaceMembers([hostRow(), anaRow(), liaRow()]);
+        confirmation = askAbout("Lia", "room-member-kick", "room-kick-confirmation");
+        fakeRoom.replaceMembers([hostRow(), liaRow()]);
+        settleLaterCalls();
+        verify(confirmation.opened, "Lia is still in the room");
+        verify(confirmation.confirmEnabled);
+        mouseClick(inDialog(confirmation, "room-kick-confirmation-confirm"));
+        compare(fakeRoom.calls, ["kick:fp-lia"]);
+        tryVerify(() => !confirmation.visible);
+
+        // Blocking: Expulsar e bloquear turns off the moment Lia leaves.
+        fakeRoom.replaceMembers([hostRow(), liaRow()]);
+        confirmation = askAbout("Lia", "room-member-block", "room-block-confirmation");
+        const block = inDialog(confirmation, "room-block-confirmation-confirm");
+        verify(block.enabled);
+        fakeRoom.replaceMembers([hostRow()]);
+        compare(confirmation.confirmEnabled, false, "off at once");
+        verify(!block.enabled);
+        tryVerify(() => !confirmation.visible, 1000, "Lia left");
+        confirmation.confirmed();
+        compare(fakeRoom.calls, ["kick:fp-lia"]);
+
+        // The room ends: each of the three closes, and a late answer calls nothing.
+        const asks = [["room-kick-confirmation", "room-member-kick"], ["room-block-confirmation", "room-member-block"], ["room-close-confirmation", ""]];
+        for (const [name, button] of asks) {
+            fakeRoom.role = 1;
+            fakeRoom.state = "open";
+            fakeRoom.replaceMembers([hostRow(), liaRow()]);
+            confirmation = button.length > 0 ? askAbout("Lia", button, name) : askToCloseRoom();
+            fakeRoom.role = 0;
+            fakeRoom.state = "idle";
+            tryVerify(() => !confirmation.visible, 1000, name);
+            verify(!panel.blockingUiOpen, name);
+            confirmation.confirmed();
+            compare(fakeRoom.calls, ["kick:fp-lia"], name);
+        }
+    }
+
+    // Foco 2: where the keyboard goes once a confirmation has closed.
+    function test_roomConfirmationsReturnFocus() {
+        fakeRoom.replaceMembers([hostRow(), liaRow(), biaRow()]);
+        createShell();
+        const panel = openPage();
+
+        // Cancelar and Esc go back to Lia's ⋯.
+        let confirmation = askAbout("Lia", "room-member-kick", "room-kick-confirmation");
+        mouseClick(inDialog(confirmation, "room-kick-confirmation-cancel"));
+        tryVerify(() => !confirmation.visible);
+        tryVerify(() => testCase.actionsOf("Lia").activeFocus, 1000, "Cancelar returns to Lia's ⋯");
+        focusInPage(panel);
+        confirmation = askAbout("Lia", "room-member-block", "room-block-confirmation");
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !confirmation.visible);
+        tryVerify(() => testCase.actionsOf("Lia").activeFocus, 1000, "Esc returns to Lia's ⋯");
+        focusInPage(panel);
+        compare(fakeRoom.calls, []);
+        compare(shell.currentPage, "room");
+
+        // Confirming: the person after Lia, Bia.
+        confirmation = askAbout("Lia", "room-member-kick", "room-kick-confirmation");
+        mouseClick(inDialog(confirmation, "room-kick-confirmation-confirm"));
+        compare(fakeRoom.calls, ["kick:fp-lia"]);
+        tryVerify(() => !confirmation.visible);
+        tryVerify(() => testCase.actionsOf("Bia").activeFocus, 1000, "the person after Lia");
+        focusInPage(panel);
+
+        // Nobody after Bia: the person before her, Ana. Confirmed from the keyboard.
+        fakeRoom.replaceMembers([hostRow(), anaRow(), biaRow()]);
+        confirmation = askAbout("Bia", "room-member-block", "room-block-confirmation");
+        const block = inDialog(confirmation, "room-block-confirmation-confirm");
+        block.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        compare(fakeRoom.calls, ["kick:fp-lia", "block:fp-bia"]);
+        tryVerify(() => !confirmation.visible);
+        tryVerify(() => testCase.actionsOf("Ana").activeFocus, 1000, "the person before Bia");
+        focusInPage(panel);
+
+        // Nobody else: Copiar link.
+        confirmation = askAbout("Ana", "room-member-kick", "room-kick-confirmation");
+        mouseClick(inDialog(confirmation, "room-kick-confirmation-confirm"));
+        tryVerify(() => !confirmation.visible);
+        tryVerify(() => testCase.findChild(testCase.shell, "room-copy-link").activeFocus, 1000, "nobody left: Copiar link");
+        focusInPage(panel);
+
+        // Closing the room: Cancelar goes back to Mais ações; Fechar sala, to Criar sala.
+        confirmation = askToCloseRoom();
+        mouseClick(inDialog(confirmation, "room-close-confirmation-cancel"));
+        tryVerify(() => !confirmation.visible);
+        tryVerify(() => testCase.findChild(testCase.shell, "room-host-more").activeFocus, 1000, "back to Mais ações");
+        focusInPage(panel);
+        confirmation = askToCloseRoom();
+        const close = inDialog(confirmation, "room-close-confirmation-confirm");
+        close.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        compare(fakeRoom.calls[fakeRoom.calls.length - 1], "close");
+        tryVerify(() => !confirmation.visible);
+        tryVerify(() => testCase.findChild(testCase.shell, "room-create").activeFocus, 1000, "the start card after the room closes");
+        focusInPage(panel);
+    }
+
+    function commands() {
+        return [driver.localLoadCount(), driver.localUnloadCount(), driver.localPlayCount(), driver.localPauseCount(), driver.localSeekCount()];
+    }
+    function keyState() {
+        return [localPresenter.currentOccurrenceId, localPresenter.playbackState, localPresenter.muted, localPresenter.shuffleQueueEnabled, localPresenter.repeatQueueEnabled, localPresenter.positionMs, shell.currentPage, shell.queueOpen].join();
+    }
+    function openRoomPopup(tag) {
+        if (tag === "privacy") {
+            const create = visibleChild("room-create");
+            create.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Return);
+            const notice = findChild(shell, "room-privacy-notice");
+            verify(notice, "room-privacy-notice");
+            tryCompare(notice, "opened", true);
+            return notice;
+        }
+        if (tag === "host-menu") {
+            const more = visibleChild("room-host-more");
+            more.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Return);
+            const menu = findChild(shell, "room-host-menu");
+            verify(menu, "room-host-menu");
+            tryCompare(menu, "opened", true);
+            return menu;
+        }
+        if (tag === "member-dialog")
+            return openMemberDialog("Lia");
+        if (tag === "roles-dialog")
+            return openRolesDialog();
+        if (tag === "close")
+            return askToCloseRoom();
+        return askAbout("Lia", "room-member-" + tag, "room-" + tag + "-confirmation");
+    }
+    function test_roomDialogsHoldEscAndShortcuts_data() {
+        return [
+            {
+                tag: "privacy",
+                neutral: "room-privacy-back"
+            },
+            {
+                tag: "host-menu",
+                neutral: "room-host-menu-roles"
+            },
+            {
+                tag: "member-dialog",
+                neutral: "room-member-dialog-close"
+            },
+            {
+                tag: "roles-dialog",
+                neutral: "room-roles-dialog-close"
+            },
+            {
+                tag: "kick",
+                neutral: "room-kick-confirmation-cancel"
+            },
+            {
+                tag: "block",
+                neutral: "room-block-confirmation-cancel"
+            },
+            {
+                tag: "close",
+                neutral: "room-close-confirmation-cancel"
+            }
+        ];
+    }
+    // Foco 3: an open popup of the page holds Esc and the window shortcuts; closing the page closes it.
+    function test_roomDialogsHoldEscAndShortcuts(data) {
+        if (data.tag === "privacy") {
+            fakeRoom.role = 0;
+            fakeRoom.state = "idle";
+            fakeRoom.privacyNoticeRequired = true;
+        } else {
+            addLia();
+        }
+        createShell();
+        const panel = openPage();
+        let popup = openRoomPopup(data.tag);
+        compare(shell.windowContextFree, false, "the window shortcuts stand down");
+        compare(shell.spaceShortcutEnabled, false, "Space stands down");
+        compare(shell.inlinePageClosingAllowed, false, "Esc does not close the page");
+        // A neutral control holds the keyboard: Space and letters would act on the controls that open with focus.
+        const neutral = data.tag === "host-menu" ? menuItem(popup, data.neutral) : inDialog(popup, data.neutral);
+        verify(neutral, data.neutral);
+        neutral.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => neutral.activeFocus, 1000, data.neutral);
+        const audio = commands();
+        const state = keyState();
+        const calls = fakeRoom.calls;
+        keyClick(Qt.Key_M);
+        keyClick(Qt.Key_F1);
+        keyClick(Qt.Key_F2);
+        keyClick(Qt.Key_L, Qt.ControlModifier);
+        verify(popup.visible, "the popup is still open");
+        compare(commands(), audio);
+        compare(keyState(), state);
+        compare(fakeRoom.calls, calls);
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !popup.visible);
+        compare(shell.currentPage, "room");
+        verify(panel.visible, "Esc closes only the popup");
+
+        // Closing the page closes the popup too.
+        popup = openRoomPopup(data.tag);
+        panel.close();
+        tryVerify(() => !popup.visible);
+        verify(!panel.blockingUiOpen);
+        compare(fakeRoom.calls, calls);
     }
 
     function test_theRolesDialogOpensFromTheMenuAfterItCloses() {

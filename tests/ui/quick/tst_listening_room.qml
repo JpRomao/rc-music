@@ -892,7 +892,7 @@ TestCase {
         compare(roles.iconName, "pencil");
         verify(!roles.danger);
         verify(separator.visible);
-        compare(close.text, "Fechar sala");
+        compare(close.text, "Fechar sala…");
         compare(close.iconName, "close");
         verify(close.danger, "closing the room is the dangerous item");
         // The open menu holds Esc: the page stays.
@@ -918,14 +918,20 @@ TestCase {
         fakeRoom.state = "idle";
         tryVerify(() => !menu.visible);
 
-        // Fechar sala closes the room at once; the start card takes the keyboard.
+        // Fechar sala… asks first; confirming closes the room, and the start card takes the keyboard.
         openAsHost();
         tryVerify(() => copy.activeFocus);
         mouseClick(more);
         tryCompare(menu, "opened", true);
         mouseClick(close);
-        compare(fakeRoom.calls, ["copy", "close"]);
+        compare(fakeRoom.calls, ["copy"]);
         tryVerify(() => !menu.visible);
+        const confirmation = findChild(shell, "room-close-confirmation");
+        verify(confirmation, "room-close-confirmation");
+        tryCompare(confirmation, "opened", true);
+        mouseClick(findItem(confirmation.contentItem, "room-close-confirmation-confirm"));
+        compare(fakeRoom.calls, ["copy", "close"]);
+        tryVerify(() => !confirmation.visible);
         tryVerify(() => findChild(testCase.shell, "room-create").activeFocus, 1000, "the start card after the room closes");
     }
 
