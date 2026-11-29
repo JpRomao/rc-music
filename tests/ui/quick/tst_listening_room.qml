@@ -446,9 +446,24 @@ TestCase {
         createShell();
         const panel = openPage();
         const fields = [
-            { start: "room-create", back: "room-back", field: "room-capacity", text: "Quantas pessoas podem entrar" },
-            { start: "room-create", back: "room-back", field: "room-duration", text: "Duração do convite" },
-            { start: "room-join-start", back: "room-join-back", field: "room-link-field", text: "Link de convite" }
+            {
+                start: "room-create",
+                back: "room-back",
+                field: "room-capacity",
+                text: "Quantas pessoas podem entrar"
+            },
+            {
+                start: "room-create",
+                back: "room-back",
+                field: "room-duration",
+                text: "Duração do convite"
+            },
+            {
+                start: "room-join-start",
+                back: "room-join-back",
+                field: "room-link-field",
+                text: "Link de convite"
+            }
         ];
         for (const data of fields) {
             mouseClick(visibleChild(data.start));
