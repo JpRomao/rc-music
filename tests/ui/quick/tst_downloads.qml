@@ -603,7 +603,7 @@ TestCase {
         verify(visibleText(row).includes("Verificando arquivos locais"));
         jobs.setProperty(0, "reviewBusy", false);
         jobs.setProperty(0, "canReviewFiles", true);
-        jobs.setProperty(0, "reviewText", "Arquivo final reconhecido; conteúdo ainda não validado ou importado.");
+        jobs.setProperty(0, "reviewText", "Arquivo final encontrado, ainda não validado nem adicionado à fila.");
         tryCompare(review, "text", "Reverificar arquivos");
         verify(!visibleText(row).includes("never-show-me"));
         compare(jobs.cancelledIds.length, 0);
@@ -620,7 +620,7 @@ TestCase {
         addJob("partials-a", "interrupted", "Interrompido · precisa de revisão", false, false, false, 0.3);
         jobs.setProperty(0, "canReviewFiles", true);
         jobs.setProperty(0, "canDiscardPartials", true);
-        jobs.setProperty(0, "reviewText", "Arquivos parciais reconhecidos.");
+        jobs.setProperty(0, "reviewText", "Arquivos parciais encontrados e mantidos.");
         openDownloads();
         const discard = findChild(rowAt(0), "download-discard-partials");
         verifyTarget(discard);
@@ -845,7 +845,7 @@ TestCase {
     }
     function test_keyboardShowsWhichVisibleDownloadOwnsItsActions() {
         addJob("cancel-first", "queued", "Aguardando", true, false, true, 0);
-        addJob("retry-second", "import_failed", "Importação pendente", false, true, false, 1);
+        addJob("retry-second", "import_failed", "Baixado · falta adicionar à fila", false, true, false, 1);
         openDownloads();
         const list = findChild(shell, "downloads-list");
         keyClick(Qt.Key_Tab);
@@ -948,7 +948,7 @@ TestCase {
     }
     function test_historyRecoveryUsesOnlyItsLiveCapability() {
         downloads.canRenewNamespace = true;
-        downloads.warningText = "Os dados e as confirmações de importação serão preservados.";
+        downloads.warningText = "Nada será apagado.";
         const playback = presenter.playbackState;
         const loads = driver.localLoadCount();
         const panel = openDownloads();
@@ -973,7 +973,7 @@ TestCase {
         compare(downloads.namespaceRenewals, 1, "Revoked recovery must not dispatch another command");
     }
     function test_conflictingReceiptsDoNotExposeAnIneffectiveRecoveryAction() {
-        downloads.warningText = "O histórico diverge das confirmações de importação. Os dados foram preservados; revisão necessária.";
+        downloads.warningText = "O histórico de downloads não bate com o que entrou na fila. Nada foi apagado, mas novos downloads ficam bloqueados até esses históricos serem revisados.";
         const panel = openDownloads();
         const recover = findChild(shell, "downloads-renew-namespace");
         verify(recover);
@@ -990,7 +990,7 @@ TestCase {
         driver.setSystemAppearance(data.dark, false);
         driver.setHighContrast(data.contrast, false);
         downloads.canRenewNamespace = true;
-        downloads.warningText = "Não foi possível reconciliar o histórico. Selecione Recuperar histórico para verificar novamente. Os dados e as confirmações de importação serão preservados.";
+        downloads.warningText = "Não foi possível conferir o histórico de downloads. Use Recuperar histórico para verificar novamente. Nada será apagado.";
         const panel = openDownloads();
         const recover = findChild(shell, "downloads-renew-namespace");
         verifyTarget(recover);
@@ -1103,7 +1103,7 @@ TestCase {
     function test_recoveredMediaValidationIsExplicitAndDoesNotImportTheJob() {
         addJob("final-a", "interrupted", "Interrompido · precisa de revisão", false, false, false, 0.3);
         jobs.setProperty(0, "canValidateMedia", true);
-        jobs.setProperty(0, "reviewText", "Arquivo final reconhecido; conteúdo ainda não validado.");
+        jobs.setProperty(0, "reviewText", "Arquivo final encontrado, ainda não validado nem adicionado à fila.");
         openDownloads();
         const row = rowAt(0);
         const validate = row.validateControl;
@@ -1118,7 +1118,7 @@ TestCase {
         jobs.setProperty(0, "canValidateMedia", false);
         jobs.setProperty(0, "validationBusy", true);
         jobs.setProperty(0, "canReleaseValidation", true);
-        jobs.setProperty(0, "validationText", "Validando MP3 local; nenhum áudio será importado.");
+        jobs.setProperty(0, "validationText", "Validando MP3 local; nada será adicionado à fila.");
         tryVerify(function () {
             return !validate.visible || !validate.enabled;
         });
@@ -1129,7 +1129,7 @@ TestCase {
         compare(release.text, "Cancelar validação");
         compare(release.Accessible.name, "Cancelar validação");
         jobs.setProperty(0, "validationBusy", false);
-        const message = "<b>MP3 validado localmente; ainda não importado.</b>";
+        const message = "<b>MP3 validado localmente; ainda fora da fila.</b>";
         jobs.setProperty(0, "validationText", message);
         tryCompare(release, "text", "Liberar validação");
         compare(release.Accessible.name, "Liberar validação");
@@ -1283,7 +1283,7 @@ TestCase {
         addJob("final-a", "interrupted", "Interrompido", false, false, false, 1);
         jobs.setProperty(0, "canImportRecovered", true);
         jobs.setProperty(0, "canReleaseValidation", true);
-        jobs.setProperty(0, "validationText", "MP3 validado; ainda não importado.");
+        jobs.setProperty(0, "validationText", "MP3 validado; ainda fora da fila.");
         openDownloads();
         const row = rowAt(0);
         const action = row.importRecoveredControl;
