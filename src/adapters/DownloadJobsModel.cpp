@@ -142,9 +142,7 @@ QString retryReason(const DownloadRetryStatus status, const DownloadJobState sta
             "novamente pelo navegador.");
     case DownloadRetryStatus::NotFailed:
         return state == DownloadJobState::ImportFailed
-                   ? DownloadJobsModel::tr(
-                         "O MP3 já está pronto. Use “Tentar adicionar à fila novamente”; não é preciso baixar outra "
-                         "vez.")
+                   ? DownloadJobsModel::tr("O MP3 já está pronto e pode ir para a fila sem baixar outra vez.")
                    : DownloadJobsModel::tr("Somente downloads com falha podem criar uma nova tentativa.");
     case DownloadRetryStatus::LimitExceeded:
         return DownloadJobsModel::tr(

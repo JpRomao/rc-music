@@ -1233,8 +1233,7 @@ class DownloadJobsModelTests final : public QObject {
         QCOMPARE(value(model, DownloadJobsModel::StateRole).toString(), QStringLiteral("import_failed"));
         model.setDownloadRetryStatuses({{id, DownloadRetryStatus::NotFailed}});
         QCOMPARE(value(model, DownloadJobsModel::RetryDownloadReasonRole).toString(),
-                 QStringLiteral("O MP3 já está pronto. Use “Tentar adicionar à fila novamente”; não é preciso "
-                                "baixar outra vez."));
+                 QStringLiteral("O MP3 já está pronto e pode ir para a fila sem baixar outra vez."));
         const auto role = model.roleNames().key("downloadInformation", -1);
         QVERIFY(
             value(model, role).toString().contains(QStringLiteral("Recuperação: tentar adicionar à fila novamente")));
