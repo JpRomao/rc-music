@@ -861,6 +861,7 @@ Item {
             root.panel.nameOwner = null;
             root.panel.nameMode = "";
             root.panel.nameRejected = false;
+            root.panel.nameSubmitted = false;
         }
     }
     AuroraConfirmDialog {
@@ -890,6 +891,7 @@ Item {
             root.panel.deleteTarget = null;
             root.panel.deleteOwner = null;
             root.panel.deleteRejected = false;
+            root.panel.deleteSubmitted = false;
         }
     }
     AuroraConfirmDialog {
@@ -923,14 +925,14 @@ Item {
     function nameError() {
         if (root.panel.nameOwner === null)
             return "";
-        if (!root.panel.nameTargetCurrent)
+        if (!root.panel.nameTargetCurrent && !root.panel.nameSubmitted)
             return playlistsText.selectionChanged;
         return root.panel.nameRejected ? playlistsText.editRejected : "";
     }
     function deleteError() {
         if (root.panel.deleteOwner === null)
             return "";
-        if (!root.panel.deleteTargetCurrent)
+        if (!root.panel.deleteTargetCurrent && !root.panel.deleteSubmitted)
             return playlistsText.selectionChanged;
         return root.panel.deleteRejected ? playlistsText.deleteRejected : "";
     }

@@ -34,6 +34,10 @@ PageSurface {
     property var abandonOwner: null
     property bool nameRejected: false
     property bool deleteRejected: false
+    // Set while the binding answers the dialog and kept once it accepts: the save it starts makes the target look
+    // changed, and that is no error of the dialog that leaves.
+    property bool nameSubmitted: false
+    property bool deleteSubmitted: false
     // Grows each time the library changes, so the covers of the lists are read again.
     property int libraryRevision: 0
     // The playlist the tracks of entriesModel belong to.
@@ -437,6 +441,7 @@ PageSurface {
             name: selectedPlaylist.name
         } : null;
         nameRejected = false;
+        nameSubmitted = false;
         if (content !== null)
             content.openNameDialog();
     }
@@ -447,6 +452,7 @@ PageSurface {
         const owner = nameOwner;
         const trimmed = name.trim();
         let accepted = false;
+        nameSubmitted = true;
         if (nameMode === "rename")
             accepted = owner.renamePlaylist(nameTarget.id, trimmed);
         else if (nameMode === "saveQueue")
@@ -454,6 +460,7 @@ PageSurface {
         else
             accepted = owner.createPlaylist(trimmed);
         nameRejected = !accepted;
+        nameSubmitted = accepted;
         return accepted;
     }
     function requestDelete() {
@@ -465,6 +472,7 @@ PageSurface {
             name: selectedPlaylist.name
         };
         deleteRejected = false;
+        deleteSubmitted = false;
         if (content !== null)
             content.openDeleteDialog();
     }
@@ -472,8 +480,10 @@ PageSurface {
     function confirmDelete() {
         if (!deleteTargetCurrent || deleteOwner === null)
             return false;
+        deleteSubmitted = true;
         const deleted = deleteOwner.deletePlaylist(deleteTarget.id);
         deleteRejected = !deleted;
+        deleteSubmitted = deleted;
         return deleted;
     }
     background: Rectangle {

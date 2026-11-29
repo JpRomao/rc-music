@@ -41,6 +41,8 @@ TestCase {
         property var refuse: []
         // What the player answers to a play or enqueue call: false is a refusal.
         property bool accept: true
+        // True makes an accepted edit start a save at once, as the binding does: busy, with the change pending.
+        property bool savesStartBusy: false
         function record(action, args) {
             calls = calls.concat([
                 {
@@ -50,24 +52,32 @@ TestCase {
             ]);
             return refuse.indexOf(action) < 0;
         }
+        function save(action, args) {
+            const accepted = record(action, args);
+            if (accepted && savesStartBusy) {
+                busy = true;
+                hasPendingChange = true;
+            }
+            return accepted;
+        }
         function selectPlaylist(id) {
             selectedPlaylistId = id;
             return record("select", [id]);
         }
         function createPlaylist(name) {
-            return record("create", [name]);
+            return save("create", [name]);
         }
         function renamePlaylist(id, name) {
-            return record("rename", [id, name]);
+            return save("rename", [id, name]);
         }
         function deletePlaylist(id) {
-            return record("delete", [id]);
+            return save("delete", [id]);
         }
         function setPlaylistVisibleToRoom(id, visible) {
             return record("visibility", [id, visible]);
         }
         function saveQueueAsPlaylist(name) {
-            return record("saveQueue", [name]);
+            return save("saveQueue", [name]);
         }
         function addQueueToPlaylist(id) {
             return record("addQueue", [id]);
@@ -225,6 +235,7 @@ TestCase {
         backend.hasPendingChange = false;
         backend.refuse = [];
         backend.accept = true;
+        backend.savesStartBusy = false;
         backend.statusText = "Playlists salvas";
         backend.selectedPlaylistId = "1";
         backend.playlists = [
@@ -604,6 +615,51 @@ TestCase {
         tryCompare(dialog, "visible", false);
         compare(callsOf("create").length, 2);
         tryCompare(create, "activeFocus", true);
+    }
+    // Accepted, the dialog closes while the save it started runs: no error shows on the way out, not even to a screen reader.
+    function acceptWithoutError(dialog, confirmName, errorName) {
+        const shown = [];
+        const record = function () {
+            if (dialog.errorText.length > 0)
+                shown.push(dialog.errorText);
+        };
+        dialog.errorTextChanged.connect(record);
+        clickVisible(findChild(dialog, confirmName));
+        verify(backend.busy, "the accepted edit started a save");
+        if (errorName.length > 0)
+            verify(!findChild(dialog, errorName).visible, "no error while the dialog leaves");
+        compare(dialog.errorText, "");
+        tryCompare(dialog, "visible", false);
+        dialog.errorTextChanged.disconnect(record);
+        compare(shown.join(" | "), "");
+        backend.busy = false;
+        backend.hasPendingChange = false;
+    }
+    function test_acceptedEditsCloseWithoutAFalseError() {
+        openPanel();
+        loadQueue();
+        backend.savesStartBusy = true;
+
+        clickVisible(findChild(shell, "playlist-create"));
+        let dialog = openedDialog("playlist-name-dialog");
+        findChild(dialog, "playlist-name-dialog-name").text = "Nova";
+        acceptWithoutError(dialog, "playlist-name-dialog-confirm", "playlist-name-dialog-name-error");
+        compare(lastCall("create").args[0], "Nova");
+
+        clickVisible(findChild(shell, "playlist-save-queue"));
+        dialog = openedDialog("playlist-name-dialog");
+        findChild(dialog, "playlist-name-dialog-name").text = "Fila";
+        acceptWithoutError(dialog, "playlist-name-dialog-confirm", "playlist-name-dialog-name-error");
+        compare(lastCall("saveQueue").args[0], "Fila");
+
+        dialog = openRename();
+        findChild(dialog, "playlist-name-dialog-name").text = "Renomeada";
+        acceptWithoutError(dialog, "playlist-name-dialog-confirm", "playlist-name-dialog-name-error");
+        compare(lastCall("rename").args[1], "Renomeada");
+
+        dialog = openDelete();
+        acceptWithoutError(dialog, "playlist-delete-dialog-confirm", "");
+        compare(lastCall("delete").args[0], "1");
     }
     function test_createAndSaveQueueHaveSeparateExplicitActions() {
         openPanel();
