@@ -541,4 +541,56 @@ TestCase {
         const px = image.pixel(Math.round(p.x), Math.round(p.y));
         sameColor(px, contract.focusColor, "pixel do anel fora do quadro");
     }
+    function test_longTextStaysInsideTheFrame_data() {
+        return [
+            {
+                tag: "no-topo",
+                toEnd: false
+            },
+            {
+                tag: "no-fim",
+                toEnd: true
+            }
+        ];
+    }
+    function test_longTextStaysInsideTheFrame(data) {
+        const a = hostArea({
+            label: "Links"
+        });
+        const frame = child(a, "textarea-frame");
+        const lines = [];
+        for (let i = 0; i < 20; ++i)
+            lines.push("MMMMMMMMMMMMMMMMMMMM");
+        a.text = lines.join("
+");
+        a.input.focus = false;
+        verify(!a.input.activeFocus);
+        const flick = frame.contentItem;
+        verify(flick.contentHeight > frame.height);
+        flick.contentY = data.toEnd ? flick.contentHeight - flick.height : 0;
+        const content = a.Window.window.contentItem;
+        verify(waitForRendering(content));
+        const image = grabImage(content);
+        // The text is really painted inside the frame (guards against a vacuous test).
+        let painted = false;
+        for (let dx = 12; dx < 120 && !painted; ++dx) {
+            for (let dy = 10; dy < frame.height - 10 && !painted; ++dy) {
+                const q = frame.mapToItem(content, dx, dy);
+                painted = !Qt.colorEqual(image.pixel(Math.round(q.x), Math.round(q.y)), contract.surfaceColor);
+            }
+        }
+        verify(painted, "texto pintado dentro do quadro");
+        // Rows below the frame, beyond the focus ring outset, hold only the window background.
+        for (const dy of [8, 14, 22]) {
+            for (let dx = 14; dx < 120; dx += 6) {
+                const p = frame.mapToItem(content, dx, frame.height + dy);
+                sameColor(image.pixel(Math.round(p.x), Math.round(p.y)), contract.canvasColor, "abaixo do quadro dx=" + dx + " dy=" + dy);
+            }
+        }
+        // Rows above the frame as well.
+        for (const dy of [-8, -14]) {
+            const p = frame.mapToItem(content, 20, dy);
+            sameColor(image.pixel(Math.round(p.x), Math.round(p.y)), contract.canvasColor, "acima do quadro dy=" + dy);
+        }
+    }
 }
