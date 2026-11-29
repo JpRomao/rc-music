@@ -497,7 +497,7 @@ QString DownloadJobsModel::downloadInformation(const QString& job_id) const {
     if (projected != items_.end() && projected->state == job.state) {
         const auto row = index(static_cast<int>(projected - items_.begin()), 0);
         if (retry != DownloadRetryStatus::Unavailable && data(row, CanRetryImportRole).toBool())
-            recovery.push_back(tr("tentar adicionar à fila novamente"));
+            recovery.push_back(tr("adicionar à fila"));
         if (data(row, CanReviewFilesRole).toBool())
             recovery.push_back(tr("revisar arquivos"));
         if (data(row, CanDiscardPartialsRole).toBool())

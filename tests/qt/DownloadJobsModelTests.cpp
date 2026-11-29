@@ -1235,8 +1235,10 @@ class DownloadJobsModelTests final : public QObject {
         QCOMPARE(value(model, DownloadJobsModel::RetryDownloadReasonRole).toString(),
                  QStringLiteral("O MP3 já está pronto e pode ir para a fila sem baixar outra vez."));
         const auto role = model.roleNames().key("downloadInformation", -1);
-        QVERIFY(
-            value(model, role).toString().contains(QStringLiteral("Recuperação: tentar adicionar à fila novamente")));
+        // The information names the action the card offers.
+        const auto information = value(model, role).toString().split(QLatin1Char{'\n'});
+        QVERIFY2(information.contains(QStringLiteral("Recuperação: adicionar à fila")),
+                 qPrintable(information.join(QLatin1Char{'\n'})));
     }
 
     void reviewAndValidationTextsNeverSayImport() {
