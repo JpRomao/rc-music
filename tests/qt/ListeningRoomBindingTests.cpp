@@ -272,7 +272,8 @@ class ListeningRoomBindingTests final : public QObject {
         Fixture f;
         auto binding = f.make();
         QVERIFY(!binding->join(QStringLiteral("não é um link")));
-        QCOMPARE(binding->errorText(), QStringLiteral("Link de convite inválido"));
+        QCOMPARE(binding->errorText(),
+                 QStringLiteral("Esse link de convite não é válido. Confira se copiou o link inteiro."));
         QVERIFY(!binding->join(QStringLiteral("https://outro.example/j/AAAAAAAAAAAAAAAAAAAAAA#x.y")));
         QCOMPARE(binding->role(), int{ListeningRoomBinding::NoRole});
         QCOMPARE(f.network_loads, 0);
@@ -332,7 +333,7 @@ class ListeningRoomBindingTests final : public QObject {
         QVERIFY(!binding->busy());
         QCOMPARE(binding->role(), int{ListeningRoomBinding::NoRole});
         QCOMPARE(binding->errorText(),
-                 QStringLiteral("Não foi possível preparar a identidade da sala neste computador. Tente de novo."));
+                 QStringLiteral("Não foi possível preparar a sala neste computador. Tente novamente."));
         f.identity_fails = false;
         QVERIFY(binding->openRoom(5, true));
         f.completeNetwork();
@@ -358,7 +359,14 @@ class ListeningRoomBindingTests final : public QObject {
         QTRY_COMPARE(binding->role(), int{ListeningRoomBinding::NoRole});
         QCOMPARE(binding->errorText(),
                  QStringLiteral("Não foi possível conectar à internet para abrir a sala. Verifique a conexão e tente "
-                                "de novo."));
+                                "novamente."));
+
+        QVERIFY(binding->openRoom(5, false));
+        f.endpoint->fail(RoomLinkFailure::VersionMismatch);
+        QTRY_COMPARE(binding->role(), int{ListeningRoomBinding::NoRole});
+        QCOMPARE(binding->errorText(),
+                 QStringLiteral("O servidor da sala usa outra versão do RC Music. Atualize o RC Music para abrir "
+                                "salas."));
     }
 
     void aJoinRequestWaitsForTheHostAndNotifiesInTheBackground() {
@@ -451,7 +459,7 @@ class ListeningRoomBindingTests final : public QObject {
         QCOMPARE(binding->state(), QStringLiteral("waiting"));
         QVERIFY(host_side->sendControl(RoomJoinResult{JoinDecision::RejectedFull}));
         QCOMPARE(binding->role(), int{ListeningRoomBinding::NoRole});
-        QCOMPARE(binding->errorText(), QStringLiteral("A sala está cheia"));
+        QCOMPARE(binding->errorText(), QStringLiteral("A sala está cheia."));
         // The ended guest is destroyed later, outside its own callback.
         QTest::qWait(1);
         QVERIFY(binding->join(Fixture::validLink()));
@@ -459,6 +467,47 @@ class ListeningRoomBindingTests final : public QObject {
         f.connector->fail(RoomLinkFailure::HostOffline);
         QCOMPARE(binding->role(), int{ListeningRoomBinding::NoRole});
         QCOMPARE(binding->errorText(), QStringLiteral("O anfitrião não está com a sala aberta agora."));
+    }
+
+    // Every end the guest can be shown names who did it and what to do next, word for word, and never says "app",
+    // "tente de novo" or "música".
+    void guestEndingsSayWhoAndWhatToDo() {
+        QStringList shown;
+        const auto byeText = [&shown](const RoomByeReason reason) {
+            Fixture f;
+            auto binding = f.make();
+            [&] { QVERIFY(binding->join(Fixture::validLink())); }();
+            auto [host_side, guest_side] = testing::FakeRoomLink::pair(own_hex, inviteHostHex());
+            f.connector->complete(guest_side);
+            [&] { QVERIFY(host_side->sendControl(RoomJoinResult{JoinDecision::Pending})); }();
+            [&] { QVERIFY(host_side->sendControl(RoomBye{reason})); }();
+            shown.push_back(binding->errorText());
+            return binding->errorText();
+        };
+        const auto failureText = [&shown](const RoomLinkFailure failure) {
+            Fixture f;
+            auto binding = f.make();
+            [&] { QVERIFY(binding->join(Fixture::validLink())); }();
+            f.connector->fail(failure);
+            shown.push_back(binding->errorText());
+            return binding->errorText();
+        };
+        QCOMPARE(byeText(RoomByeReason::Kicked), QStringLiteral("O anfitrião tirou você da sala."));
+        QCOMPARE(byeText(RoomByeReason::VersionMismatch),
+                 QStringLiteral("A sala usa outra versão do RC Music. Atualize o RC Music para entrar."));
+        QCOMPARE(failureText(RoomLinkFailure::SignalingUnavailable),
+                 QStringLiteral("Não foi possível conectar ao servidor da sala. Verifique a conexão e tente "
+                                "novamente."));
+        QCOMPARE(failureText(RoomLinkFailure::Unreachable),
+                 QStringLiteral("Não foi possível conectar ao anfitrião. Verifique a conexão e tente novamente."));
+        QCOMPARE(failureText(RoomLinkFailure::VersionMismatch),
+                 QStringLiteral("A sala usa outra versão do RC Music. Atualize o RC Music para entrar."));
+        for (const auto& text : shown) {
+            QVERIFY2(!text.isEmpty(), "an end must say why");
+            QVERIFY2(!text.contains(QStringLiteral("app")), qPrintable(text));
+            QVERIFY2(!text.contains(QStringLiteral("tente de novo")), qPrintable(text));
+            QVERIFY2(!text.contains(QStringLiteral("música")), qPrintable(text));
+        }
     }
 
     void theGuestKeepsItsPreRoomSessionUntilItLeaves() {
@@ -981,7 +1030,7 @@ class ListeningRoomBindingTests final : public QObject {
 
         // A refusal (the host changed its mind in between) says so.
         QVERIFY(host_side->sendControl(RoomIntentRejected{3, IntentRejection::MissingPermission}));
-        QCOMPARE(binding->errorText(), QStringLiteral("Sem permissão"));
+        QCOMPARE(binding->errorText(), QStringLiteral("Você não tem permissão para isso nesta sala."));
         binding->leave();
         QVERIFY(!binding->canPause());
         QVERIFY(!binding->roomTogglePlayback());
@@ -1156,19 +1205,21 @@ class ListeningRoomBindingTests final : public QObject {
         // The host found no audio in it.
         QVERIFY(
             host_side->sendControl(RoomIntentRejected{uploads().front().request_id, IntentRejection::InvalidArgument}));
-        QCOMPARE(binding->errorText(), QStringLiteral("Arquivo de áudio inválido"));
+        QCOMPARE(binding->errorText(),
+                 QStringLiteral("Esse arquivo não é um áudio que o RC Music toca. Escolha outro."));
         QVERIFY(!binding->uploading());
 
         // A file a local import refuses, or one above 50 MiB, never leaves.
         binding->dismissError();
         QVERIFY(binding->roomUploadOwnTrack());
         f.upload_picker.complete({AudioFilesSelectionStatus::Selected, {std::filesystem::path{"notas/letra.txt"}}});
-        QCOMPARE(binding->errorText(), QStringLiteral("Arquivo de áudio inválido"));
+        QCOMPARE(binding->errorText(),
+                 QStringLiteral("Esse arquivo não é um áudio que o RC Music toca. Escolha outro."));
         binding->dismissError();
         f.catalog.size_override = maximum_guest_upload_bytes + 1;
         QVERIFY(binding->roomUploadOwnTrack());
         f.upload_picker.complete({AudioFilesSelectionStatus::Selected, {std::filesystem::path{"music/enorme.flac"}}});
-        QCOMPARE(binding->errorText(), QStringLiteral("A música passa de 50 MiB."));
+        QCOMPARE(binding->errorText(), QStringLiteral("O arquivo passa de 50 MiB. Escolha um menor."));
         QCOMPARE(uploads().size(), std::size_t{1});
         QVERIFY(!binding->uploading());
 

@@ -185,6 +185,7 @@ class ShellUiContractTests final : public QObject {
     void distinguishesTechnicalDataFromVisibleText();
     void lyricsAndPlaylistCatalogsTranslateWithoutChangingStoredKinds();
     void classifiesSingleInstanceFailuresThroughTheTextCatalog();
+    void namesTheRoomUploadDialogForATrack();
     void invalidSourcePathsHaveActionableFeedbackWithoutExternalDetails();
     void shellTextCanBeTranslatedWithoutChangingTheFixture();
     void themeModesUseFixturePalettesWithExplicitPrecedence();
@@ -915,6 +916,10 @@ void ShellUiContractTests::classifiesSingleInstanceFailuresThroughTheTextCatalog
              QStringLiteral("O player já está aberto, mas não respondeu a tempo."));
     QCOMPARE(ApplicationText::openSourcesFailureMessage(QStringLiteral("invalidResponse"), false),
              QStringLiteral("Não foi possível encaminhar os arquivos para o player."));
+}
+
+void ShellUiContractTests::namesTheRoomUploadDialogForATrack() {
+    QCOMPARE(ApplicationText::roomUploadDialogTitle(), QStringLiteral("Escolher faixa para a sala"));
 }
 
 void ShellUiContractTests::invalidSourcePathsHaveActionableFeedbackWithoutExternalDetails() {

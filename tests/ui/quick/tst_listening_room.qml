@@ -837,8 +837,8 @@ TestCase {
         compare(visibleChild("room-uploading").text, "Enviando sua música…");
         // A refused file says so.
         fakeRoom.uploading = false;
-        fakeRoom.errorText = "Arquivo de áudio inválido";
-        compare(visibleChild("room-error").text, "Arquivo de áudio inválido");
+        fakeRoom.errorText = "Esse arquivo não é um áudio que o RC Music toca. Escolha outro.";
+        compare(visibleChild("room-error").text, "Esse arquivo não é um áudio que o RC Music toca. Escolha outro.");
         tryVerify(() => !findChild(testCase.shell, "room-uploading").visible);
         fakeRoom.canUploadOwnTracks = false;
         tryVerify(() => !upload.visible);
@@ -860,10 +860,10 @@ TestCase {
     }
 
     function test_anErrorIsShownAndCanBeDismissed() {
-        fakeRoom.errorText = "A sala está cheia";
+        fakeRoom.errorText = "A sala está cheia.";
         createShell();
         openPage();
-        compare(visibleChild("room-error").text, "A sala está cheia");
+        compare(visibleChild("room-error").text, "A sala está cheia.");
         mouseClick(visibleChild("room-error-dismiss"));
         tryVerify(() => !findChild(shell, "room-error").visible);
     }

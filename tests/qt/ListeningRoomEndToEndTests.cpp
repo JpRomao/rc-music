@@ -628,7 +628,7 @@ class ListeningRoomEndToEndTests final : public QObject {
         });
         QVERIFY(page.join(QString::fromStdString(formatInviteLink(*invite, relay.origin().toStdString()))));
         QTRY_VERIFY_WITH_TIMEOUT(!page.errorText().isEmpty(), connect_ms);
-        QCOMPARE(page.errorText(), QStringLiteral("A sala está cheia"));
+        QCOMPARE(page.errorText(), QStringLiteral("A sala está cheia."));
         QCOMPARE(page.role(), int{ListeningRoomBinding::NoRole});
     }
 

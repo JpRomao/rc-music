@@ -198,7 +198,7 @@ bool ListeningRoomBinding::join(const QString& link) {
         return false;
     const auto invite = parseInviteLink(link.trimmed().toStdString(), dependencies_.signaling_origin.toStdString());
     if (!invite.has_value()) {
-        setError(tr("Link de convite inválido"));
+        setError(tr("Esse link de convite não é válido. Confira se copiou o link inteiro."));
         publish();
         return false;
     }
@@ -506,7 +506,7 @@ void ListeningRoomBinding::uploadPicked(const std::uint64_t generation, const Au
     upload_dialog_open_ = false;
     if (role_ == GuestRole && guest_) {
         if (result.status == AudioFilesSelectionStatus::Failed)
-            setError(tr("Não foi possível enviar a sua música."));
+            setError(tr("Não foi possível enviar a sua faixa. Tente novamente."));
         else if (result.status == AudioFilesSelectionStatus::Selected)
             for (const auto& file : result.source_paths)
                 if (!guest_ || !guest_->uploadTrack(file))
@@ -520,19 +520,19 @@ void ListeningRoomBinding::uploadEnded(const GuestUploadResult result) {
     case GuestUploadResult::Added:
         break;
     case GuestUploadResult::InvalidAudio:
-        setError(tr("Arquivo de áudio inválido"));
+        setError(tr("Esse arquivo não é um áudio que o RC Music toca. Escolha outro."));
         break;
     case GuestUploadResult::TooLarge:
-        setError(tr("A música passa de 50 MiB."));
+        setError(tr("O arquivo passa de 50 MiB. Escolha um menor."));
         break;
     case GuestUploadResult::MissingPermission:
-        setError(tr("Sem permissão"));
+        setError(tr("Você não tem permissão para isso nesta sala."));
         break;
     case GuestUploadResult::QueueFull:
         setError(tr("A fila da sala está cheia."));
         break;
     case GuestUploadResult::Failed:
-        setError(tr("Não foi possível enviar a sua música."));
+        setError(tr("Não foi possível enviar a sua faixa. Tente novamente."));
         break;
     }
     publish();
@@ -552,7 +552,7 @@ void ListeningRoomBinding::playlistsChanged() {
 
 void ListeningRoomBinding::guestRejected(const IntentRejection reason) {
     if (reason == IntentRejection::MissingPermission)
-        setError(tr("Sem permissão"));
+        setError(tr("Você não tem permissão para isso nesta sala."));
     else if (reason == IntentRejection::QueueFull)
         setError(tr("A fila da sala está cheia."));
     else
@@ -644,7 +644,7 @@ void ListeningRoomBinding::networkLoaded(const std::uint64_t generation, std::op
     const auto action = std::exchange(pending_action_, Pending::None);
     if (!network.has_value() || !network->host_endpoint || !network->guest_connector) {
         if (was_busy && action != Pending::None)
-            setError(tr("Não foi possível preparar a identidade da sala neste computador. Tente de novo."));
+            setError(tr("Não foi possível preparar a sala neste computador. Tente novamente."));
         publish();
         return;
     }
@@ -690,7 +690,7 @@ void ListeningRoomBinding::startHost() {
     const auto invite = host_->open(open_options_);
     if (!invite.has_value()) {
         endHost();
-        setError(tr("Não foi possível abrir a sala. Tente de novo."));
+        setError(tr("Não foi possível abrir a sala. Tente novamente."));
         return;
     }
     invite_link_ = QString::fromStdString(formatInviteLink(*invite, dependencies_.signaling_origin.toStdString()));
@@ -770,13 +770,13 @@ void ListeningRoomBinding::hostEndpointFailed(const RoomLinkFailure failure) {
         message = tr("A sala não está mais disponível. Crie uma nova sala.");
         break;
     case RoomLinkFailure::VersionMismatch:
-        message = tr("O servidor da sala usa outra versão do RC Music. Atualize o app para abrir salas.");
+        message = tr("O servidor da sala usa outra versão do RC Music. Atualize o RC Music para abrir salas.");
         break;
     case RoomLinkFailure::SignalingUnavailable:
     case RoomLinkFailure::HostOffline:
     case RoomLinkFailure::Unreachable:
     case RoomLinkFailure::Closed:
-        message = tr("Não foi possível conectar à internet para abrir a sala. Verifique a conexão e tente de novo.");
+        message = tr("Não foi possível conectar à internet para abrir a sala. Verifique a conexão e tente novamente.");
         break;
     }
     // Never close or destroy the host from inside its own callback.
@@ -891,7 +891,7 @@ void ListeningRoomBinding::guestEnded() {
     if (end.has_value()) {
         switch (end->reason) {
         case GuestEndReason::RoomFull:
-            message = tr("A sala está cheia");
+            message = tr("A sala está cheia.");
             break;
         case GuestEndReason::Blocked:
             message = tr("Você não pode entrar nesta sala.");
@@ -906,10 +906,10 @@ void ListeningRoomBinding::guestEnded() {
             message = tr("O anfitrião cancelou este convite.");
             break;
         case GuestEndReason::Kicked:
-            message = tr("Você foi removido da sala.");
+            message = tr("O anfitrião tirou você da sala.");
             break;
         case GuestEndReason::VersionMismatch:
-            message = tr("A sala usa outra versão do RC Music. Atualize o app para entrar.");
+            message = tr("A sala usa outra versão do RC Music. Atualize o RC Music para entrar.");
             break;
         case GuestEndReason::LinkLost:
             switch (end->failure) {
@@ -917,16 +917,16 @@ void ListeningRoomBinding::guestEnded() {
                 message = tr("O anfitrião não está com a sala aberta agora.");
                 break;
             case RoomLinkFailure::SignalingUnavailable:
-                message = tr("Não foi possível conectar ao servidor da sala. Verifique a conexão e tente de novo.");
+                message = tr("Não foi possível conectar ao servidor da sala. Verifique a conexão e tente novamente.");
                 break;
             case RoomLinkFailure::Unreachable:
-                message = tr("Não foi possível conectar ao anfitrião. Verifique a conexão e tente de novo.");
+                message = tr("Não foi possível conectar ao anfitrião. Verifique a conexão e tente novamente.");
                 break;
             case RoomLinkFailure::Refused:
                 message = tr("A sala recusou a conexão. Confira o convite com quem criou a sala.");
                 break;
             case RoomLinkFailure::VersionMismatch:
-                message = tr("A sala usa outra versão do RC Music. Atualize o app para entrar.");
+                message = tr("A sala usa outra versão do RC Music. Atualize o RC Music para entrar.");
                 break;
             case RoomLinkFailure::Closed:
                 break;
