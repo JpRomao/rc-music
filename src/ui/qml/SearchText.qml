@@ -22,9 +22,42 @@ QtObject {
     readonly property string previewName: qsTr("Abrir %1 no YouTube")
     readonly property string requestedName: qsTr("%1 já está na Atividade")
     readonly property string unknownChannel: qsTr("Canal desconhecido")
+    readonly property string lyricsBadge: qsTr("Com letra")
+    readonly property string lyricsBadgeName: qsTr("Letra encontrada no Letras")
+    readonly property string channelAndDuration: qsTr("%1 · %2")
+    readonly property string descriptionPair: qsTr("%1. %2")
     // One line per problem, the way a screen reader gets the whole list.
     function joinLines(lines) {
         return lines.join("\n");
     }
+    function channelOrUnknown(channel) {
+        return channel.length > 0 ? channel : unknownChannel;
+    }
+    // The line under a result title: the channel, then the length when there is one.
+    function resultSubtitle(channel, durationText) {
+        const named = channelOrUnknown(channel);
+        if (durationText.length === 0)
+            return named;
+        return navigation.fillTwo(channelAndDuration, named, durationText);
+    }
+    // What a screen reader says for a row: title, channel and length, each placeholder-safe.
+    function resultName(title, channel, durationText) {
+        const named = navigation.fillTwo(navigation.titleAndArtist, title, channelOrUnknown(channel));
+        if (durationText.length === 0)
+            return named;
+        return navigation.fillTwo(navigation.titleAndArtist, named, durationText);
+    }
+    // The extra facts of a row: that it is in Activity already and that a Letras page came along.
+    function resultDescription(title, requested, hasLyricsPage) {
+        const asked = requestedName.replace(/%1/g, () => title);
+        if (requested && hasLyricsPage)
+            return navigation.fillTwo(descriptionPair, asked, lyricsBadgeName);
+        if (requested)
+            return asked;
+        if (hasLyricsPage)
+            return lyricsBadgeName;
+        return "";
+    }
+    property NavigationText navigation: NavigationText {}
     readonly property string unavailable: qsTr("A busca no YouTube só funciona com o componente de downloads ativo.")
 }

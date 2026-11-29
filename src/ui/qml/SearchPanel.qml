@@ -48,6 +48,92 @@ PageSurface {
         }
     }
 
+    // The results the list shows. The binding publishes the whole array at every change, so the model is kept by
+    // video id: the same ids only update the roles that changed, and the rows, the current row and the scroll stay.
+    readonly property ListModel resultsModel: ListModel {}
+    onResultsChanged: syncResults()
+    Component.onCompleted: syncResults()
+
+    function textOf(value) {
+        if (value === undefined || value === null)
+            return "";
+        return String(value);
+    }
+    function normalizedResult(entry) {
+        const source = entry !== undefined && entry !== null ? entry : ({});
+        return {
+            videoId: textOf(source.videoId),
+            title: textOf(source.title),
+            channel: textOf(source.channel),
+            durationText: textOf(source.durationText),
+            requested: source.requested === true,
+            hasLyricsPage: source.hasLyricsPage === true
+        };
+    }
+    function rowOf(videoId) {
+        for (let index = 0; index < resultsModel.count; ++index) {
+            if (resultsModel.get(index).videoId === videoId)
+                return index;
+        }
+        return -1;
+    }
+    function syncResults() {
+        const rows = [];
+        for (let index = 0; index < results.length; ++index)
+            rows.push(normalizedResult(results[index]));
+        let same = rows.length === resultsModel.count;
+        for (let index = 0; same && index < rows.length; ++index)
+            same = resultsModel.get(index).videoId === rows[index].videoId;
+        if (same) {
+            for (let index = 0; index < rows.length; ++index) {
+                const current = resultsModel.get(index);
+                for (const role of Object.keys(rows[index])) {
+                    if (current[role] !== rows[index][role])
+                        resultsModel.setProperty(index, role, rows[index][role]);
+                }
+            }
+            return;
+        }
+        // Back to the top first, so the view builds the new rows from its real start.
+        list.positionViewAtBeginning();
+        resultsModel.clear();
+        for (const row of rows)
+            resultsModel.append(row);
+        list.currentIndex = 0;
+        list.positionViewAtBeginning();
+    }
+    function selectResult(index) {
+        list.currentIndex = index;
+        list.forceActiveFocus(Qt.MouseFocusReason);
+    }
+    function requestDownload(videoId) {
+        if (available && rowOf(videoId) >= 0)
+            onlineSearch.download(videoId);
+    }
+    function requestPreview(videoId) {
+        if (available && rowOf(videoId) >= 0)
+            onlineSearch.openPreview(videoId);
+    }
+    function moveResult(index) {
+        list.currentIndex = Math.max(0, Math.min(list.count - 1, index));
+        list.positionViewAtIndex(list.currentIndex, ListView.Contain);
+    }
+    // What the list does not do by itself: the ends and whole screens. Enter does nothing, so nothing is downloaded by accident.
+    function resultKeyPressed(event) {
+        const entry = list.currentItem;
+        const screen = Math.max(1, Math.floor(list.height / (entry !== null ? entry.height : 60)));
+        event.accepted = true;
+        if (event.key === Qt.Key_Home)
+            moveResult(0);
+        else if (event.key === Qt.Key_End)
+            moveResult(list.count - 1);
+        else if (event.key === Qt.Key_PageDown)
+            moveResult(list.currentIndex + screen);
+        else if (event.key === Qt.Key_PageUp)
+            moveResult(list.currentIndex - screen);
+        else
+            event.accepted = false;
+    }
     function focusCancel() {
         const cancel = linksChosen ? linksCancel : searchCancel;
         if (busy && cancel.visible)
@@ -263,120 +349,50 @@ PageSurface {
         ListView {
             id: list
             objectName: "search-results"
-            visible: root.results.length > 0
+            visible: root.resultsModel.count > 0
             Layout.fillWidth: true
-            // Asks for one row, then takes the room left on the page and
-            // scrolls inside it, so the page itself does not grow past the
-            // window and the search fields stay in view.
+            // One row is all the page asks for: the list takes the rest of the height and is the only scroller.
             Layout.fillHeight: true
-            Layout.minimumHeight: Math.min(contentHeight, 60)
-            Layout.preferredHeight: Math.min(contentHeight, 60)
-            Layout.maximumHeight: contentHeight
+            Layout.minimumHeight: 60
+            Layout.preferredHeight: 60
             clip: true
+            cacheBuffer: 0
+            boundsBehavior: Flickable.StopAtBounds
             activeFocusOnTab: true
             keyNavigationEnabled: true
-            model: root.results
+            model: root.resultsModel
+            ScrollBar.vertical: AccessibleScrollBar {
+                contract: root.contract
+            }
+            Keys.onPressed: event => root.resultKeyPressed(event)
             Accessible.role: Accessible.List
             Accessible.name: searchText.resultsName
-            delegate: Rectangle {
+            delegate: SearchResultRow {
                 id: row
                 required property int index
-                required property var modelData
-                readonly property string videoId: modelData.videoId
-                readonly property string title: modelData.title
-                readonly property string channel: modelData.channel
-                readonly property string durationText: modelData.durationText
-                readonly property bool requested: modelData.requested
-                objectName: "search-row-" + videoId
+                required property var model
+                objectName: "search-row-" + model.videoId
                 width: list.width
-                height: 60
-                color: hover.hovered || ListView.isCurrentItem ? root.contract.hoverColor : "transparent"
-                Accessible.role: Accessible.ListItem
-                Accessible.name: title + (channel.length > 0 ? ", " + channel : "") + (durationText.length > 0 ? ", " + durationText : "")
-                HoverHandler {
-                    id: hover
-                }
-                Rectangle {
-                    anchors.bottom: parent.bottom
-                    width: parent.width
-                    height: 1
-                    color: root.contract.highContrast ? root.contract.borderColor : root.contract.dividerColor
-                }
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: root.contract.spacingUnit
-                    anchors.rightMargin: root.contract.spacingUnit
-                    spacing: root.contract.spacingUnit * 2
-                    Text {
-                        Layout.preferredWidth: 32
-                        text: String(row.index + 1).padStart(2, "0")
-                        textFormat: Text.PlainText
-                        color: root.contract.textSecondaryColor
-                        font.family: root.contract.bodyFontFamily
-                        font.pixelSize: root.contract.typeCaption
-                        Accessible.ignored: true
-                    }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
-                        Text {
-                            Layout.fillWidth: true
-                            text: row.title
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            color: root.contract.textPrimaryColor
-                            font.family: root.contract.bodyFontFamily
-                            font.pixelSize: root.contract.typeBody
-                            Accessible.ignored: true
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            text: row.channel.length > 0 ? row.channel : searchText.unknownChannel
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            color: root.contract.textSecondaryColor
-                            font.family: root.contract.bodyFontFamily
-                            font.pixelSize: root.contract.typeCaption
-                            Accessible.ignored: true
-                        }
-                    }
-                    Text {
-                        Layout.preferredWidth: 56
-                        horizontalAlignment: Text.AlignRight
-                        text: row.durationText
-                        textFormat: Text.PlainText
-                        color: root.contract.textSecondaryColor
-                        font.family: root.contract.bodyFontFamily
-                        font.pixelSize: root.contract.typeCaption
-                        Accessible.ignored: true
-                    }
-                    AccessibleTransportButton {
-                        objectName: "search-preview"
-                        contract: root.contract
-                        flat: true
-                        iconName: "browser"
-                        iconWithText: true
-                        enabled: root.available
-                        text: searchText.preview
-                        accessibleName: searchText.previewName.arg(row.title)
-                        onClicked: root.onlineSearch.openPreview(row.videoId)
-                    }
-                    AccessibleTransportButton {
-                        objectName: "search-download"
-                        contract: root.contract
-                        flat: true
-                        iconName: "arrow-down"
-                        iconWithText: true
-                        enabled: !row.requested && root.available && !root.onlineSearch.requesting
-                        text: row.requested ? searchText.requested : searchText.download
-                        accessibleName: (row.requested ? searchText.requestedName : searchText.downloadName).arg(row.title)
-                        onClicked: root.onlineSearch.download(row.videoId)
-                    }
-                }
+                contract: root.contract
+                number: index + 1
+                title: model.title
+                channel: model.channel
+                durationText: model.durationText
+                requested: model.requested
+                hasLyricsPage: model.hasLyricsPage
+                downloadEnabled: !model.requested && root.available && !root.onlineSearch.requesting
+                previewEnabled: root.available
+                highlighted: ListView.isCurrentItem && list.activeFocus
+                cursorFocused: highlighted
+                onClicked: root.selectResult(index)
+                onDownloadRequested: root.requestDownload(model.videoId)
+                onPreviewRequested: root.requestPreview(model.videoId)
             }
         }
+        // While the list is hidden this keeps the header and the bar at the top of the page.
         Item {
             Layout.fillHeight: true
+            visible: !list.visible
         }
     }
 }

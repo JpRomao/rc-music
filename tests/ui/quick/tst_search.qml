@@ -236,9 +236,20 @@ TestCase {
         keyClick(Qt.Key_Right);
         tryVerify(() => findChild(panel, "search-links-field").activeFocus);
     }
+    // A published list that tests can wait on: the list shows and its rows have their real size.
+    function publish(panel, rows) {
+        finder.results = rows;
+        const list = findChild(panel, "search-results");
+        tryVerify(() => list.visible && list.count === rows.length && list.width > 0 && list.height > 0);
+        return list;
+    }
+    function rowOf(list, id) {
+        tryVerify(() => findChild(list, "search-row-" + id) !== null);
+        return findChild(list, "search-row-" + id);
+    }
     function test_eachResultOffersOneDownload() {
         const panel = openSearch();
-        finder.results = [
+        const list = publish(panel, [
             {
                 videoId: "aB0-_Cd1EF2",
                 title: "Canção do Mar",
@@ -253,18 +264,200 @@ TestCase {
                 durationText: "",
                 requested: true
             }
-        ];
-        const list = findChild(panel, "search-results");
-        tryVerify(() => list.visible && list.count === 2);
-        // Showing the list relayouts the page; wait until it has its real size.
-        tryVerify(() => list.width > 0 && list.height > 0);
-        tryVerify(() => findChild(list, "search-row-aB0-_Cd1EF2") !== null);
-        const first = findChild(list, "search-row-aB0-_Cd1EF2");
-        verify(first.Accessible.name.indexOf("Lia Campos") >= 0);
-        mouseClick(findChild(first, "search-download"));
+        ]);
+        const first = rowOf(list, "aB0-_Cd1EF2");
+        compare(first.Accessible.name, "Canção do Mar, Lia Campos, 3:37");
+        compare(findChild(first, "search-result-number").text, "1");
+        compare(findChild(first, "search-result-title").font.weight, Font.DemiBold);
+        compare(findChild(first, "search-result-title").text, "Canção do Mar");
+        compare(findChild(first, "search-result-subtitle").text, "Lia Campos · 3:37");
+        const download = findChild(first, "search-download");
+        verify(download.visible);
+        compare(download.kind, AuroraButton.Tonal);
+        compare(download.text, "Baixar");
+        compare(download.iconName, "activity");
+        compare(download.Accessible.name, "Baixar o áudio de Canção do Mar");
+        verify(!findChild(first, "search-requested").visible);
+        mouseClick(download);
         compare(finder.downloads, ["aB0-_Cd1EF2"]);
-        tryVerify(() => findChild(list, "search-row-Zz9_-Yy8Xx7") !== null);
-        verify(!findChild(findChild(list, "search-row-Zz9_-Yy8Xx7"), "search-download").enabled);
+
+        const asked = rowOf(list, "Zz9_-Yy8Xx7");
+        compare(findChild(asked, "search-result-number").text, "2");
+        verify(!findChild(asked, "search-download").visible);
+        const requested = findChild(asked, "search-requested");
+        verify(requested && requested.visible);
+        const mark = findChild(requested, "feedback-text");
+        compare(mark.text, "Pedido");
+        verify(Qt.colorEqual(mark.color, contract.successColor));
+        compare(requested.Accessible.name, "Já pedida já está na Atividade");
+        compare(findChild(asked, "search-result-subtitle").text, "Canal desconhecido");
+        verify(findChild(asked, "search-result-subtitle").text.indexOf(" · ") < 0);
+    }
+    function test_lyricsBadgeShowsOnlyWithALetrasPage() {
+        const panel = openSearch();
+        const rows = linkResults(3);
+        rows[0].hasLyricsPage = true;
+        rows[1].hasLyricsPage = false;
+        delete rows[2].hasLyricsPage;
+        const list = publish(panel, rows);
+        const withLyrics = rowOf(list, "aB0-_Cd1EF0");
+        const badge = findChild(withLyrics, "search-result-lyrics");
+        verify(badge && badge.visible);
+        compare(findChild(badge, "chip-label").text, "Com letra");
+        compare(badge.Accessible.name, "Letra encontrada no Letras");
+        compare(badge.iconName, "lyrics");
+        verify(withLyrics.Accessible.description.indexOf("Letra encontrada no Letras") >= 0);
+        for (const id of ["aB0-_Cd1EF1", "aB0-_Cd1EF2"]) {
+            const plain = rowOf(list, id);
+            verify(!findChild(plain, "search-result-lyrics").visible, id);
+            compare(plain.Accessible.description, "");
+        }
+    }
+    function test_resultsAreOneTabStopWithArrows() {
+        const panel = openSearch();
+        const field = findChild(panel, "search-field");
+        tryVerify(() => field.activeFocus);
+        field.text = "lia";
+        const list = publish(panel, linkResults(4));
+        const submit = findChild(panel, "search-submit");
+        verify(waitForPolish(shell));
+        submit.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        compare(focusName(), "search-results");
+        verify(list.activeFocus);
+        compare(list.currentIndex, 0);
+        const first = rowOf(list, "aB0-_Cd1EF0");
+        verify(first.cursorFocused);
+        verify(findChild(first, "focus-ring").visible);
+        compare(findChild(first, "focus-ring").border.width, contract.focusRingWidth);
+        keyClick(Qt.Key_Down);
+        compare(list.currentIndex, 1);
+        verify(!rowOf(list, "aB0-_Cd1EF0").cursorFocused);
+        verify(rowOf(list, "aB0-_Cd1EF1").cursorFocused);
+        keyClick(Qt.Key_End);
+        compare(list.currentIndex, 3);
+        keyClick(Qt.Key_Home);
+        compare(list.currentIndex, 0);
+        for (let index = 0; index < 4; ++index) {
+            const row = rowOf(list, "aB0-_Cd1EF" + index);
+            verify(!findChild(row, "search-download").activeFocusOnTab);
+            verify(!findChild(row, "search-preview").activeFocusOnTab);
+        }
+        // Enter changes nothing: nothing is downloaded by accident.
+        keyClick(Qt.Key_Return);
+        compare(finder.downloads, []);
+        keyClick(Qt.Key_Tab);
+        verify(!list.activeFocus);
+        for (let up = shell.activeFocusItem; up !== null; up = up.parent)
+            verify(up !== panel, "the next Tab leaves the page");
+    }
+    function test_requestingKeepsTheListWhereItWas() {
+        const panel = openSearch();
+        const list = publish(panel, linkResults(30));
+        list.currentIndex = 20;
+        list.positionViewAtIndex(20, ListView.Contain);
+        const row = rowOf(list, "aB0-_Cd1EF20");
+        const top = list.contentY;
+        verify(top > 0);
+        verify(!findChild(row, "search-requested").visible);
+        const again = linkResults(30);
+        again[20].requested = true;
+        finder.results = again;
+        tryVerify(() => findChild(row, "search-requested").visible);
+        compare(list.currentIndex, 20);
+        compare(list.contentY, top);
+        compare(findChild(list, "search-row-aB0-_Cd1EF20"), row);
+        compare(findChild(findChild(row, "search-requested"), "feedback-text").text, "Pedido");
+        verify(!findChild(row, "search-download").visible);
+    }
+    function test_aNewSearchStartsAtTheTop() {
+        const panel = openSearch();
+        const list = publish(panel, linkResults(30));
+        list.currentIndex = 20;
+        list.positionViewAtIndex(20, ListView.Contain);
+        verify(list.contentY > 0);
+        const other = [];
+        for (let index = 0; index < 30; ++index)
+            other.push({
+                videoId: "Qw3-_Er4Ty" + index,
+                title: "Outra " + index,
+                channel: "Canal",
+                durationText: "2:0" + (index % 10),
+                requested: false,
+                hasLyricsPage: false
+            });
+        finder.results = other;
+        tryVerify(() => findChild(list, "search-row-Qw3-_Er4Ty0") !== null);
+        compare(list.currentIndex, 0);
+        compare(list.contentY, 0);
+    }
+    // A guard: it already holds before the redesign.
+    function test_whileARequestIsSentEveryDownloadWaits() {
+        const panel = openSearch();
+        const list = publish(panel, linkResults(3));
+        finder.requesting = true;
+        for (let index = 0; index < 3; ++index) {
+            const row = rowOf(list, "aB0-_Cd1EF" + index);
+            tryVerify(() => !findChild(row, "search-download").enabled);
+            verify(findChild(row, "search-preview").enabled);
+        }
+        finder.requesting = false;
+        tryVerify(() => findChild(rowOf(list, "aB0-_Cd1EF0"), "search-download").enabled);
+    }
+    // The accessible name of the row is a guard (already literal); the subtitle and the buttons are new.
+    function test_titlesWithPlaceholdersStayLiteral() {
+        const panel = openSearch();
+        const list = publish(panel, [
+            {
+                videoId: "aB0-_Cd1EF2",
+                title: "Faixa %2 日本",
+                channel: "%1 Canal",
+                durationText: "3:37",
+                requested: false,
+                hasLyricsPage: false
+            }
+        ]);
+        const row = rowOf(list, "aB0-_Cd1EF2");
+        compare(row.Accessible.name, "Faixa %2 日本, %1 Canal, 3:37");
+        compare(findChild(row, "search-result-subtitle").text, "%1 Canal · 3:37");
+        compare(findChild(row, "search-download").Accessible.name, "Baixar o áudio de Faixa %2 日本");
+        compare(findChild(row, "search-preview").Accessible.name, "Abrir Faixa %2 日本 no YouTube");
+    }
+    function test_resultsFitTheMinimumWindow() {
+        shell.width = 720;
+        shell.height = 520;
+        const panel = openSearch();
+        const longTitle = "Título muito longo ".repeat(11).slice(0, 200);
+        const list = publish(panel, [
+            {
+                videoId: "aB0-_Cd1EF2",
+                title: longTitle,
+                channel: "Lia Campos",
+                durationText: "3:37",
+                requested: false,
+                hasLyricsPage: true
+            }
+        ]);
+        verify(waitForPolish(shell));
+        const row = rowOf(list, "aB0-_Cd1EF2");
+        compare(longTitle.length, 200);
+        const title = findChild(row, "search-result-title");
+        tryVerify(() => title.truncated);
+        compare(row.Accessible.name, longTitle + ", Lia Campos, 3:37");
+        function span(item) {
+            const left = item.mapToItem(row, 0, 0).x;
+            return [left, left + item.width];
+        }
+        const subtitle = span(findChild(row, "search-result-subtitle"));
+        const badge = span(findChild(row, "search-result-lyrics"));
+        const preview = span(findChild(row, "search-preview"));
+        const download = span(findChild(row, "search-download"));
+        verify(subtitle[0] >= 0);
+        verify(subtitle[1] <= badge[0] + 1, "the subtitle ends before the badge");
+        verify(badge[1] <= preview[0] + 1, "the badge ends before the preview button: " + badge[1] + " > " + preview[0]);
+        verify(preview[1] <= download[0] + 1, "the buttons do not overlap");
+        verify(download[1] <= row.width + 1, "the download button stays inside the row");
+        verify(span(title)[1] <= preview[0] + 1, "the title ends before the buttons");
     }
     function test_severalLinksCanBePastedAtOnce() {
         const panel = openSearch();
@@ -393,23 +586,23 @@ TestCase {
         const walked = [];
         for (let step = 0; step < forward.length; ++step) {
             keyClick(Qt.Key_Tab);
-            walked.push(stopName(shell.activeFocusItem, list));
+            walked.push(focusName());
         }
         compare(walked, forward);
         const back = [];
         for (let step = 0; step < forward.length; ++step) {
             keyClick(Qt.Key_Backtab);
-            back.push(stopName(shell.activeFocusItem, list));
+            back.push(focusName());
         }
         compare(back, ["search-download-all", "search-links-submit", "search-links-field", "search-mode-1"]);
     }
-    // Today a result row is a part of the list; the list is the stop once its rows stop taking Tab.
-    function stopName(item, list) {
-        for (let up = item; up !== null; up = up.parent) {
-            if (up === list)
-                return "search-results";
+    // The name of the focused control; a row of the list that holds the focus counts as the list.
+    function focusName() {
+        for (let item = shell.activeFocusItem; item; item = item.parent) {
+            if (item.objectName === "search-results")
+                return String(item.objectName);
         }
-        return item.objectName;
+        return String(shell.activeFocusItem.objectName);
     }
     function inside(item, viewport, footer) {
         const box = item.mapToItem(shell.contentItem, 0, 0);
@@ -469,7 +662,7 @@ TestCase {
         for (let step = 0; step < 6; ++step) {
             keyClick(Qt.Key_Tab);
             let item = shell.activeFocusItem;
-            const name = stopName(item, list);
+            const name = focusName();
             trail.push(name);
             // The area's own rectangle is its frame, not the text inside it.
             if (name === "search-links-field")
@@ -517,6 +710,9 @@ TestCase {
         verify(bottom <= findChild(shell, "player-footer").y + 1, "list bottom " + bottom);
         verify(list.height < list.contentHeight, "the list scrolls");
         verify(list.height >= 60, "at least one row stays visible");
+        // The page itself does not scroll: the list is the only scroller.
+        const viewport = findChild(panel, "page-viewport");
+        compare(viewport.contentHeight, viewport.height);
         list.positionViewAtEnd();
         tryVerify(() => findChild(list, "search-row-aB0-_Cd1EF5") !== null);
     }
@@ -538,8 +734,8 @@ TestCase {
         verify(preview && preview.visible);
         // A requested result can still be previewed; previewing never downloads.
         verify(preview.enabled);
-        compare(preview.text, "Abrir no YouTube");
-        compare(preview.accessibleName, "Abrir Já pedida no YouTube");
+        compare(preview.iconName, "youtube");
+        compare(preview.Accessible.name, "Abrir Já pedida no YouTube");
         mouseClick(preview);
         compare(finder.previews, ["Zz9_-Yy8Xx7"]);
         compare(finder.downloads, []);

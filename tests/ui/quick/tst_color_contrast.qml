@@ -175,6 +175,64 @@ TestCase {
         }
     }
 
+    // Just enough of the online search for the Aurora Buscar page: a list with a lyrics badge, a requested row and link problems.
+    QtObject {
+        id: fakeSearch
+        property bool available: true
+        property bool busy: false
+        property bool requesting: false
+        property bool searched: true
+        property string query: ""
+        property string statusText: ""
+        property bool linksMode: true
+        property bool canDownloadAll: false
+        property var linkIssues: ["Linha 3: não é um link do YouTube nem do Letras."]
+        property var results: [
+            {
+                videoId: "aB0-_Cd1EF2",
+                title: "Canção do Mar",
+                channel: "Lia Campos",
+                durationText: "3:37",
+                requested: false,
+                hasLyricsPage: true
+            },
+            {
+                videoId: "Zz9_-Yy8Xx7",
+                title: "Já pedida",
+                channel: "Rui Alves",
+                durationText: "4:01",
+                requested: true,
+                hasLyricsPage: false
+            }
+        ]
+        function search(text) {
+            return true;
+        }
+        function cancel() {
+        }
+        function download(id) {
+            return true;
+        }
+        function openPreview(id) {
+            return true;
+        }
+        function lookupLinks(text) {
+            return true;
+        }
+        function downloadAll() {
+            return true;
+        }
+    }
+    Component {
+        id: searchShellComponent
+        Main {
+            uiContract: testProductUiContract // qmllint disable unqualified
+            presenter: testLocalPlayerPresenter // qmllint disable unqualified
+            lyrics: fakeLyrics
+            onlineSearch: fakeSearch
+        }
+    }
+
     // Replaces the fixture shell with the Aurora one, with nothing opened yet.
     function startAurora(dark) {
         shell.destroy();
@@ -234,6 +292,36 @@ TestCase {
         tryCompare(panel, "opened", true);
         verify(waitForPolish(shell));
         return panel;
+    }
+
+    // The Aurora shell on the search page, opened from the sidebar.
+    function openSearchPage(dark) {
+        shell.destroy();
+        shell = null;
+        driver.resetLocalScenario();
+        driver.setSystemAppearance(dark, true);
+        shell = createTemporaryObject(searchShellComponent, null);
+        verify(shell);
+        shell.width = 1440;
+        shell.height = 900;
+        shell.requestActivate();
+        tryVerify(() => testCase.shell.active);
+        compare(shell.uiContract.darkTheme, dark);
+        mouseClick(findChild(shell, "search"));
+        const panel = findChild(shell, "search-panel");
+        tryCompare(panel, "opened", true);
+        verify(waitForPolish(shell));
+        return panel;
+    }
+    function searchRow(panel, id) {
+        const list = findChild(panel, "search-results");
+        tryVerify(() => list.visible && list.height > 0 && findChild(list, "search-row-" + id) !== null);
+        return findChild(list, "search-row-" + id);
+    }
+    function searchGround(row, canvas) {
+        const background = findChild(row, "search-result-background");
+        verify(background && background.visible);
+        return composite(Qt.color(background.color), canvas, 1);
     }
 
     function libraryRow(panel, id) {
@@ -944,5 +1032,51 @@ TestCase {
         verify(wave.visible);
         verifyContrast(Qt.color(wave.color), rowGround(playingRow, canvas), 3, "wave on the canvas, " + data.tag);
         verifyContrast(Qt.color(findChild(playingRow, "track-row-title").color), rowGround(playingRow, canvas), 4.5, "playing title on the canvas, " + data.tag);
+    }
+
+    function test_searchResultContrast_data() {
+        return themes();
+    }
+    function test_searchResultContrast(data) {
+        const panel = openSearchPage(data.dark);
+        const aurora = shell.uiContract;
+        const canvas = Qt.darker(aurora.canvasColor, 1);
+        const hover = composite(Qt.color(aurora.hoverColor), canvas, 1);
+        restRows();
+        const plain = searchRow(panel, "aB0-_Cd1EF2");
+        const asked = searchRow(panel, "Zz9_-Yy8Xx7");
+        tryVerify(() => Qt.colorEqual(searchGround(plain, canvas), canvas));
+        for (const name of ["search-result-number", "search-result-title", "search-result-subtitle"]) {
+            const text = findChild(plain, name);
+            verify(text && text.visible && text.text.length > 0, name);
+            verifyContrast(Qt.color(text.color), canvas, 4.5, name + " on the canvas, " + data.tag);
+        }
+        const mark = findChild(findChild(asked, "search-requested"), "feedback-text");
+        verify(mark.visible);
+        verifyContrast(Qt.color(mark.color), canvas, 4.5, "Pedido on the canvas, " + data.tag);
+        const icon = findChild(plain, "search-preview").contentItem.children[0];
+        verify(icon.visible);
+        verifyContrast(Qt.color(icon.color), canvas, 3, "youtube icon on the canvas, " + data.tag);
+        const badge = findChild(plain, "search-result-lyrics");
+        const chip = findChild(badge, "chip-background");
+        verifyContrast(Qt.color(findChild(badge, "chip-label").color), composite(Qt.color(chip.color), canvas, 1), 4.5, "badge text on the badge, " + data.tag);
+        // The hovered row: the number and the subtitle turn primary.
+        mouseMove(plain, plain.width / 2, plain.height / 2);
+        tryVerify(() => Qt.colorEqual(searchGround(plain, canvas), hover));
+        for (const name of ["search-result-number", "search-result-title", "search-result-subtitle"]) {
+            verifyContrast(Qt.color(findChild(plain, name).color), hover, 4.5, name + " on the hover row, " + data.tag);
+        }
+        verify(Qt.colorEqual(findChild(plain, "search-result-subtitle").color, aurora.textPrimaryColor));
+        verifyContrast(Qt.color(findChild(plain, "search-preview").contentItem.children[0].color), hover, 3, "youtube icon on the hover row, " + data.tag);
+        mouseMove(asked, asked.width / 2, asked.height / 2);
+        tryVerify(() => Qt.colorEqual(searchGround(asked, canvas), hover));
+        verifyContrast(Qt.color(mark.color), hover, 4.5, "Pedido on the hover row, " + data.tag);
+        restRows();
+        // The link problems sit on the canvas of the page.
+        mouseClick(findChild(panel, "search-mode-1"));
+        const issue = findChild(findChild(panel, "search-link-issue-0"), "feedback-text");
+        tryVerify(() => issue.visible);
+        verify(Qt.colorEqual(issue.color, aurora.warningColor));
+        verifyContrast(Qt.color(issue.color), canvas, 4.5, "link problem on the canvas, " + data.tag);
     }
 }
