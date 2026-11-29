@@ -742,7 +742,9 @@ TestCase {
             {
                 tag: "search",
                 button: "search",
-                page: "search-panel"
+                page: "search-panel",
+                // The mode switch and the field; the submit button waits for text.
+                stops: ["search-mode-0", "search-field"]
             },
             {
                 tag: "room",

@@ -65,11 +65,13 @@ FocusScope {
             return;
         if (item.activeFocus)
             lastFocusItem = item;
-        const point = item.mapToItem(inlineViewport.contentItem, 0, 0);
+        // An item inside its own scrolling frame names the frame, so the page reveals the frame and not the text behind it.
+        const shown = item.revealItem ? item.revealItem : item;
+        const point = shown.mapToItem(inlineViewport.contentItem, 0, 0);
         if (point.y < inlineViewport.contentY)
             inlineViewport.contentY = Math.max(0, point.y);
-        else if (point.y + item.height > inlineViewport.contentY + inlineViewport.height)
-            inlineViewport.contentY = Math.max(0, Math.min(inlineViewport.contentHeight - inlineViewport.height, point.y + item.height - inlineViewport.height));
+        else if (point.y + shown.height > inlineViewport.contentY + inlineViewport.height)
+            inlineViewport.contentY = Math.max(0, Math.min(inlineViewport.contentHeight - inlineViewport.height, point.y + shown.height - inlineViewport.height));
     }
     onWidthChanged: layoutSurface()
     onHeightChanged: layoutSurface()

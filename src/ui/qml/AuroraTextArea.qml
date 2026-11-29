@@ -56,6 +56,8 @@ ColumnLayout {
         TextArea {
             id: area
             objectName: root.controlId
+            // The page reveals the frame, not the text, which grows with the content.
+            property Item revealItem: frame
             activeFocusOnTab: true
             hoverEnabled: true
             opacity: interaction.opacity

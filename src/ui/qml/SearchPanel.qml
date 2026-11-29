@@ -28,18 +28,59 @@ PageSurface {
     embedded: true
     padding: 0
     focus: true
+    // Small windows keep only the title in the header.
+    property bool compact: false
+    // The page-level choice of the mode switch; it lasts while the app runs.
+    property bool linksChosen: false
+    // True while the keyboard sat on the bar when a search started, so it can follow the search.
+    property bool keyboardOnBar: false
+    readonly property Item modeField: linksChosen ? linksField.input : queryField.input
     onSurfaceOpened: {
         if (available)
-            queryField.forceActiveFocus(Qt.TabFocusReason);
+            modeField.forceActiveFocus(Qt.TabFocusReason);
+    }
+    onBusyChanged: {
+        if (busy) {
+            if (keyboardOnBar)
+                Qt.callLater(root.focusCancel);
+        } else if (keyboardOnBar) {
+            Qt.callLater(root.returnFocusToField);
+        }
     }
 
+    function focusCancel() {
+        const cancel = linksChosen ? linksCancel : searchCancel;
+        if (busy && cancel.visible)
+            cancel.forceActiveFocus(Qt.TabFocusReason);
+    }
+    // Only when the focus fell to the page or is still on the cancel button: a person who moved on keeps their place.
+    function returnFocusToField() {
+        if (!keyboardOnBar || busy)
+            return;
+        keyboardOnBar = false;
+        const focused = root.Window.window ? root.Window.window.activeFocusItem : null;
+        if (focused === null || focused === root || focused === searchCancel || focused === linksCancel)
+            modeField.forceActiveFocus(Qt.TabFocusReason);
+    }
     function submit() {
-        if (available && !busy && queryField.text.trim().length > 0)
+        if (available && !busy && queryField.text.trim().length > 0) {
+            keyboardOnBar = queryField.input.activeFocus || submitButton.activeFocus;
             onlineSearch.search(queryField.text);
+            if (!busy)
+                keyboardOnBar = false;
+        }
     }
     function submitLinks() {
-        if (available && !busy && linksField.text.trim().length > 0)
+        if (available && !busy && linksField.text.trim().length > 0) {
+            keyboardOnBar = linksField.input.activeFocus || linksSubmit.activeFocus;
             onlineSearch.lookupLinks(linksField.text);
+            if (!busy)
+                keyboardOnBar = false;
+        }
+    }
+    function chooseMode(index) {
+        linksChosen = index === 1;
+        modeField.forceActiveFocus(Qt.TabFocusReason);
     }
 
     background: Rectangle {
@@ -54,6 +95,7 @@ PageSurface {
             Layout.fillWidth: true
             contract: root.contract
             editorial: true
+            titleOnly: root.compact
             eyebrow: navigationLabels.searchEyebrow
             title: navigationLabels.search
             description: navigationLabels.searchDescription
@@ -63,115 +105,151 @@ PageSurface {
             Layout.fillWidth: true
             visible: root.available
             spacing: root.contract.spacingUnit
-            TextField {
+            AuroraSegmented {
+                id: modeSwitch
+                Layout.alignment: Qt.AlignVCenter
+                contract: root.contract
+                controlId: "search-mode"
+                label: searchText.modeName
+                options: [searchText.searchMode, searchText.pasteLinks]
+                onActivated: index => root.chooseMode(index)
+                Binding {
+                    target: modeSwitch
+                    property: "currentIndex"
+                    value: root.linksChosen ? 1 : 0
+                }
+            }
+            AuroraTextField {
                 id: queryField
-                objectName: "search-field"
                 Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+                visible: !root.linksChosen
                 enabled: !root.busy
+                contract: root.contract
+                controlId: "search-field"
+                label: searchText.fieldName
+                large: true
+                leadingIconName: "search"
                 maximumLength: 400
                 placeholderText: searchText.placeholder
-                font.family: root.contract.bodyFontFamily
-                font.pixelSize: root.contract.typeBody
-                Accessible.name: searchText.fieldName
                 onAccepted: root.submit()
             }
-            AccessibleTransportButton {
-                objectName: "search-submit"
+            AuroraButton {
+                id: submitButton
+                Layout.alignment: Qt.AlignVCenter
                 contract: root.contract
-                visible: !root.busy
+                controlId: "search-submit"
+                visible: !root.linksChosen && !root.busy
                 enabled: queryField.text.trim().length > 0
+                kind: AuroraButton.Primary
                 iconName: "search"
-                iconWithText: true
                 text: searchText.submit
                 onClicked: root.submit()
             }
-            AccessibleTransportButton {
-                objectName: "search-cancel"
+            AuroraButton {
+                id: searchCancel
+                Layout.alignment: Qt.AlignVCenter
                 contract: root.contract
-                visible: root.busy
+                controlId: "search-cancel"
+                visible: !root.linksChosen && root.busy
+                kind: AuroraButton.Tonal
                 text: searchText.cancel
                 onClicked: root.onlineSearch.cancel()
-            }
-            AccessibleTransportButton {
-                id: linksToggle
-                objectName: "search-links-toggle"
-                contract: root.contract
-                flat: true
-                checkable: true
-                iconName: "plus"
-                iconWithText: true
-                text: searchText.pasteLinks
-                onCheckedChanged: {
-                    if (checked)
-                        linksField.forceActiveFocus(Qt.TabFocusReason);
-                }
             }
         }
         ColumnLayout {
             objectName: "search-links-box"
             Layout.fillWidth: true
-            visible: root.available && linksToggle.checked
+            visible: root.available && root.linksChosen
             spacing: root.contract.spacingUnit
-            ScrollView {
+            AuroraTextArea {
+                id: linksField
                 Layout.fillWidth: true
-                Layout.preferredHeight: 112
-                TextArea {
-                    id: linksField
-                    objectName: "search-links-field"
-                    enabled: !root.busy
-                    wrapMode: TextEdit.NoWrap
-                    placeholderText: searchText.linksPlaceholder
-                    font.family: root.contract.bodyFontFamily
-                    font.pixelSize: root.contract.typeBody
-                    Accessible.name: searchText.linksField
-                }
-            }
-            AccessibleTransportButton {
-                objectName: "search-links-submit"
+                enabled: !root.busy
                 contract: root.contract
-                enabled: !root.busy && linksField.text.trim().length > 0
-                iconName: "search"
-                iconWithText: true
+                controlId: "search-links-field"
+                label: searchText.linksField
+                placeholderText: searchText.linksPlaceholder
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: (root.available && root.linksChosen) || status.text.length > 0
+            spacing: root.contract.spacingUnit * 2
+            AuroraButton {
+                id: linksSubmit
+                Layout.alignment: Qt.AlignVCenter
+                contract: root.contract
+                controlId: "search-links-submit"
+                visible: root.available && root.linksChosen && !root.busy
+                enabled: linksField.text.trim().length > 0
+                kind: AuroraButton.Tonal
+                iconName: "link"
                 text: searchText.linksSubmit
                 onClicked: root.submitLinks()
             }
+            AuroraButton {
+                id: linksCancel
+                Layout.alignment: Qt.AlignVCenter
+                contract: root.contract
+                controlId: "search-links-cancel"
+                visible: root.available && root.linksChosen && root.busy
+                kind: AuroraButton.Tonal
+                text: searchText.cancel
+                onClicked: root.onlineSearch.cancel()
+            }
+            Text {
+                id: status
+                objectName: "search-status"
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
+                visible: text.length > 0
+                text: root.onlineSearch !== null ? root.onlineSearch.statusText : searchText.unavailable
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                color: root.contract.textSecondaryColor
+                font.family: root.contract.bodyFontFamily
+                font.pixelSize: root.contract.typeBody
+            }
+            Item {
+                Layout.fillWidth: true
+                visible: status.text.length === 0
+            }
+            AuroraButton {
+                Layout.alignment: Qt.AlignVCenter
+                contract: root.contract
+                controlId: "search-download-all"
+                visible: root.linksChosen && root.linksMode && root.results.length > 0
+                enabled: root.onlineSearch !== null && root.onlineSearch.canDownloadAll === true
+                kind: AuroraButton.Primary
+                iconName: "activity"
+                text: searchText.downloadAll
+                Accessible.name: searchText.downloadAllName
+                onClicked: root.onlineSearch.downloadAll()
+            }
         }
-        Text {
-            objectName: "search-status"
-            Layout.fillWidth: true
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
-            visible: text.length > 0
-            text: root.onlineSearch !== null ? root.onlineSearch.statusText : searchText.unavailable
-            textFormat: Text.PlainText
-            wrapMode: Text.Wrap
-            color: root.contract.textSecondaryColor
-            font.family: root.contract.bodyFontFamily
-            font.pixelSize: root.contract.typeBody
-        }
-        Text {
+        ColumnLayout {
             objectName: "search-link-issues"
             Layout.fillWidth: true
+            visible: root.linksChosen && root.linksMode && root.linkIssues.length > 0
+            spacing: 2
             Accessible.role: Accessible.StaticText
-            Accessible.name: text
-            visible: root.linksMode && root.linkIssues.length > 0
-            text: root.linkIssues.join("\n")
-            textFormat: Text.PlainText
-            wrapMode: Text.Wrap
-            color: root.contract.highContrast ? root.contract.textPrimaryColor : root.contract.warningColor
-            font.family: root.contract.bodyFontFamily
-            font.pixelSize: root.contract.typeCaption
-        }
-        AccessibleTransportButton {
-            objectName: "search-download-all"
-            contract: root.contract
-            visible: root.linksMode && root.results.length > 0
-            enabled: root.onlineSearch !== null && root.onlineSearch.canDownloadAll === true
-            iconName: "arrow-down"
-            iconWithText: true
-            text: searchText.downloadAll
-            accessibleName: searchText.downloadAllName
-            onClicked: root.onlineSearch.downloadAll()
+            Accessible.name: searchText.joinLines(root.linkIssues)
+            Repeater {
+                model: root.linkIssues
+                delegate: AuroraFeedback {
+                    id: issue
+                    required property int index
+                    required property var modelData
+                    objectName: "search-link-issue-" + issue.index
+                    contract: root.contract
+                    tone: AuroraFeedback.Warning
+                    text: String(issue.modelData)
+                    Accessible.ignored: true
+                }
+            }
         }
         ListView {
             id: list

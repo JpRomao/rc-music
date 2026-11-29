@@ -697,6 +697,7 @@ ApplicationWindow {
         width: contentArea.width
         height: contentArea.height
         contract: window.uiContract
+        compact: window.width <= window.uiContract.compactWidth
         onlineSearch: window.onlineSearch
         enabled: !window.presenter.exiting
         onClosed: {
