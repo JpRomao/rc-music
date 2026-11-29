@@ -502,30 +502,60 @@ TestCase {
         });
         verify(six > child(b, "textarea-frame").height);
     }
+    TextEdit {
+        id: clipboardSource
+        visible: false
+    }
+    // Puts a known string on the system clipboard through a throwaway editor.
+    function putOnClipboard(value) {
+        clipboardSource.text = value;
+        clipboardSource.selectAll();
+        clipboardSource.copy();
+    }
+    // The same keys on any area: typing, Backspace and Delete mid-text, cut a selected range, then paste.
+    function typeEditKeys(a) {
+        a.input.forceActiveFocus(Qt.TabFocusReason);
+        a.input.cursorPosition = 3;
+        keyClick("x");
+        keyClick(Qt.Key_Backspace);
+        keyClick(Qt.Key_Backspace);
+        keyClick(Qt.Key_Delete);
+        a.input.select(1, 4);
+        keyClick(Qt.Key_X, Qt.ControlModifier);
+        putOnClipboard("COLADO");
+        keyClick(Qt.Key_V, Qt.ControlModifier);
+    }
     function test_readOnlyTextAreaSelectsAndCopiesButNeverEdits() {
+        const original = "https://exemplo.test/a";
         const a = hostArea({
             label: "Informações",
-            text: "https://exemplo.test/a",
+            text: original,
             readOnly: true
         });
         compare(a.readOnly, true);
         compare(a.input.readOnly, true);
         verify(a.input.activeFocusOnTab);
-        a.input.forceActiveFocus(Qt.TabFocusReason);
-        keyClick("x");
-        keyClick(Qt.Key_Backspace);
-        keyClick(Qt.Key_Delete);
-        keyClick(Qt.Key_V, Qt.ControlModifier);
-        keyClick(Qt.Key_X, Qt.ControlModifier);
-        compare(a.text, "https://exemplo.test/a");
-        keyClick(Qt.Key_A, Qt.ControlModifier);
-        compare(a.input.selectedText, "https://exemplo.test/a");
+        typeEditKeys(a);
+        compare(a.text, original);
+        // Cut did not even take the selection out of the clipboard.
+        a.input.select(0, original.length);
+        compare(a.input.selectedText, original);
+        putOnClipboard("antes");
         keyClick(Qt.Key_C, Qt.ControlModifier);
-        compare(a.text, "https://exemplo.test/a");
+        compare(driver.clipboardText(), original);
+        compare(a.text, original);
+        a.input.cursorPosition = 0;
+        keyClick(Qt.Key_A, Qt.ControlModifier);
+        compare(a.input.selectedText, original);
+        // The same keys change a writable area, so the read-only result above is not a no-op.
         const writable = hostArea({
-            label: "Links"
+            label: "Links",
+            text: original
         });
         compare(writable.readOnly, false);
+        typeEditKeys(writable);
+        verify(writable.text !== original, "a área editável muda: " + writable.text);
+        verify(writable.text.indexOf("COLADO") >= 0, "colou: " + writable.text);
     }
     function test_textAreaCanWrap() {
         const long = "uma linha muito mais larga do que o campo de trezentos pixels, que só cabe se quebrar";

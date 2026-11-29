@@ -20,6 +20,7 @@ ColumnLayout {
     // Read-only keeps the focus, the selection and copy, and takes no typing, paste or cut.
     property bool readOnly: false
     // Wrapping breaks long lines at the frame, so no horizontal bar shows; the default keeps one line per row.
+    // Needs a width from the parent (Layout.fillWidth or an explicit width): the frame has no width of its own while wrapping.
     property bool wraps: false
     readonly property alias input: area
 
