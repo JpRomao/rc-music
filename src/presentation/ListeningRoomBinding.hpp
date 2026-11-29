@@ -222,7 +222,8 @@ class ListeningRoomBinding final : public QObject {
     Q_INVOKABLE bool copyLink();
     Q_INVOKABLE bool approve(const QString& fingerprint);
     Q_INVOKABLE bool reject(const QString& fingerprint);
-    // false with errorText "Link de convite inválido" when the text is not an invite of this build's relay.
+    // false with errorText "Esse link de convite não é válido. Confira se copiou o link inteiro." when the text
+    // is not an invite of this build's relay.
     Q_INVOKABLE bool join(const QString& link);
     Q_INVOKABLE void leave();
     Q_INVOKABLE void acknowledgePrivacyNotice();
@@ -251,7 +252,7 @@ class ListeningRoomBinding final : public QObject {
 
     // S10.1, guest only: what the transport and queue controls do in a room. Each sends one intent to the
     // host and returns true; false (nothing sent) without the permission or outside a joined room. The
-    // host checks it again and a refusal shows "Sem permissão".
+    // host checks it again and a refusal shows "Você não tem permissão para isso nesta sala."
     Q_INVOKABLE bool roomNext();
     Q_INVOKABLE bool roomPrevious();
     Q_INVOKABLE bool roomTogglePlayback();
