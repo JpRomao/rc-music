@@ -171,9 +171,8 @@ class PlaylistsBindingTests final : public QObject {
         PlaylistsBinding binding(store, [] { return PlaylistsBinding::Paths{}; }, [](auto) { return true; });
         load(binding);
         const auto covers = [&](int index) { return binding.playlists().at(index).toMap().value("coverPaths"); };
-        QCOMPARE(covers(0).toStringList(),
-                 (QStringList{QStringLiteral("C:/Música/a.mp3"), QStringLiteral("D:/b.flac"),
-                              QStringLiteral("D:/c.flac"), QStringLiteral("D:/d.flac")}));
+        QCOMPARE(covers(0).toStringList(), (QStringList{QStringLiteral("C:/Música/a.mp3"), QStringLiteral("D:/b.flac"),
+                                                        QStringLiteral("D:/c.flac"), QStringLiteral("D:/d.flac")}));
         QVERIFY(covers(1).isValid());
         QVERIFY(covers(1).toStringList().isEmpty());
         // The value follows the saved catalog only.

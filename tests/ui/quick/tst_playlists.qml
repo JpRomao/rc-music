@@ -1646,11 +1646,13 @@ TestCase {
         compare(backend.calls.length, 3);
         tryCompare(feedback, "visible", false);
 
-        backend.playlists = [backend.playlists[0], {
+        backend.playlists = [backend.playlists[0],
+            {
                 id: "2",
                 name: "Vazia",
                 count: 0
-            }];
+            }
+        ];
         backend.selectedPlaylistId = "2";
         tryCompare(findChild(shell, "playlist-detail-meta"), "text", "0 faixa");
         verify(!findChild(shell, "playlist-play").enabled, "an empty playlist cannot play");
