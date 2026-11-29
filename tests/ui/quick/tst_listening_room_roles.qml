@@ -658,6 +658,15 @@ TestCase {
         fakeRoom.replaceMembers([hostRow(), anaRow()]);
         tryVerify(() => !dialog.visible);
         tryVerify(() => testCase.actionsOf("Ana").activeFocus, 1000, "the person before Lia");
+
+        // F16: in the minimum window the dialog keeps a margin.
+        shell.width = 720;
+        shell.height = 520;
+        tryVerify(() => panel.compact);
+        dialog = openMemberDialog("Ana");
+        verify(dialog.width <= 672, "dialog width " + dialog.width);
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !dialog.visible);
     }
 
     function test_theRolesDialogOpensFromTheMenuAfterItCloses() {
