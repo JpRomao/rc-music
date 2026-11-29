@@ -1441,6 +1441,39 @@ TestCase {
         compare(downloads.unsafeCloses, 0);
         verify(!presenter.exiting);
     }
+    function verticalBar(view) {
+        const children = view.children;
+        for (let index = 0; index < children.length; ++index) {
+            const child = children[index];
+            if (child.orientation === Qt.Vertical && child.size !== undefined)
+                return child;
+        }
+        return null;
+    }
+    // Information longer than the area opens at its top: the dialog does not scroll past the frame, and the area scrolls.
+    function test_longInformationOpensAtTheTop() {
+        addJob("history-a", "failed", "Falhou", false, false, false, 0);
+        downloads.informationTail = "\nFase dos contadores: downloading\nUnidades concluídas na fase: 3\nUnidades totais na fase: 10\nNova tentativa: Revise os arquivos deste download antes de baixar novamente. Depois, se precisar, envie o item novamente pelo navegador.\nArquivo final: ainda não validado nem adicionado à fila\nTemporários: nenhum reconhecido\nRevisão: Os arquivos não batem com o histórico. Nada foi apagado; não use este resultado como um áudio validado. Você pode verificar novamente.\nValidação: nenhuma";
+        openDownloads();
+        triggerCardMenuItem(rowAt(0), "information");
+        const dialog = findChild(shell, "download-information-dialog");
+        tryCompare(dialog, "opened", true);
+        const text = findChild(shell, "download-information-text");
+        tryCompare(text, "activeFocus", true);
+        verify(waitForPolish(shell));
+        verify(text.lineCount > 10, "the information is longer than the area: " + text.lineCount);
+        const body = findChild(dialog.contentItem, "dialog-scroll").contentItem;
+        compare(body.contentY, 0);
+        const frame = findChild(dialog.contentItem, "textarea-frame");
+        const top = frame.mapToItem(body, 0, 0).y;
+        verify(top >= 0 && top + frame.height <= body.height + 0.5, "the whole frame is in view: " + top + " " + frame.height + " " + body.height);
+        const bar = verticalBar(frame);
+        verify(bar, "the area has its vertical bar");
+        verify(bar.visible && bar.size < 1, "the area scrolls the rest of the information");
+        keyClick(Qt.Key_Tab);
+        tryCompare(findChild(shell, "download-copy-information"), "activeFocus", true);
+        compare(body.contentY, 0);
+    }
     function test_informationDialogShowsCopiesAndCloses() {
         addJob("history-a", "failed", "Falhou", false, false, false, 0);
         jobs.setProperty(0, "title", "Música %1 日本");
@@ -3113,6 +3146,8 @@ TestCase {
             property string statusText: "Downloads disponíveis"
             property int unsafeCloses: 0
             property string warningText: ""
+            // Lines the real model adds to the information, for the long cases.
+            property string informationTail: ""
 
             function retryDownload(jobId) {
                 downloadRetries = downloadRetries.concat([jobId]);
@@ -3121,7 +3156,7 @@ TestCase {
             function downloadInformation(jobId) {
                 for (let index = 0; index < jobs.count; ++index) {
                     if (jobs.get(index).jobId === jobId)
-                        return "Título: <b>Áudio literal</b> " + jobs.get(index).title + "\nID: " + jobId + "\nEstado: failed\nFalha: no-audio\nUnidades na fase: 9007199254740993\nRecuperação: nenhuma";
+                        return "Título: <b>Áudio literal</b> " + jobs.get(index).title + "\nID: " + jobId + "\nEstado: failed\nFalha: no-audio\nUnidades na fase: 9007199254740993\nRecuperação: nenhuma" + informationTail;
                 }
                 return "";
             }

@@ -67,18 +67,22 @@ Dialog {
         return next && contains(area, next) ? next : null;
     }
     // Rola o corpo até o controle com foco, com o anel, ficar inteiro na vista.
+    // Um controle com rolagem própria (a área de texto) nomeia o quadro, que é o que
+    // aparece; o texto atrás dele cresce com o conteúdo. A rolagem fica nos limites.
     function reveal(item) {
         if (!item || !contains(bodyColumn, item))
             return;
         const view = scroll.contentItem as Flickable;
         if (!view)
             return;
-        const top = item.mapToItem(view.contentItem, 0, 0).y - ringRoom;
-        const bottom = top + item.height + 2 * ringRoom;
+        const shown = item.revealItem ? item.revealItem : item;
+        const top = shown.mapToItem(view.contentItem, 0, 0).y - ringRoom;
+        const bottom = top + shown.height + 2 * ringRoom;
+        const last = Math.max(0, view.contentHeight - view.height);
         if (top < view.contentY)
-            view.contentY = top;
+            view.contentY = Math.max(0, top);
         else if (bottom > view.contentY + view.height)
-            view.contentY = bottom - view.height;
+            view.contentY = Math.min(last, bottom - view.height);
     }
     function firstFocusTarget() {
         const body = firstInside(bodyColumn);
