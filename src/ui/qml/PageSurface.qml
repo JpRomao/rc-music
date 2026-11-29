@@ -22,6 +22,8 @@ FocusScope {
     property Transition enter: Transition {}
     property Transition exit: Transition {}
     property bool blockingUiOpen: false
+    // Room kept above and below the focused item when the page scrolls to it, as for its focus ring; 0 keeps it flush.
+    property real revealMargin: 0
     readonly property Dialog legacyDialog: legacyLoader.item as Dialog
     readonly property bool opened: embedded ? visible : legacyDialog !== null && legacyDialog.opened
     signal aboutToShow
@@ -69,10 +71,12 @@ FocusScope {
         // An item inside its own scrolling frame names the frame, so the page reveals the frame and not the text behind it.
         const shown = item.revealItem ? item.revealItem : item;
         const point = shown.mapToItem(inlineViewport.contentItem, 0, 0);
-        if (point.y < inlineViewport.contentY)
-            inlineViewport.contentY = Math.max(0, point.y);
-        else if (point.y + shown.height > inlineViewport.contentY + inlineViewport.height)
-            inlineViewport.contentY = Math.max(0, Math.min(inlineViewport.contentHeight - inlineViewport.height, point.y + shown.height - inlineViewport.height));
+        const top = point.y - revealMargin;
+        const bottom = point.y + shown.height + revealMargin;
+        if (top < inlineViewport.contentY)
+            inlineViewport.contentY = Math.max(0, top);
+        else if (bottom > inlineViewport.contentY + inlineViewport.height)
+            inlineViewport.contentY = Math.max(0, Math.min(inlineViewport.contentHeight - inlineViewport.height, bottom - inlineViewport.height));
     }
     onWidthChanged: layoutSurface()
     onHeightChanged: layoutSurface()

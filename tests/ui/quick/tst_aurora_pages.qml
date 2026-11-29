@@ -507,4 +507,69 @@ TestCase {
             return top >= -1 && top + frame.height <= viewport.height + 1;
         }, 2000, "the frame sits inside the viewport");
     }
+
+    Component {
+        id: marginHost
+        PageSurface {
+            embedded: true
+            focus: true
+            width: 400
+            height: 160
+            contentItem: Column {
+                Rectangle {
+                    width: 400
+                    height: 300
+                    color: "transparent"
+                }
+                Rectangle {
+                    objectName: "margin-target"
+                    width: 400
+                    height: 40
+                    color: "transparent"
+                    activeFocusOnTab: true
+                }
+                Rectangle {
+                    width: 400
+                    height: 300
+                    color: "transparent"
+                }
+            }
+        }
+    }
+    // revealMargin leaves room around the focused item, above and below, for its focus ring; 0 keeps it flush.
+    function test_revealMarginLeavesRoomAroundTheFocusedItem_data() {
+        return [
+            {
+                tag: "flush",
+                margin: 0
+            },
+            {
+                tag: "margin",
+                margin: 5
+            }
+        ];
+    }
+    function test_revealMarginLeavesRoomAroundTheFocusedItem(data) {
+        const surface = createTemporaryObject(marginHost, testCase.Window.window.contentItem);
+        verify(surface);
+        surface.revealMargin = data.margin;
+        compare(surface.revealMargin, data.margin);
+        testCase.Window.window.requestActivate();
+        tryCompare(testCase.Window.window, "active", true);
+        surface.open();
+        verify(waitForPolish(surface));
+        const viewport = findChild(surface, "page-viewport");
+        const target = findChild(surface, "margin-target");
+        // Coming from above, the item stops the margin above the bottom edge.
+        surface.forceActiveFocus();
+        target.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => target.activeFocus);
+        tryCompare(viewport, "contentY", 300 + 40 + data.margin - viewport.height);
+        // Coming from below, it stops the margin under the top edge.
+        target.focus = false;
+        viewport.contentY = viewport.contentHeight - viewport.height;
+        target.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => target.activeFocus);
+        tryCompare(viewport, "contentY", 300 - data.margin);
+    }
 }
