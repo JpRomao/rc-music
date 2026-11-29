@@ -188,13 +188,6 @@ ColumnLayout {
     function attentionMore() {
         return attention.moreButton;
     }
-    function focusAttentionMore(): bool {
-        const more = attentionMore();
-        if (!root.usable(more))
-            return false;
-        more.forceActiveFocus(Qt.TabFocusReason);
-        return true;
-    }
     function filterStop() {
         return filters.visible ? descendant(filters, filters.controlId + "-" + filters.currentIndex) : null;
     }
@@ -643,7 +636,6 @@ ColumnLayout {
             onCopyRequested: root.panel.copyInformation()
             onClosed: {
                 root.panel.invalidateInformation();
-                root.panel.informationRestoreFocusItem = null;
                 root.restoreFocus(informationDialog, informationDialog.opener, root.focusList);
             }
         }
@@ -681,7 +673,6 @@ ColumnLayout {
             onConfirmed: root.panel.confirmImportConsent()
             onClosed: {
                 root.panel.invalidateImportConsent();
-                root.panel.importRestoreFocusItem = null;
                 root.restoreFocus(importConfirmation, importConfirmation.opener, root.focusList);
             }
         }
@@ -702,7 +693,6 @@ ColumnLayout {
             onConfirmed: root.panel.confirmDiscardConsent()
             onClosed: {
                 root.panel.invalidateDiscardConsent();
-                root.panel.discardRestoreFocusItem = null;
                 root.restoreFocus(discardConfirmation, discardConfirmation.opener, root.focusList);
             }
         }
