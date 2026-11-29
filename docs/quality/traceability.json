@@ -2541,7 +2541,7 @@
         { "path": "docs/architecture/decisions/0022-listening-room.md", "marker": "## Decisão" }
       ],
       "remaining": [
-        "Código das fatias S3 e S10 existe; o teste local S13.1 revogou só Adicionar da sala e Enviar músicas próprias. Falta o teste entre redes diferentes (S13.2)."
+        "Código das fatias S3 e S10 existe; o teste local S13.1 revogou só Adicionar faixas das playlists e Enviar faixas do computador. Falta o teste entre redes diferentes (S13.2)."
       ]
     },
     {
