@@ -54,8 +54,10 @@ ComboBox {
         }
     }
 
+    // Options can be names from outside, such as an audio device: always plain text, never markup.
     contentItem: Text {
         text: control.displayText
+        textFormat: Text.PlainText
         font: control.font
         color: interaction.inactive && control.contract.highContrast ? control.contract.disabledTextColor : control.contract.textPrimaryColor
         elide: Text.ElideRight
@@ -101,6 +103,7 @@ ComboBox {
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 text: option.text
+                textFormat: Text.PlainText
                 font: option.font
                 elide: Text.ElideRight
                 color: option.marked && control.contract.highContrast ? control.contract.accentTextColor : control.contract.textPrimaryColor

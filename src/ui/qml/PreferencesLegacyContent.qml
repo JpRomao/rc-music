@@ -261,7 +261,6 @@ ColumnLayout {
                 controlId: "room-output-offset"
                 label: labels.roomOutputOffset
                 hint: labels.roomOutputOffsetHint
-                valueFormat: labels.roomOutputOffsetValue
                 value: root.panel.presenter.roomOutputOffsetMs
                 minimum: root.panel.presenter.roomOutputOffsetMinimumMs
                 maximum: root.panel.presenter.roomOutputOffsetMaximumMs
@@ -272,7 +271,7 @@ ColumnLayout {
                 id: audioOutputFeedback
                 objectName: "audio-output-device-feedback"
                 Layout.fillWidth: true
-                text: root.panel.audioOutputSelectionRejected ? labels.audioOutputSelectionFailed : root.panel.selectedAudioOutputIndex < 0 ? labels.missingAudioOutputMessage : root.panel.audioOutputDevices.length === 0 ? labels.noAudioOutputs : ""
+                text: root.panel.audioOutputSelectionRejected ? labels.audioOutputSelectionFailed : root.panel.selectedAudioOutputIndex < 0 ? labels.missingAudioOutputMessage : root.panel.audioOutputDevices.length === 0 ? labels.legacyNoAudioOutputs : ""
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
                 font.pixelSize: root.panel.contract.typeCaption

@@ -13,6 +13,10 @@ TestCase {
     property var shell
     property int savedClosePreference: PlayerPresenter.MinimizeToTray
     property bool savedRestoreLastSession: true
+    property int savedSkipBackwardSeconds: 10
+    property int savedSkipForwardSeconds: 10
+    property int savedQueueEndPreference: PlayerPresenter.StopKeepSelection
+    property int savedRoomOutputOffsetMs: 0
 
     QtObject {
         id: fakeProfile
@@ -88,6 +92,10 @@ TestCase {
     function init() {
         savedClosePreference = localPresenter.closePreference;
         savedRestoreLastSession = localPresenter.restoreLastSession;
+        savedSkipBackwardSeconds = localPresenter.skipBackwardSeconds;
+        savedSkipForwardSeconds = localPresenter.skipForwardSeconds;
+        savedQueueEndPreference = localPresenter.queueEndPreference;
+        savedRoomOutputOffsetMs = localPresenter.roomOutputOffsetMs;
     }
     function cleanup() {
         if (shell)
@@ -98,6 +106,10 @@ TestCase {
         localPresenter.setStartMinimized(false);
         localPresenter.setClosePreference(savedClosePreference);
         localPresenter.setRestoreLastSession(savedRestoreLastSession);
+        localPresenter.setSkipBackwardSeconds(savedSkipBackwardSeconds);
+        localPresenter.setSkipForwardSeconds(savedSkipForwardSeconds);
+        localPresenter.setQueueEndPreference(savedQueueEndPreference);
+        localPresenter.setRoomOutputOffsetMs(savedRoomOutputOffsetMs);
         driver.setTrayAvailable(false);
         driver.resetDefaultAppsSettings();
         driver.refreshLocalPlatformAvailability();
@@ -171,6 +183,15 @@ TestCase {
         }
         return 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b);
     }
+    // The text of an option of an Aurora select: the label beside its check mark.
+    function optionLabel(row) {
+        for (const item of row.contentItem.children) {
+            if (item instanceof Text)
+                return item;
+        }
+        return null;
+    }
+    // Every option of the select's popup is a plain-text row at least 40 px high, readable on its own background.
     function verifyChoiceContrast(control) {
         const list = control.popup.contentItem;
         for (let index = 0; index < control.count; ++index) {
@@ -179,9 +200,12 @@ TestCase {
             tryVerify(() => list.itemAtIndex(index) !== null);
             const row = list.itemAtIndex(index);
             verify(row.height >= 40, control.objectName + " option " + index + " height: " + row.height);
-            compare(row.contentItem.textFormat, Text.PlainText);
-            const foreground = luminance(row.contentItem.color);
-            const background = luminance(row.background.visible ? row.background.color : control.popup.background.color);
+            const label = optionLabel(row);
+            verify(label, control.objectName + " option " + index + " has a label");
+            compare(label.text, control.textAt(index));
+            compare(label.textFormat, Text.PlainText);
+            const foreground = luminance(label.color);
+            const background = luminance(row.background.visible && row.background.color.a > 0 ? row.background.color : control.popup.background.color);
             const ratio = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
             verify(ratio >= 4.5, control.objectName + " option " + index + " contrast: " + ratio);
         }
@@ -207,23 +231,44 @@ TestCase {
         verify(control.height >= 40);
         verifyInsideWindow(control);
     }
+    // A stepper is one stop whether the focus is on it or on its text; anything else has the focus itself.
+    function hasFocus(item) {
+        return item.fieldFocused !== undefined ? item.fieldFocused : item.activeFocus;
+    }
     // Tab walks the items in order and then leaves the page for the shell; Shift+Tab walks back and leaves it too.
-    function verifyPageFocusCycle(panel, items) {
+    function verifyPageCycle(panel, items) {
         items[0].forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => hasFocus(items[0]), 5000, items[0].objectName + " takes the focus");
         for (let index = 1; index < items.length; ++index) {
             keyClick(Qt.Key_Tab);
-            tryCompare(items[index], "activeFocus", true);
+            tryVerify(() => hasFocus(items[index]), 5000, "Tab reaches " + items[index].objectName);
         }
         keyClick(Qt.Key_Tab);
         tryVerify(() => !shell.isInside(shell.activeFocusItem, panel.contentItem), 5000, "The page must release Tab to the persistent shell");
         keyClick(Qt.Key_Backtab);
-        tryCompare(items[items.length - 1], "activeFocus", true);
+        tryVerify(() => hasFocus(items[items.length - 1]), 5000, "Shift+Tab comes back to " + items[items.length - 1].objectName);
         for (let index = items.length - 2; index >= 0; --index) {
             keyClick(Qt.Key_Backtab);
-            tryCompare(items[index], "activeFocus", true);
+            tryVerify(() => hasFocus(items[index]), 5000, "Shift+Tab reaches " + items[index].objectName);
         }
         keyClick(Qt.Key_Backtab);
         tryVerify(() => !shell.isInside(shell.activeFocusItem, panel.contentItem), 5000, "Shift+Tab leaves the page from its first tab");
+    }
+    // Clears the field, then types one character at a time, as a person does.
+    function typeInto(field, text) {
+        field.selectAll();
+        keyClick(Qt.Key_Backspace);
+        compare(field.text, "");
+        for (const letter of text)
+            keyClick(letter);
+        compare(field.text, text);
+    }
+    function openPlayback() {
+        const panel = openSettings(localShellComponent);
+        mouseClick(findChild(panel, "preferences-playback"));
+        tryCompare(panel, "section", 1);
+        tryVerify(() => findChild(panel, "room-output-offset").visible);
+        return panel;
     }
 
     function test_onlyOneSettingsContentExists_data() {
@@ -593,6 +638,254 @@ TestCase {
             verifyInsideWindow(item);
         }
     }
+    // S9.1: the listening room's output offset, keyboard-adjustable in steps of 10 ms within ±500 ms.
+    function test_roomOutputOffsetIsAdjustedByKeyboardWithinItsLimits() {
+        verify(localPresenter.setRoomOutputOffsetMs(490) || localPresenter.roomOutputOffsetMs === 490);
+        const panel = openPlayback();
+        const field = findChild(panel, "room-output-offset");
+        verify(field && field.visible);
+        verify(field instanceof AuroraStepper, "room-output-offset is an Aurora stepper");
+        compare(field.label, "Ajuste de sincronia na sala");
+        compare(field.Accessible.name, "Ajuste de sincronia na sala");
+        compare(field.Accessible.description, "Se o seu som chega depois do som dos outros, como com fones Bluetooth, use um valor positivo para tocar antes.");
+        verify(!field.editable, "a typed value could fall off the 10 ms grid");
+        compare(field.stepSize, 10);
+        compare(field.from, localPresenter.roomOutputOffsetMinimumMs);
+        compare(field.to, localPresenter.roomOutputOffsetMaximumMs);
+        const row = findChild(panel, "preferences-row-room-output-offset");
+        verify(row && row.visible);
+        compare(row.label, "Ajuste de sincronia na sala");
+        compare(row.description, "Se o seu som chega depois do som dos outros, como com fones Bluetooth, use um valor positivo para tocar antes.");
+        verify(inside(field, row));
+        compare(field.displayText, "+490 ms");
+        field.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => field.fieldFocused);
+        keyClick(Qt.Key_Up);
+        compare(localPresenter.roomOutputOffsetMs, 500);
+        keyClick(Qt.Key_Up);
+        compare(localPresenter.roomOutputOffsetMs, 500);
+        compare(field.displayText, "+500 ms");
+        keyClick(Qt.Key_Down);
+        compare(localPresenter.roomOutputOffsetMs, 490);
+        // − and + step too.
+        mouseClick(findChild(field, "stepper-up"));
+        compare(localPresenter.roomOutputOffsetMs, 500);
+        mouseClick(findChild(field, "stepper-down"));
+        mouseClick(findChild(field, "stepper-down"));
+        compare(localPresenter.roomOutputOffsetMs, 480);
+        compare(field.displayText, "+480 ms");
+        // After a step, the stepper still follows the preference.
+        verify(localPresenter.setRoomOutputOffsetMs(0));
+        tryCompare(field, "value", 0);
+        compare(field.displayText, "0 ms");
+        verify(localPresenter.setRoomOutputOffsetMs(-10));
+        tryCompare(field, "displayText", "−10 ms");
+        // Not editable, it is one Tab stop: from the audio output, Tab reaches it and the next Tab leaves the page.
+        findChild(panel, "audio-output-device").forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => field.fieldFocused);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => !shell.isInside(shell.activeFocusItem, panel.contentItem), 5000, "the offset is the last stop of the page");
+    }
+    function test_secondsSteppersCommitWithinTheirLimits() {
+        verify(localPresenter.setSkipBackwardSeconds(10) || localPresenter.skipBackwardSeconds === 10);
+        verify(localPresenter.setSkipForwardSeconds(30) || localPresenter.skipForwardSeconds === 30);
+        const panel = openPlayback();
+        const steppers = [
+            {
+                name: "skip-backward-seconds",
+                label: "Segundos para retroceder",
+                value: 10
+            },
+            {
+                name: "skip-forward-seconds",
+                label: "Segundos para avançar",
+                value: 30
+            }
+        ];
+        for (const expected of steppers) {
+            const stepper = findChild(panel, expected.name);
+            verify(stepper && stepper.visible, expected.name);
+            verify(stepper instanceof AuroraStepper, expected.name + " is an Aurora stepper");
+            compare(stepper.label, expected.label);
+            compare(stepper.Accessible.name, expected.label);
+            verify(stepper.editable, expected.name + " takes a typed number");
+            compare(stepper.from, 1);
+            compare(stepper.to, 300);
+            compare(stepper.stepSize, 1);
+            compare(stepper.value, expected.value);
+            compare(stepper.displayText, String(expected.value), "the seconds have no unit");
+            const row = findChild(panel, "preferences-row-" + expected.name);
+            verify(row && row.visible && inside(stepper, row));
+            compare(row.label, expected.label);
+        }
+        const backward = findChild(panel, "skip-backward-seconds");
+        const forward = findChild(panel, "skip-forward-seconds");
+        const input = findChild(backward, "stepper-input");
+        verify(input instanceof TextInput);
+        backward.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => backward.fieldFocused);
+        keyClick(Qt.Key_Up);
+        compare(localPresenter.skipBackwardSeconds, 11);
+        keyClick(Qt.Key_Down);
+        compare(localPresenter.skipBackwardSeconds, 10);
+        input.forceActiveFocus(Qt.TabFocusReason);
+        // Typing does not write until the number is confirmed.
+        input.selectAll();
+        keyClick(Qt.Key_Backspace);
+        keyClick(Qt.Key_2);
+        compare(localPresenter.skipBackwardSeconds, 10);
+        keyClick(Qt.Key_0);
+        compare(input.text, "20");
+        compare(localPresenter.skipBackwardSeconds, 10);
+        keyClick(Qt.Key_Return);
+        compare(localPresenter.skipBackwardSeconds, 20);
+        compare(backward.displayText, "20");
+        typeInto(input, "301");
+        compare(localPresenter.skipBackwardSeconds, 20);
+        keyClick(Qt.Key_Return);
+        compare(localPresenter.skipBackwardSeconds, 300, "a number above the limit stops at 300");
+        compare(backward.displayText, "300");
+        typeInto(input, "0");
+        keyClick(Qt.Key_Return);
+        compare(localPresenter.skipBackwardSeconds, 1, "a number below the limit stops at 1");
+        compare(backward.displayText, "1");
+        // Leaving the field without Enter writes too.
+        typeInto(input, "45");
+        compare(localPresenter.skipBackwardSeconds, 1);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => forward.fieldFocused);
+        compare(localPresenter.skipBackwardSeconds, 45);
+        compare(backward.displayText, "45");
+        keyClick(Qt.Key_Up);
+        compare(localPresenter.skipForwardSeconds, 31);
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Down);
+        compare(localPresenter.skipForwardSeconds, 29);
+        // After a step, both steppers still follow the preference.
+        verify(localPresenter.setSkipBackwardSeconds(12));
+        tryCompare(backward, "value", 12);
+        compare(backward.displayText, "12");
+        verify(localPresenter.setSkipForwardSeconds(15));
+        tryCompare(forward, "value", 15);
+        compare(forward.displayText, "15");
+    }
+    function test_queueEndIsASegmentedChoice() {
+        verify(localPresenter.setQueueEndPreference(PlayerPresenter.StopKeepSelection) || localPresenter.queueEndPreference === PlayerPresenter.StopKeepSelection);
+        const panel = openPlayback();
+        const choice = findChild(panel, "queue-end-behavior");
+        verify(choice instanceof AuroraSegmented, "queue-end-behavior is a segmented choice");
+        compare(choice.label, "Ao terminar a fila");
+        compare(choice.Accessible.name, "Ao terminar a fila");
+        compare(choice.options.length, 2);
+        compare(choice.options[0], "Parar e manter seleção");
+        compare(choice.options[1], "Parar e limpar seleção");
+        compare(choice.currentIndex, 0);
+        const row = findChild(panel, "preferences-row-queue-end-behavior");
+        verify(row && row.visible && inside(choice, row));
+        compare(row.label, "Ao terminar a fila");
+        const keep = findChild(choice, "queue-end-behavior-0");
+        const clear = findChild(choice, "queue-end-behavior-1");
+        compare(keep.Accessible.name, "Parar e manter seleção");
+        compare(clear.Accessible.name, "Parar e limpar seleção");
+
+        // Passing through with Tab does not choose; → chooses; Space on the chosen one does not choose again.
+        activatedSpy.target = choice;
+        activatedSpy.clear();
+        const output = findChild(panel, "audio-output-device");
+        findChild(panel, "skip-forward-seconds").forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        tryCompare(keep, "activeFocus", true);
+        keyClick(Qt.Key_Tab);
+        tryCompare(output, "activeFocus", true);
+        compare(activatedSpy.count, 0);
+        compare(localPresenter.queueEndPreference, PlayerPresenter.StopKeepSelection);
+        keyClick(Qt.Key_Backtab);
+        tryCompare(keep, "activeFocus", true);
+        keyClick(Qt.Key_Right);
+        tryCompare(clear, "activeFocus", true);
+        compare(activatedSpy.count, 1);
+        compare(localPresenter.queueEndPreference, PlayerPresenter.StopClearSelection);
+        compare(choice.currentIndex, 1);
+        keyClick(Qt.Key_Space);
+        compare(activatedSpy.count, 1);
+        compare(localPresenter.queueEndPreference, PlayerPresenter.StopClearSelection);
+        keyClick(Qt.Key_Tab);
+        tryCompare(output, "activeFocus", true);
+        keyClick(Qt.Key_Backtab);
+        tryCompare(clear, "activeFocus", true);
+        compare(activatedSpy.count, 1);
+        // After a choice by keyboard, the choice still follows the preference.
+        verify(localPresenter.setQueueEndPreference(PlayerPresenter.StopKeepSelection));
+        tryCompare(choice, "currentIndex", 0);
+        verify(localPresenter.setQueueEndPreference(PlayerPresenter.StopClearSelection));
+        tryCompare(choice, "currentIndex", 1);
+    }
+    function test_audioOutputListHoldsEscape() {
+        const panel = openPlayback();
+        verify(driver.setLocalAudioOutputs(["first", "second"], ["Saída A", "Saída B"]));
+        const choice = findChild(panel, "audio-output-device");
+        verify(choice instanceof AuroraSelect);
+        tryCompare(choice, "count", 3);
+        verify(!panel.blockingUiOpen);
+        choice.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Space);
+        tryCompare(choice.popup, "opened", true);
+        verify(panel.content.popupOpen, "the content says its list is open");
+        verify(panel.blockingUiOpen, "an open list blocks the page");
+        verify(!shell.inlinePageClosingAllowed, "Esc must not close the page under an open list");
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !choice.popup.visible);
+        verify(panel.visible, "Esc closed only the list");
+        verify(panel.opened);
+        tryCompare(choice, "activeFocus", true);
+        verify(!panel.blockingUiOpen);
+        compare(localPresenter.selectedAudioOutputId, "", "closing the list chooses nothing");
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !panel.visible, 5000, "a second Esc closes the page");
+    }
+    function test_noAudioOutputSaysSo() {
+        const panel = openPlayback();
+        driver.setLocalAudioOutputs([], []);
+        const choice = findChild(panel, "audio-output-device");
+        tryCompare(choice, "count", 1);
+        compare(choice.currentText, "Padrão do sistema");
+        const feedback = findChild(panel, "audio-output-device-feedback");
+        tryVerify(() => feedback.visible);
+        compare(feedback.text, "Nenhuma saída de áudio encontrada.");
+        compare(choice.Accessible.description, "Nenhuma saída de áudio encontrada.");
+        verify(inside(feedback, findChild(panel, "preferences-row-audio-output-device")));
+        // Not an error: a plain caption in the secondary color.
+        const note = findChild(feedback, "audio-output-device-note");
+        verify(note && note.visible);
+        compare(note.text, "Nenhuma saída de áudio encontrada.");
+        compare(note.font.pixelSize, panel.contract.typeCaption);
+        verify(Qt.colorEqual(note.color, panel.contract.textSecondaryColor));
+        verify(!findChild(feedback, "audio-output-device-error").visible);
+        verify(driver.setLocalAudioOutputs(["first"], ["Saída A"]));
+        tryVerify(() => !feedback.visible);
+    }
+    // Tab skips the General controls that cannot be used and leaves the page after the last one.
+    function test_generalTabOrderSkipsDisabledControls() {
+        const panel = openSettings(localShellComponent);
+        driver.setDefaultAppsSettingsAvailable(false);
+        driver.refreshLocalPlatformAvailability();
+        const closeBehavior = findChild(panel, "close-behavior");
+        const startMinimized = findChild(panel, "start-minimized");
+        const defaultApps = findChild(panel, "open-default-apps-settings");
+        verify(!localPresenter.trayAvailable);
+        tryCompare(startMinimized, "enabled", false);
+        tryCompare(defaultApps, "enabled", false);
+        verify(defaultApps.visible);
+        const tabs = [findChild(panel, "preferences-general"), findChild(panel, "preferences-playback"), findChild(panel, "preferences-appearance")];
+        verifyPageCycle(panel, tabs.concat([closeBehavior, findChild(panel, "restore-session")]));
+        driver.setTrayAvailable(true);
+        driver.setDefaultAppsSettingsAvailable(true);
+        driver.refreshLocalPlatformAvailability();
+        tryCompare(startMinimized, "enabled", true);
+        tryCompare(defaultApps, "enabled", true);
+        verifyPageCycle(panel, tabs.concat([closeBehavior, findChild(panel, "restore-session"), startMinimized, defaultApps]));
+    }
     function test_audioOutputChoiceUsesConfirmedIdentityAcrossTopologyChanges() {
         driver.resetLocalScenario();
         createShell(localShellComponent);
@@ -604,6 +897,7 @@ TestCase {
         mouseClick(findChild(shell, "preferences-playback"));
         const choice = findChild(shell, "audio-output-device");
         verify(choice && choice.visible, "Playback preferences expose a supported audio output choice");
+        verify(choice instanceof AuroraSelect, "audio-output-device is an Aurora select");
         verifyControl(choice, "Saída de áudio");
         compare(choice.currentIndex, 0);
         compare(choice.currentText, "Padrão do sistema");
@@ -613,8 +907,9 @@ TestCase {
             verify(driver.setLocalAudioOutputs(["first", "second"], ["<b>Saída A</b>", "Saída B"]));
             tryCompare(choice, "count", 3);
             compare(choice.textAt(1), "<b>Saída A</b>");
+            compare(choice.contentItem.textFormat, Text.PlainText, "a device name is shown as it is, never as markup");
             verify(!feedback.visible);
-            verifyPageFocusCycle(panel, [findChild(shell, "preferences-general"), findChild(shell, "preferences-playback"), findChild(shell, "preferences-appearance"), findChild(shell, "skip-backward-seconds"), findChild(shell, "skip-forward-seconds"), findChild(shell, "queue-end-behavior"), choice, findChild(shell, "room-output-offset")]);
+            verifyPageCycle(panel, [findChild(shell, "preferences-general"), findChild(shell, "preferences-playback"), findChild(shell, "preferences-appearance"), findChild(shell, "skip-backward-seconds"), findChild(shell, "skip-forward-seconds"), findChild(shell, "queue-end-behavior"), choice, findChild(shell, "room-output-offset")]);
             selectChoice(choice, 2);
             compare(localPresenter.selectedAudioOutputId, "second");
             compare(driver.localAudioOutputSelectionCount(), 1);
@@ -644,6 +939,11 @@ TestCase {
             compare(localPresenter.selectedAudioOutputId, "");
             verify(feedback.visible);
             verify(feedback.text.includes("Não foi possível"));
+            compare(choice.Accessible.description, feedback.text);
+            const error = findChild(feedback, "audio-output-device-error");
+            verify(error instanceof AuroraFeedback && error.visible, "a refused choice is an error feedback");
+            compare(error.tone, AuroraFeedback.Error);
+            verify(!findChild(feedback, "audio-output-device-note").visible);
         } finally {
             driver.resetLocalScenario();
         }

@@ -6,21 +6,12 @@ TestCase {
     id: testCase
     name: "ShellPreferences"
     when: windowShown
-    readonly property var driver: testScenarioDriver // qmllint disable unqualified
-    readonly property PlayerPresenter localPresenter: testLocalPlayerPresenter // qmllint disable unqualified
 
     Component {
         id: shellComponent
         Main {
             uiContract: testShellUiContract // qmllint disable unqualified
             presenter: testPlayerPresenter // qmllint disable unqualified
-        }
-    }
-    Component {
-        id: localShellComponent
-        Main {
-            uiContract: testShellUiContract // qmllint disable unqualified
-            presenter: testCase.localPresenter
         }
     }
     Component {
@@ -216,35 +207,6 @@ TestCase {
         compare(downloads.folderChanges, 1);
         compare(shell.downloads.folderChanges, 0);
     }
-    // S9.1: the listening room's output offset, keyboard-adjustable in steps of 10 ms within ±500 ms.
-    function test_roomOutputOffsetIsAdjustedByKeyboardWithinItsLimits() {
-        driver.resetLocalScenario();
-        verify(localPresenter.setRoomOutputOffsetMs(490) || localPresenter.roomOutputOffsetMs === 490);
-        shell = createTemporaryObject(localShellComponent, null);
-        verify(shell);
-        shell.requestActivate();
-        tryCompare(shell, "active", true);
-        keyClick(Qt.Key_Comma, Qt.ControlModifier);
-        const panel = findChild(shell, "preferences-panel");
-        tryCompare(panel, "opened", true);
-        mouseClick(findChild(shell, "preferences-playback"));
-        const field = findChild(shell, "room-output-offset");
-        verify(field && field.visible);
-        compare(field.Accessible.name, "Ajuste de sincronia na sala");
-        compare(field.displayText, "+490 ms");
-        field.forceActiveFocus(Qt.TabFocusReason);
-        tryVerify(() => field.activeFocus);
-        keyClick(Qt.Key_Up);
-        compare(localPresenter.roomOutputOffsetMs, 500);
-        keyClick(Qt.Key_Up);
-        compare(localPresenter.roomOutputOffsetMs, 500);
-        compare(field.displayText, "+500 ms");
-        keyClick(Qt.Key_Down);
-        compare(localPresenter.roomOutputOffsetMs, 490);
-        verify(localPresenter.setRoomOutputOffsetMs(0));
-        compare(field.displayText, "0 ms");
-    }
-
     function test_preferencesJourney() {
         shell = createTemporaryObject(shellComponent, null);
         verify(shell);

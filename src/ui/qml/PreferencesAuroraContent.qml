@@ -8,8 +8,8 @@ import MusicPlayer.M0
 // The Aurora Settings page: editorial header, a column of tabs and one section card at a time.
 // PreferencesPanel keeps the state and the rules; this item draws them and answers the calls the
 // panel makes through its content facade (focusFirst, nicknameText and kin).
-// The General section is the Aurora one. Playback, Appearance, Downloads and Profile are, for now,
-// copies of the sections of PreferencesLegacyContent as the inline page drew them; each one is
+// The General and Playback sections are the Aurora ones. Appearance, Downloads and Profile are, for
+// now, copies of the sections of PreferencesLegacyContent as the inline page drew them; each one is
 // rewritten in its own task of the redesign.
 ColumnLayout {
     id: root
@@ -17,13 +17,14 @@ ColumnLayout {
     required property var panel
     // The facade the panel reads; every Settings content answers the same names.
     readonly property bool aurora: true
-    readonly property bool popupOpen: false
+    // The list of audio outputs is open: Esc closes it, not the page.
+    readonly property bool popupOpen: audioOutputChoice.popup !== null && audioOutputChoice.popup.visible
     readonly property bool changeDownloadDirectoryEnabled: changeDownloadDirectoryButton.enabled
     readonly property Item defaultAppsSettingsFeedbackItem: defaultAppsSettingsFeedback
     property alias nicknameText: profileNicknameField.text
 
     // Room for the focus ring of the controls at the edges: the page viewport clips what passes it.
-    readonly property real ringBleed: 2 + root.panel.contract.focusRingWidth
+    readonly property real ringBleed: root.panel.ringBleed
     // The tabs in section order; a hidden tab is skipped by the arrows.
     readonly property var tabs: [generalTab, playbackTab, appearanceTab, downloadsTab, profileTab]
     readonly property var sections: [generalSection, playbackSection, appearanceSection, downloadsSection, profileSection]
@@ -42,9 +43,11 @@ ColumnLayout {
     function focusCustomAvatarButton() {
         customAvatarButton.forceActiveFocus(Qt.TabFocusReason);
     }
+    // The steppers show the saved preferences again: when the page opens or closes, and after a preference changes.
     function resetSecondsDrafts() {
-        backwardField.resetDraft();
-        forwardField.resetDraft();
+        backwardStepper.value = root.panel.presenter.skipBackwardSeconds;
+        forwardStepper.value = root.panel.presenter.skipForwardSeconds;
+        roomOutputOffsetStepper.value = root.panel.presenter.roomOutputOffsetMs;
     }
     // The arrows move to the next visible tab and choose its section, keeping the focus in the column.
     function moveTab(from, step) {
@@ -64,6 +67,9 @@ ColumnLayout {
     }
     ProfileText {
         id: profileLabels
+    }
+    RoomText {
+        id: roomLabels
     }
     PageHeader {
         Layout.fillWidth: true
@@ -282,83 +288,169 @@ ColumnLayout {
                 }
                 ColumnLayout {
                     id: playbackSection
-                    spacing: root.panel.contract.spacingUnit
-                    RowLayout {
+                    spacing: 0
+
+                    SettingsRow {
                         Layout.fillWidth: true
-                        Layout.topMargin: root.panel.contract.spacingUnit * 2
-                        spacing: root.panel.contract.spacingUnit * 3
-                        PreferenceSecondsField {
-                            id: backwardField
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
+                        contract: root.panel.contract
+                        controlId: "skip-backward-seconds"
+                        label: labels.backwardSeconds
+
+                        AuroraStepper {
+                            id: backwardStepper
                             contract: root.panel.contract
                             controlId: "skip-backward-seconds"
                             label: labels.backwardSeconds
-                            errorText: labels.invalidSeconds
+                            from: 1
+                            to: 300
                             value: root.panel.presenter.skipBackwardSeconds
-                            onValueEdited: value => root.panel.presenter.setSkipBackwardSeconds(value)
+                            onValueModified: root.panel.presenter.setSkipBackwardSeconds(value)
                         }
-                        PreferenceSecondsField {
-                            id: forwardField
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
+                    }
+                    SettingsRow {
+                        Layout.fillWidth: true
+                        contract: root.panel.contract
+                        controlId: "skip-forward-seconds"
+                        label: labels.forwardSeconds
+
+                        AuroraStepper {
+                            id: forwardStepper
                             contract: root.panel.contract
                             controlId: "skip-forward-seconds"
                             label: labels.forwardSeconds
-                            errorText: labels.invalidSeconds
+                            from: 1
+                            to: 300
                             value: root.panel.presenter.skipForwardSeconds
-                            onValueEdited: value => root.panel.presenter.setSkipForwardSeconds(value)
+                            onValueModified: root.panel.presenter.setSkipForwardSeconds(value)
                         }
                     }
-                    PreferenceChoice {
+                    SettingsRow {
+                        id: queueEndRow
                         Layout.fillWidth: true
                         contract: root.panel.contract
                         controlId: "queue-end-behavior"
                         label: labels.queueEnd
-                        options: [labels.keepSelection, labels.clearSelection]
-                        selected: root.panel.presenter.queueEndPreference === PlayerPresenter.StopClearSelection ? 1 : 0
-                        onValueActivated: index => root.panel.presenter.setQueueEndPreference(index === 1 ? PlayerPresenter.StopClearSelection : PlayerPresenter.StopKeepSelection)
+
+                        AuroraSegmented {
+                            id: queueEndChoice
+                            contract: root.panel.contract
+                            controlId: "queue-end-behavior"
+                            label: labels.queueEnd
+                            options: [labels.keepSelection, labels.clearSelection]
+                            maximumWidth: queueEndRow.controlWidth
+                            onActivated: index => root.panel.presenter.setQueueEndPreference(index === 1 ? PlayerPresenter.StopClearSelection : PlayerPresenter.StopKeepSelection)
+                        }
                     }
-                    PreferenceChoice {
+                    // The choice follows the preference; choosing assigns currentIndex, so a plain binding would break.
+                    Binding {
+                        target: queueEndChoice
+                        property: "currentIndex"
+                        value: root.panel.presenter.queueEndPreference === PlayerPresenter.StopClearSelection ? 1 : 0
+                    }
+                    SettingsRow {
+                        id: audioOutputRow
                         Layout.fillWidth: true
                         contract: root.panel.contract
                         controlId: "audio-output-device"
                         label: labels.audioOutput
-                        options: [labels.systemDefaultAudioOutput].concat(root.panel.audioOutputDevices.map(device => device.label))
-                        selected: root.panel.selectedAudioOutputIndex
-                        unselectedText: labels.missingAudioOutput
-                        accessibleDescription: audioOutputFeedback.text
                         visible: root.panel.presenter.audioOutputSelectionSupported
-                        enabled: !root.panel.presenter.exiting
-                        onValueActivated: index => root.panel.selectAudioOutput(index)
+
+                        AuroraSelect {
+                            id: audioOutputChoice
+                            contract: root.panel.contract
+                            controlId: "audio-output-device"
+                            label: labels.audioOutput
+                            description: audioOutputFeedback.text
+                            width: Math.min(280, audioOutputRow.controlWidth)
+                            model: [labels.systemDefaultAudioOutput].concat(root.panel.audioOutputDevices.map(device => device.label))
+                            currentIndex: root.panel.selectedAudioOutputIndex
+                            displayText: currentIndex < 0 ? labels.missingAudioOutput : currentText
+                            enabled: !root.panel.presenter.exiting
+                            // The list shows the confirmed output: a choice the presenter refuses goes back to it.
+                            function restoreConfirmedSelection() {
+                                if (currentIndex !== root.panel.selectedAudioOutputIndex)
+                                    currentIndex = Qt.binding(() => root.panel.selectedAudioOutputIndex);
+                            }
+                            onModelChanged: {
+                                if (popup.visible)
+                                    popup.close();
+                                Qt.callLater(audioOutputChoice.restoreConfirmedSelection);
+                            }
+                            onActivated: index => {
+                                root.panel.selectAudioOutput(index);
+                                restoreConfirmedSelection();
+                            }
+                        }
+                        // The feedback is not announced: a plain caption, or the error piece when the choice was refused.
+                        Item {
+                            id: audioOutputFeedback
+                            readonly property bool rejected: root.panel.audioOutputSelectionRejected
+                            readonly property string text: rejected ? labels.audioOutputSelectionFailed : (root.panel.selectedAudioOutputIndex < 0 ? labels.missingAudioOutputMessage : (root.panel.audioOutputDevices.length === 0 ? labels.noAudioOutputs : ""))
+                            objectName: "audio-output-device-feedback"
+                            visible: text.length > 0
+                            implicitWidth: rejected ? audioOutputError.width : audioOutputNote.width
+                            implicitHeight: rejected ? audioOutputError.height : audioOutputNote.height
+                            width: implicitWidth
+                            height: implicitHeight
+                            Accessible.role: Accessible.StaticText
+                            Accessible.id: objectName
+                            Accessible.name: text
+
+                            Text {
+                                id: audioOutputNote
+                                objectName: "audio-output-device-note"
+                                visible: !audioOutputFeedback.rejected
+                                width: Math.min(implicitWidth, audioOutputRow.controlWidth)
+                                text: audioOutputFeedback.rejected ? "" : audioOutputFeedback.text
+                                textFormat: Text.PlainText
+                                wrapMode: Text.WordWrap
+                                font.family: root.panel.contract.bodyFontFamily
+                                font.pixelSize: root.panel.contract.typeCaption
+                                color: root.panel.contract.textSecondaryColor
+                                Accessible.ignored: true
+                            }
+                            AuroraFeedback {
+                                id: audioOutputError
+                                objectName: "audio-output-device-error"
+                                contract: root.panel.contract
+                                maximumWidth: audioOutputRow.controlWidth
+                                tone: AuroraFeedback.Error
+                                text: audioOutputFeedback.rejected ? audioOutputFeedback.text : ""
+                                Accessible.ignored: true
+                            }
+                        }
                     }
-                    RoomOutputOffsetField {
+                    SettingsRow {
                         Layout.fillWidth: true
                         contract: root.panel.contract
                         controlId: "room-output-offset"
                         label: labels.roomOutputOffset
-                        hint: labels.roomOutputOffsetHint
-                        valueFormat: labels.roomOutputOffsetValue
-                        value: root.panel.presenter.roomOutputOffsetMs
-                        minimum: root.panel.presenter.roomOutputOffsetMinimumMs
-                        maximum: root.panel.presenter.roomOutputOffsetMaximumMs
-                        enabled: !root.panel.presenter.exiting
-                        onValueEdited: value => root.panel.presenter.setRoomOutputOffsetMs(value)
+                        description: labels.roomOutputOffsetHint
+                        last: true
+
+                        AuroraStepper {
+                            id: roomOutputOffsetStepper
+                            contract: root.panel.contract
+                            controlId: "room-output-offset"
+                            label: labels.roomOutputOffset
+                            description: labels.roomOutputOffsetHint
+                            // In steps of 10 ms, as in the room: the presenter does not round a typed value to the grid.
+                            editable: false
+                            stepSize: 10
+                            from: root.panel.presenter.roomOutputOffsetMinimumMs
+                            to: root.panel.presenter.roomOutputOffsetMaximumMs
+                            value: root.panel.presenter.roomOutputOffsetMs
+                            formatValue: milliseconds => roomLabels.outputOffsetText(milliseconds)
+                            enabled: !root.panel.presenter.exiting
+                            onValueModified: root.panel.presenter.setRoomOutputOffsetMs(value)
+                        }
                     }
-                    Text {
-                        id: audioOutputFeedback
-                        objectName: "audio-output-device-feedback"
-                        Layout.fillWidth: true
-                        Layout.bottomMargin: root.panel.contract.spacingUnit * 2
-                        text: root.panel.audioOutputSelectionRejected ? labels.audioOutputSelectionFailed : root.panel.selectedAudioOutputIndex < 0 ? labels.missingAudioOutputMessage : root.panel.audioOutputDevices.length === 0 ? labels.noAudioOutputs : ""
-                        textFormat: Text.PlainText
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: root.panel.contract.typeCaption
-                        color: root.panel.audioOutputSelectionRejected ? root.panel.contract.errorColor : root.panel.contract.textSecondaryColor
-                        visible: root.panel.presenter.audioOutputSelectionSupported && text.length > 0
-                        Accessible.role: Accessible.StaticText
-                        Accessible.id: objectName
-                        Accessible.name: text
+                    // A step writes the value itself; the steppers follow the preferences again when they change.
+                    Connections {
+                        target: root.panel.presenter
+                        function onPreferencesChanged() {
+                            root.resetSecondsDrafts();
+                        }
                     }
                 }
                 ColumnLayout {

@@ -11,8 +11,6 @@ ColumnLayout {
     required property string controlId
     required property string label
     required property string hint
-    // The value text; its %1 is the signed number.
-    required property string valueFormat
     required property int value
     required property int minimum
     required property int maximum
@@ -20,10 +18,10 @@ ColumnLayout {
     spacing: contract.spacingUnit
     onValueChanged: spin.value = value
 
-    function signedText(number) {
-        return number > 0 ? "+" + number : String(number).replace("-", "−");
+    // The one signed format of the offset, as the room shows it: +10 ms, 0 ms, −10 ms.
+    RoomText {
+        id: roomLabels
     }
-
     Text {
         text: root.label
         textFormat: Text.PlainText
@@ -41,7 +39,7 @@ ColumnLayout {
         value: root.value
         editable: false
         activeFocusOnTab: true
-        textFromValue: number => root.valueFormat.arg(root.signedText(number))
+        textFromValue: number => roomLabels.outputOffsetText(number)
         Accessible.role: Accessible.SpinBox
         Accessible.id: objectName
         Accessible.name: root.label

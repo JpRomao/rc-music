@@ -419,8 +419,10 @@ TestCase {
         verify(waitForPolish(shell));
         const action = findChild(page, data.preferences ? "skip-forward-seconds" : (data.recovery ? "playlists-recovery-primary" : "playlist-create"));
         verify(action && action.visible && action.enabled);
+        // A stepper keeps the focus on itself or on its text: either way it is the focused action.
+        const focused = () => data.preferences ? action.fieldFocused : shell.activeFocusItem === action;
         action.forceActiveFocus(Qt.TabFocusReason);
-        tryCompare(action, "activeFocus", true);
+        tryVerify(focused);
         const audio = commands();
         const identity = presenter.currentOccurrenceId;
         shell.width = 720;
@@ -432,7 +434,7 @@ TestCase {
             const p = action.mapToItem(viewport, 0, 0);
             return p.x >= 0 && p.y >= 0 && p.x + action.width <= viewport.width + 1 && p.y + action.height <= viewport.height + 1;
         }, 5000, "Resize must reveal the existing page focus, not require another focus event");
-        compare(shell.activeFocusItem, action);
+        verify(focused(), "the same action keeps the focus");
         compare(presenter.currentOccurrenceId, identity);
         compare(presenter.positionMs, 41000);
         compare(commands(), audio);
@@ -443,7 +445,7 @@ TestCase {
         const page = findChild(shell, "preferences-panel");
         tryCompare(page, "opened", true);
         findChild(shell, "preferences-playback").Accessible.pressAction();
-        const editor = findChild(shell, "skip-backward-seconds");
+        const editor = findChild(findChild(shell, "skip-backward-seconds"), "stepper-input");
         verify(editor);
         verify(editor instanceof TextInput);
         editor.forceActiveFocus(Qt.TabFocusReason);
