@@ -584,7 +584,7 @@ FocusScope {
                     contract: root.contract
                     controlId: "queue-room-upload"
                     visible: root.roomGuest && root.room.canUploadOwnTracks
-                    iconName: "plus"
+                    iconName: "upload"
                     text: roomText.uploadOwnName
                     onClicked: root.room.roomUploadOwnTrack()
                 }

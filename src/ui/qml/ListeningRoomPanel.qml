@@ -53,6 +53,8 @@ PageSurface {
     // keyboard goes when that person leaves.
     property var memberOrder: []
     property bool linkCopied: false
+    // S11.2: the host's playlists the guest has closed, by playlist id; every playlist starts open.
+    property var collapsedPlaylists: ({})
     // S10.1: the role name of each person the host knows, by fingerprint, for the chips of the people in the room.
     property var roleNamesByFingerprint: ({})
     // How many known people the host sees: those out of the room or blocked.
@@ -69,6 +71,8 @@ PageSurface {
     readonly property bool hasCatalog: !!catalog && catalog.count > 0
     embedded: true
     padding: 0
+    // The page scrolls to the focused control with room for its focus ring.
+    revealMargin: contract.focusRingWidth + 2
     focus: true
     onSurfaceOpened: {
         if (role === 0)
@@ -78,6 +82,7 @@ PageSurface {
     onAboutToHide: closeDialogs()
     onRoleChanged: {
         linkCopied = false;
+        collapsedPlaylists = {};
         if (role !== 1)
             closeHostPopups();
         if (role === 0)
@@ -301,6 +306,26 @@ PageSurface {
         roleNamesByFingerprint = names;
         knownShownCount = shown;
     }
+    function togglePlaylist(playlistId: string) {
+        const next = Object.assign({}, collapsedPlaylists);
+        if (next[playlistId])
+            delete next[playlistId];
+        else
+            next[playlistId] = true;
+        collapsedPlaylists = next;
+    }
+    function leaveRoom() {
+        if (available && role === 2)
+            room.leave();
+    }
+    // How far the guest's connection got, for its icon and color: 0 connecting or waiting, 1 reconnecting, 2 in.
+    function connectionLevel(): int {
+        if (!available || room.state === "connecting" || room.state === "waiting")
+            return 0;
+        if (room.state === "reconnecting")
+            return 1;
+        return 2;
+    }
     function guestStatus() {
         if (!available)
             return "";
@@ -369,6 +394,16 @@ PageSurface {
                     spacePress = false;
                     root.openHostMenu(keyboard);
                 }
+            }
+            AuroraButton {
+                id: leaveButton
+                contract: root.contract
+                controlId: "room-leave"
+                kind: AuroraButton.Danger
+                iconName: "sign-out"
+                visible: root.available && root.role === 2
+                text: roomText.leave
+                onClicked: root.leaveRoom()
             }
         }
 
@@ -902,191 +937,275 @@ PageSurface {
             }
         }
 
-        // A guest: how the room is going, and the way out.
-        ColumnLayout {
+        // A guest, in two columns (one in a narrow window): who is in and the host's playlists, then the connection
+        // and the guest's own music.
+        GridLayout {
             Layout.fillWidth: true
+            Layout.fillHeight: false
+            Layout.leftMargin: root.ringBleed
+            Layout.rightMargin: root.ringBleed
             visible: root.available && root.role === 2
-            spacing: root.contract.spacingUnit * 2
-            Text {
-                objectName: "room-guest-status"
-                Layout.fillWidth: true
-                text: root.guestStatus()
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
-                font.family: root.contract.bodyFontFamily
-                font.pixelSize: root.contract.typeBody
-                color: root.contract.textPrimaryColor
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
-            }
-            // S12.1: one of the guest's own audio files to the room's queue.
-            AccessibleTransportButton {
-                objectName: "room-upload-own"
-                visible: root.available && root.room.canUploadOwnTracks
-                contract: root.contract
-                iconName: "plus"
-                iconWithText: true
-                text: roomText.uploadOwn
-                accessibleName: roomText.uploadOwnName
-                onClicked: root.room.roomUploadOwnTrack()
-            }
-            Text {
-                objectName: "room-uploading"
-                Layout.fillWidth: true
-                visible: root.available && root.room.uploading
-                text: roomText.uploading
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
-                font.family: root.contract.bodyFontFamily
-                font.pixelSize: root.contract.typeCaption
-                color: root.contract.textSecondaryColor
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
-            }
-            AccessibleTransportButton {
-                id: leaveButton
-                objectName: "room-leave"
-                contract: root.contract
-                iconName: "close"
-                iconWithText: true
-                text: roomText.leave
-                onClicked: root.room.leave()
-            }
-            RoomOutputOffsetField {
-                Layout.fillWidth: true
-                visible: root.presenter !== null
-                contract: root.contract
-                controlId: "room-guest-output-offset"
-                label: roomText.outputOffset
-                hint: roomText.outputOffsetHint
-                valueFormat: roomText.outputOffsetValue
-                value: root.presenter !== null ? root.presenter.roomOutputOffsetMs : 0
-                minimum: root.presenter !== null ? root.presenter.roomOutputOffsetMinimumMs : 0
-                maximum: root.presenter !== null ? root.presenter.roomOutputOffsetMaximumMs : 0
-                onValueEdited: value => root.presenter.setRoomOutputOffsetMs(value)
-            }
-            Loader {
-                Layout.fillWidth: true
-                active: root.available && root.role === 2
-                visible: active && root.room.members.count > 0
-                sourceComponent: membersCard
-            }
-        }
+            columns: root.compact ? 1 : 2
+            columnSpacing: root.contract.spacingUnit * 2
+            rowSpacing: root.contract.spacingUnit * 2
 
-        // S11.2, a guest: the host's playlists visible to the room, to add one track or a whole list.
-        Text {
-            objectName: "room-catalog-title"
-            visible: root.hasCatalog
-            text: roomText.catalogTitle
-            textFormat: Text.PlainText
-            font.family: root.contract.headingFontFamily
-            font.pixelSize: root.contract.typeSection
-            color: root.contract.textPrimaryColor
-        }
-        Text {
-            objectName: "room-catalog-no-permission"
-            Layout.fillWidth: true
-            visible: root.hasCatalog && !root.room.canAddFromRoom && !root.room.canAddPlaylist
-            text: roomText.catalogNoPermission
-            textFormat: Text.PlainText
-            wrapMode: Text.WordWrap
-            font.family: root.contract.bodyFontFamily
-            font.pixelSize: root.contract.typeCaption
-            color: root.contract.textSecondaryColor
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
-        }
-        // One row per playlist, then one per track: rows the catalog keeps stay, with their keyboard focus.
-        Repeater {
-            model: root.catalog
-            delegate: Loader {
-                id: catalogRow
-                required property string kind
-                required property string playlistId
-                required property string entryId
-                required property string name
-                required property string title
-                required property string artist
-                required property int entryCount
-                readonly property string shownTitle: title.length > 0 ? title : roomText.untitled
+            ColumnLayout {
                 Layout.fillWidth: true
-                sourceComponent: kind === "playlist" ? catalogPlaylist : catalogEntry
+                Layout.alignment: Qt.AlignTop
+                spacing: root.contract.spacingUnit * 2
 
-                Component {
-                    id: catalogPlaylist
-                    RowLayout {
-                        spacing: root.contract.spacingUnit
-                        Text {
-                            objectName: "room-catalog-playlist-name"
+                Loader {
+                    Layout.fillWidth: true
+                    active: root.available && root.role === 2
+                    visible: active && root.room.members.count > 0
+                    sourceComponent: membersCard
+                }
+
+                // S11.2: the host's playlists visible to the room, to add one track or a whole list. Each playlist
+                // opens and closes on its own.
+                RoomCard {
+                    Layout.fillWidth: true
+                    visible: root.hasCatalog
+                    contract: root.contract
+                    controlId: "room-catalog"
+                    title: roomText.catalogTitle
+
+                    AuroraNotice {
+                        Layout.fillWidth: true
+                        visible: root.hasCatalog && !root.room.canAddFromRoom && !root.room.canAddPlaylist
+                        contract: root.contract
+                        controlId: "room-catalog-no-permission"
+                        tone: AuroraNotice.Info
+                        title: roomText.catalogNoPermission
+                    }
+                    // One row per playlist, then one per track: rows the catalog keeps stay, with their keyboard focus.
+                    Repeater {
+                        model: root.catalog
+                        delegate: Loader {
+                            id: catalogRow
+                            required property string kind
+                            required property string playlistId
+                            required property string entryId
+                            required property string name
+                            required property string title
+                            required property string artist
+                            required property int entryCount
+                            readonly property string shownTitle: title.length > 0 ? title : roomText.untitled
+                            readonly property bool isPlaylist: kind === "playlist"
+                            readonly property bool open: !root.collapsedPlaylists[playlistId]
                             Layout.fillWidth: true
-                            text: catalogRow.name
+                            // The tracks of a closed playlist leave the page and the Tab order.
+                            visible: isPlaylist || open
+                            sourceComponent: isPlaylist ? catalogPlaylist : catalogEntry
+
+                            Component {
+                                id: catalogPlaylist
+                                RowLayout {
+                                    spacing: root.contract.spacingUnit
+                                    AuroraIconButton {
+                                        id: toggle
+                                        // Qt 6.11 has no expanded state for screen readers: the toggle says it as
+                                        // a checked button, without drawing it pressed.
+                                        readonly property bool expanded: catalogRow.open
+                                        contract: root.contract
+                                        controlId: "room-catalog-toggle"
+                                        iconName: toggle.expanded ? "caret-down" : "caret-right"
+                                        drawnSize: 32
+                                        text: catalogRow.name
+                                        Accessible.checkable: true
+                                        Accessible.checked: toggle.expanded
+                                        onClicked: root.togglePlaylist(catalogRow.playlistId)
+                                    }
+                                    Text {
+                                        objectName: "room-catalog-playlist-name"
+                                        Layout.fillWidth: true
+                                        text: catalogRow.name
+                                        textFormat: Text.PlainText
+                                        elide: Text.ElideRight
+                                        font.family: root.contract.bodyFontFamily
+                                        font.pixelSize: root.contract.typeBody
+                                        font.weight: Font.DemiBold
+                                        color: root.contract.textPrimaryColor
+                                        Accessible.role: Accessible.Heading
+                                        Accessible.name: text
+                                    }
+                                    AuroraButton {
+                                        contract: root.contract
+                                        controlId: "room-catalog-add-all"
+                                        kind: AuroraButton.Tonal
+                                        compact: true
+                                        iconName: "plus"
+                                        visible: root.available && root.role === 2 && root.room.canAddPlaylist
+                                        enabled: catalogRow.entryCount > 0
+                                        text: roomText.addAll
+                                        Accessible.name: roomText.addAllName.arg(catalogRow.name)
+                                        onClicked: root.room.roomAddPlaylist(catalogRow.playlistId)
+                                    }
+                                }
+                            }
+                            Component {
+                                id: catalogEntry
+                                RowLayout {
+                                    objectName: "room-catalog-entry-" + catalogRow.entryId
+                                    spacing: root.contract.spacingUnit
+                                    Accessible.role: Accessible.ListItem
+                                    Accessible.name: catalogRow.shownTitle
+                                    Accessible.description: catalogRow.artist
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        // Under the playlist's name, past its toggle.
+                                        Layout.leftMargin: 32 + root.contract.spacingUnit
+                                        spacing: 0
+                                        Text {
+                                            objectName: "room-catalog-entry-title"
+                                            Layout.fillWidth: true
+                                            text: catalogRow.shownTitle
+                                            textFormat: Text.PlainText
+                                            elide: Text.ElideRight
+                                            font.family: root.contract.bodyFontFamily
+                                            font.pixelSize: root.contract.typeBody
+                                            color: root.contract.textPrimaryColor
+                                            Accessible.ignored: true
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            visible: text.length > 0
+                                            text: catalogRow.artist
+                                            textFormat: Text.PlainText
+                                            elide: Text.ElideRight
+                                            font.family: root.contract.bodyFontFamily
+                                            font.pixelSize: root.contract.typeCaption
+                                            color: root.contract.textSecondaryColor
+                                            Accessible.ignored: true
+                                        }
+                                    }
+                                    AuroraIconButton {
+                                        contract: root.contract
+                                        controlId: "room-catalog-add"
+                                        iconName: "plus"
+                                        drawnSize: 32
+                                        visible: root.available && root.role === 2 && root.room.canAddFromRoom
+                                        text: roomText.addItemName.arg(catalogRow.shownTitle)
+                                        onClicked: root.room.roomAddItem(catalogRow.entryId)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: root.compact
+                Layout.preferredWidth: root.compact ? -1 : 330
+                Layout.maximumWidth: root.compact ? Number.POSITIVE_INFINITY : 330
+                Layout.alignment: Qt.AlignTop
+                spacing: root.contract.spacingUnit * 2
+
+                // How the room is going for this guest, and the sync offset of its sound.
+                RoomCard {
+                    Layout.fillWidth: true
+                    contract: root.contract
+                    controlId: "room-connection"
+                    title: roomText.connectionTitle
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: root.contract.spacingUnit
+                        // Hourglass while connecting or waiting, a warning while reconnecting, a check once in.
+                        ShellIcon {
+                            objectName: "room-guest-status-icon"
+                            Layout.alignment: Qt.AlignTop
+                            iconName: ["hourglass", "warning", "check-circle"][root.connectionLevel()]
+                            color: [root.contract.textSecondaryColor, root.contract.warningColor, root.contract.successColor][root.connectionLevel()]
+                        }
+                        Text {
+                            objectName: "room-guest-status"
+                            Layout.fillWidth: true
+                            text: root.guestStatus()
                             textFormat: Text.PlainText
-                            elide: Text.ElideRight
+                            wrapMode: Text.WordWrap
                             font.family: root.contract.bodyFontFamily
                             font.pixelSize: root.contract.typeBody
-                            font.weight: Font.DemiBold
                             color: root.contract.textPrimaryColor
-                            Accessible.role: Accessible.Heading
+                            Accessible.role: Accessible.StaticText
                             Accessible.name: text
                         }
-                        AccessibleTransportButton {
-                            objectName: "room-catalog-add-all"
-                            visible: root.room.canAddPlaylist
-                            enabled: catalogRow.entryCount > 0
-                            contract: root.contract
-                            text: roomText.addAll
-                            accessibleName: roomText.addAllName.arg(catalogRow.name)
-                            onClicked: root.room.roomAddPlaylist(catalogRow.playlistId)
-                        }
+                    }
+                    // S9.1: the output offset is a preference of the player; the Preferences page shows it too.
+                    FieldLabel {
+                        objectName: "room-guest-output-offset-label"
+                        Layout.topMargin: root.contract.spacingUnit
+                        visible: root.presenter !== null
+                        text: roomText.outputOffset
+                    }
+                    AuroraStepper {
+                        id: offsetStepper
+                        visible: root.presenter !== null
+                        contract: root.contract
+                        controlId: "room-guest-output-offset"
+                        label: roomText.outputOffset
+                        description: roomText.outputOffsetHint
+                        // In steps of 10 ms, as the Preferences page: a typed value could fall off the grid.
+                        editable: false
+                        stepSize: 10
+                        from: root.presenter !== null ? root.presenter.roomOutputOffsetMinimumMs : 0
+                        to: root.presenter !== null ? root.presenter.roomOutputOffsetMaximumMs : 0
+                        value: root.presenter !== null ? root.presenter.roomOutputOffsetMs : 0
+                        formatValue: milliseconds => roomText.outputOffsetText(milliseconds)
+                        onValueModified: root.presenter.setRoomOutputOffsetMs(offsetStepper.value)
+                    }
+                    Text {
+                        objectName: "room-guest-output-offset-hint"
+                        Layout.fillWidth: true
+                        visible: root.presenter !== null
+                        text: roomText.outputOffsetHint
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        font.family: root.contract.bodyFontFamily
+                        font.pixelSize: root.contract.typeCaption
+                        color: root.contract.textSecondaryColor
+                        Accessible.ignored: true
                     }
                 }
-                Component {
-                    id: catalogEntry
-                    RowLayout {
-                        objectName: "room-catalog-entry-" + catalogRow.entryId
-                        spacing: root.contract.spacingUnit
-                        Accessible.role: Accessible.ListItem
-                        Accessible.name: catalogRow.shownTitle
-                        Accessible.description: catalogRow.artist
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 0
-                            Text {
-                                objectName: "room-catalog-entry-title"
-                                Layout.fillWidth: true
-                                text: catalogRow.shownTitle
-                                textFormat: Text.PlainText
-                                elide: Text.ElideRight
-                                font.family: root.contract.bodyFontFamily
-                                font.pixelSize: root.contract.typeBody
-                                color: root.contract.textPrimaryColor
-                                Accessible.ignored: true
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                visible: text.length > 0
-                                text: catalogRow.artist
-                                textFormat: Text.PlainText
-                                elide: Text.ElideRight
-                                font.family: root.contract.bodyFontFamily
-                                font.pixelSize: root.contract.typeCaption
-                                color: root.contract.textSecondaryColor
-                                Accessible.ignored: true
-                            }
+
+                // S12.1: one of the guest's own audio files to the room's queue, with the permission.
+                RoomCard {
+                    Layout.fillWidth: true
+                    visible: root.available && root.role === 2 && root.room.canUploadOwnTracks
+                    contract: root.contract
+                    controlId: "room-own-music"
+                    title: roomText.ownMusicTitle
+
+                    AuroraButton {
+                        contract: root.contract
+                        controlId: "room-upload-own"
+                        kind: AuroraButton.Tonal
+                        iconName: "upload"
+                        text: roomText.uploadOwn
+                        Accessible.name: roomText.uploadOwnName
+                        onClicked: {
+                            if (root.available && root.role === 2)
+                                root.room.roomUploadOwnTrack();
                         }
-                        AccessibleTransportButton {
-                            objectName: "room-catalog-add"
-                            visible: root.room.canAddFromRoom
-                            contract: root.contract
-                            flat: true
-                            text: roomText.addItem
-                            accessibleName: roomText.addItemName.arg(catalogRow.shownTitle)
-                            onClicked: root.room.roomAddItem(catalogRow.entryId)
-                        }
+                    }
+                    Text {
+                        objectName: "room-uploading"
+                        Layout.fillWidth: true
+                        visible: root.available && root.room.uploading
+                        text: roomText.uploading
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WordWrap
+                        font.family: root.contract.bodyFontFamily
+                        font.pixelSize: root.contract.typeCaption
+                        color: root.contract.textSecondaryColor
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: text
                     }
                 }
             }
         }
+
         Item {
             Layout.fillHeight: true
         }
@@ -1096,6 +1215,13 @@ PageSurface {
     Component {
         id: membersCard
         MembersCard {}
+    }
+    // The offset follows the preference after a step too, when the Preferences page changes it.
+    Connections {
+        target: root.presenter
+        function onRoomOutputOffsetMsChanged() {
+            offsetStepper.value = root.presenter.roomOutputOffsetMs;
+        }
     }
     component MembersCard: RoomCard {
         contract: root.contract

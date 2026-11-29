@@ -109,6 +109,70 @@ TestCase {
             uploading = true;
             return true;
         }
+        // What the person's dialog reads and changes, as in tst_listening_room_roles.
+        property int personRoleId: 1
+        property var personOverrides: [-1, -1, -1, -1, -1, -1, -1]
+        function assignRole(fingerprint, roleId) {
+            record("assign:" + fingerprint + ":" + roleId);
+            personRoleId = roleId;
+            return true;
+        }
+        function setOverride(fingerprint, permission, value) {
+            record("override:" + fingerprint + ":" + permission + ":" + value);
+            const next = personOverrides.slice();
+            next[permission] = value;
+            personOverrides = next;
+            return true;
+        }
+        function person(fingerprint) {
+            return {
+                known: true,
+                roleId: personRoleId,
+                blocked: false,
+                overrides: personOverrides
+            };
+        }
+        // The binding resets its people model on every arrival and departure: everyone is removed, then added back.
+        function replaceMembers(rows) {
+            members.clear();
+            for (const row of rows)
+                members.append(row);
+        }
+        function withoutMember(fingerprint) {
+            const rows = [];
+            for (let row = 0; row < members.count; ++row) {
+                const member = members.get(row);
+                if (member.fingerprint !== fingerprint)
+                    rows.push({
+                        fingerprint: member.fingerprint,
+                        nickname: member.nickname,
+                        avatarSource: member.avatarSource,
+                        isHost: member.isHost,
+                        isSelf: member.isSelf,
+                        hasSyncDrift: member.hasSyncDrift,
+                        syncDriftMs: member.syncDriftMs
+                    });
+            }
+            return rows;
+        }
+        function kick(fingerprint) {
+            record("kick:" + fingerprint);
+            replaceMembers(withoutMember(fingerprint));
+            return true;
+        }
+        function block(fingerprint) {
+            record("block:" + fingerprint);
+            replaceMembers(withoutMember(fingerprint));
+            return true;
+        }
+        function unblock(fingerprint) {
+            record("unblock:" + fingerprint);
+            for (let row = 0; row < knownPeople.count; ++row) {
+                if (knownPeople.get(row).fingerprint === fingerprint)
+                    knownPeople.setProperty(row, "blocked", false);
+            }
+            return true;
+        }
     }
 
     ListModel {
@@ -170,6 +234,9 @@ TestCase {
         fakeRoom.pendingRequests.clear();
         fakeRoom.queue.clear();
         fakeRoom.knownPeople.clear();
+        fakeRoom.roles.clear();
+        fakeRoom.personRoleId = 1;
+        fakeRoom.personOverrides = [-1, -1, -1, -1, -1, -1, -1];
         fakeRoom.maxListeners = 5;
         fakeRoom.hostNickname = "";
         fakeRoom.untilRevoked = false;
@@ -611,9 +678,9 @@ TestCase {
             const button = findChild(shell, name);
             verify(button, name);
             verify(!button.enabled, name);
-            compare(button.disabledReason, "O host controla", name);
-            verify(button.toolTipText.indexOf("O host controla") >= 0, name);
-            compare(button.Accessible.description, "O host controla", name);
+            compare(button.disabledReason, "O anfitrião controla", name);
+            verify(button.toolTipText.indexOf("O anfitrião controla") >= 0, name);
+            compare(button.Accessible.description, "O anfitrião controla", name);
         }
         const shuffled = localPresenter.shuffleQueueEnabled;
         const repeated = localPresenter.repeatQueueEnabled;
@@ -1255,20 +1322,37 @@ TestCase {
         verify(names.concat(drifts).every(text => text.indexOf("fp-") < 0));
     }
 
-    // S9.1: a guest adjusts its output offset on the room page, by keyboard.
+    // S9.1: a guest adjusts its output offset on the room page, by keyboard, in Sua conexão.
     function test_aGuestAdjustsTheOutputOffsetByKeyboard() {
         verify(localPresenter.setRoomOutputOffsetMs(0) || localPresenter.roomOutputOffsetMs === 0);
         joinAsGuest();
         createShell();
-        openPage();
+        const panel = openPage();
+        const connection = visibleChild("room-connection");
         const field = visibleChild("room-guest-output-offset");
+        verify(inside(field, connection));
+        // An AuroraStepper that steps by 10 ms and is not typed into.
+        compare(field.label, "Ajuste de sincronia");
         compare(field.Accessible.name, "Ajuste de sincronia");
+        verify(field.description.indexOf("Bluetooth") >= 0);
         verify(field.Accessible.description.indexOf("Bluetooth") >= 0);
+        verify(!field.editable);
+        compare(field.stepSize, 10);
+        compare(field.from, localPresenter.roomOutputOffsetMinimumMs);
+        compare(field.to, localPresenter.roomOutputOffsetMaximumMs);
         compare(field.displayText, "0 ms");
-        // The page focuses "Sair da sala" first; the offset is the next Tab stop.
+        const label = findChild(panel, "room-guest-output-offset-label");
+        verify(label && label.visible);
+        compare(label.text, "Ajuste de sincronia");
+        verify(label.Accessible.ignored);
+        const hint = visibleChild("room-guest-output-offset-hint");
+        verify(hint.text.indexOf("Bluetooth") >= 0);
+        compare(hint.font.pixelSize, shell.uiContract.typeCaption);
+        verify(inside(hint, connection));
+        // The page focuses "Sair da sala" first; without playlists, the offset is the next Tab stop.
         tryVerify(() => findChild(testCase.shell, "room-leave").activeFocus);
         keyClick(Qt.Key_Tab);
-        tryVerify(() => field.activeFocus);
+        tryVerify(() => field.fieldFocused);
         keyClick(Qt.Key_Up);
         compare(localPresenter.roomOutputOffsetMs, 10);
         compare(field.displayText, "+10 ms");
@@ -1276,10 +1360,12 @@ TestCase {
         keyClick(Qt.Key_Down);
         compare(localPresenter.roomOutputOffsetMs, -10);
         compare(field.displayText, "−10 ms");
-        // A change made elsewhere (the preferences page) shows here too.
+        // A change made elsewhere (the preferences page) shows here too, after a step.
         verify(localPresenter.setRoomOutputOffsetMs(250));
         compare(field.value, 250);
+        compare(field.displayText, "+250 ms");
         verify(localPresenter.setRoomOutputOffsetMs(0));
+        compare(field.value, 0);
     }
 
     // S11.2: a guest sees the host's visible playlists and adds one track or a whole list, by keyboard too,
@@ -1305,10 +1391,13 @@ TestCase {
         const panel = openPage();
         // The page first focuses "Sair da sala".
         tryVerify(() => findChild(testCase.shell, "room-leave").activeFocus);
-        compare(visibleChild("room-catalog-title").text, "Playlists do host");
+        const card = visibleChild("room-catalog");
+        compare(visibleChild("room-catalog-title").text, "Playlists do anfitrião");
+        verify(inside(visibleChild("room-catalog-title"), card));
         compare(visibleChild("room-catalog-playlist-name").text, "Festa");
         const first = findItem(shell.contentItem, "room-catalog-entry-6");
         verify(first);
+        verify(inside(first, card));
         compare(findItem(first, "room-catalog-entry-title").text, "Primeira");
         compare(first.Accessible.name, "Primeira");
         compare(first.Accessible.description, "Artista");
@@ -1321,18 +1410,32 @@ TestCase {
         verify(addOne);
         verify(!addAll.visible);
         verify(!addOne.visible);
-        verify(visibleChild("room-catalog-no-permission").text.indexOf("permissão") >= 0);
+        const noPermission = visibleChild("room-catalog-no-permission");
+        compare(noPermission.tone, AuroraNotice.Info);
+        compare(noPermission.title, "Para adicionar faixas destas playlists à fila, peça permissão ao anfitrião.");
+        verify(inside(noPermission, card));
 
         fakeRoom.canAddFromRoom = true;
         fakeRoom.canAddPlaylist = true;
         tryVerify(() => addAll.visible && addOne.visible);
         verify(!findChild(shell, "room-catalog-no-permission").visible);
         compare(addAll.text, "Adicionar todas");
-        compare(addAll.Accessible.name, "Adicionar todas as músicas de Festa");
-        compare(addOne.text, "Adicionar");
+        compare(addAll.Accessible.name, "Adicionar todas as faixas de Festa");
+        compare(addAll.kind, AuroraButton.Tonal);
+        verify(addAll.compact);
+        compare(addAll.iconName, "plus");
+        compare(addOne.iconName, "plus");
+        compare(addOne.text, "Adicionar Primeira");
         compare(addOne.Accessible.name, "Adicionar Primeira");
-        // The page scrolls to the focused track before the click: the members card sits above the lists.
-        addOne.forceActiveFocus(Qt.TabFocusReason);
+        // By keyboard from Sair da sala: the playlist's toggle, Adicionar todas, then each track, each in view.
+        const toggle = visibleChild("room-catalog-toggle");
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => toggle.activeFocus);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => addAll.activeFocus);
+        tryVerify(() => testCase.shownInPage(panel, addAll), 1000, "Adicionar todas is in view");
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => addOne.activeFocus);
         tryVerify(() => testCase.shownInPage(panel, addOne), 1000, "the track is in view");
         mouseClick(addOne);
         addAll.forceActiveFocus(Qt.TabFocusReason);
@@ -1361,25 +1464,35 @@ TestCase {
         // The room ends: the lists go.
         fakeRoom.catalog.clear();
         tryVerify(() => !findChild(testCase.shell, "room-catalog-title").visible);
+        verify(!findChild(shell, "room-catalog").visible);
     }
 
-    // S12.1: "Adicionar música minha" only with the permission, on the room page and in the queue.
+    // S12.1: "Adicionar do computador" only with the permission, in Sua música on the room page and in the queue.
     function test_aGuestSendsItsOwnTrackOnlyWithThePermission() {
         joinAsGuest();
         createShell();
         openPage();
+        const ownMusic = findChild(shell, "room-own-music");
+        verify(ownMusic);
+        verify(!ownMusic.visible);
         const upload = findChild(shell, "room-upload-own");
         verify(upload);
         verify(!upload.visible);
 
         fakeRoom.canUploadOwnTracks = true;
         tryVerify(() => upload.visible);
-        compare(upload.text, "Adicionar música minha");
-        compare(upload.Accessible.name, "Adicionar uma música sua à fila da sala");
+        verify(ownMusic.visible);
+        compare(findChild(ownMusic, "room-own-music-title").text, "Sua música");
+        verify(inside(upload, ownMusic));
+        compare(upload.kind, AuroraButton.Tonal);
+        compare(upload.iconName, "upload");
+        compare(upload.text, "Adicionar do computador");
+        compare(upload.Accessible.name, "Adicionar uma faixa do seu computador à fila da sala");
         verify(!findChild(shell, "room-uploading").visible);
         mouseClick(upload);
         compare(fakeRoom.calls, ["upload"]);
-        compare(visibleChild("room-uploading").text, "Enviando sua música…");
+        compare(visibleChild("room-uploading").text, "Enviando sua faixa…");
+        verify(inside(visibleChild("room-uploading"), ownMusic));
         // A refused file says so.
         fakeRoom.uploading = false;
         fakeRoom.errorText = "Esse arquivo não é um áudio que o RC Music toca. Escolha outro.";
@@ -1387,8 +1500,9 @@ TestCase {
         tryVerify(() => !findChild(testCase.shell, "room-uploading").visible);
         fakeRoom.canUploadOwnTracks = false;
         tryVerify(() => !upload.visible);
+        verify(!ownMusic.visible);
 
-        // The queue offers it too, with the same gate.
+        // The queue offers it too, with the same gate and the same icon.
         shell.setQueueOpen(true);
         tryVerify(() => findChild(testCase.shell, "queue-panel").visible);
         const queueUpload = findChild(shell, "queue-room-upload");
@@ -1396,7 +1510,8 @@ TestCase {
         verify(!queueUpload.visible);
         fakeRoom.canUploadOwnTracks = true;
         tryVerify(() => queueUpload.visible);
-        compare(queueUpload.Accessible.name, "Adicionar uma música sua à fila da sala");
+        compare(queueUpload.iconName, "upload");
+        compare(queueUpload.Accessible.name, "Adicionar uma faixa do seu computador à fila da sala");
         verify(queueUpload.enabled);
         mouseClick(queueUpload);
         compare(fakeRoom.calls, ["upload", "upload"]);
@@ -1418,5 +1533,356 @@ TestCase {
         mouseClick(dismiss);
         compare(fakeRoom.errorText, "");
         tryVerify(() => !error.visible);
+    }
+
+    // A guest leaves from the page header, at once: no question first.
+    function test_theGuestHeaderLeavesTheRoom() {
+        joinAsGuest();
+        createShell();
+        const panel = openPage();
+        const leave = visibleChild("room-leave");
+        verify(inside(leave, findChild(panel, "page-header")), "Sair da sala sits in the page header");
+        compare(leave.kind, AuroraButton.Danger);
+        verify(!leave.filled, "a danger button, not filled");
+        compare(leave.iconName, "sign-out");
+        compare(leave.text, "Sair da sala");
+        compare(leave.Accessible.name, "Sair da sala");
+        tryVerify(() => leave.activeFocus, 1000, "the page opens on Sair da sala");
+        keyClick(Qt.Key_Return);
+        compare(fakeRoom.calls, ["leave"]);
+        verify(!panel.blockingUiOpen, "nothing asks first");
+        tryVerify(() => !leave.visible);
+        tryVerify(() => findChild(testCase.shell, "room-create").activeFocus, 1000, "the start card after leaving");
+    }
+
+    // The host's playlists start open; each one's toggle closes and opens its tracks, and keeps the keyboard.
+    function test_theHostsPlaylistsCollapse() {
+        joinAsGuest();
+        fakeRoom.canAddFromRoom = true;
+        fakeRoom.canAddPlaylist = true;
+        fakeRoom.catalog.append(catalogRow("playlist", "5", "", "Festa", "", "", 2));
+        fakeRoom.catalog.append(catalogRow("entry", "5", "6", "", "Primeira", "Artista", 0));
+        fakeRoom.catalog.append(catalogRow("entry", "5", "7", "", "Segunda", "", 0));
+        fakeRoom.catalog.append(catalogRow("playlist", "9", "", "Calma", "", "", 1));
+        fakeRoom.catalog.append(catalogRow("entry", "9", "10", "", "Terceira", "", 0));
+        createShell();
+        const panel = openPage();
+        const toggles = findAll(shell.contentItem, "room-catalog-toggle", []);
+        compare(toggles.length, 2);
+        const festa = toggles[0];
+        const calma = toggles[1];
+        const addAlls = findAll(shell.contentItem, "room-catalog-add-all", []);
+        const festaAll = addAlls[0];
+        const entry6 = findItem(shell.contentItem, "room-catalog-entry-6");
+        const entry7 = findItem(shell.contentItem, "room-catalog-entry-7");
+        const entry10 = findItem(shell.contentItem, "room-catalog-entry-10");
+        verify(entry6.visible && entry7.visible && entry10.visible, "every playlist starts open");
+        compare(festa.text, "Festa");
+        compare(festa.Accessible.name, "Festa");
+        compare(festa.iconName, "caret-down");
+        verify(festa.expanded);
+        // Qt 6.11 has no Accessible.expanded: the toggle says its state as a checked button.
+        verify(festa.Accessible.checkable);
+        verify(festa.Accessible.checked);
+        verify(!festa.checked, "the open state is not drawn as a pressed button");
+        compare(panel.collapsedPlaylists["5"], undefined);
+
+        tryVerify(() => findChild(testCase.shell, "room-leave").activeFocus);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => festa.activeFocus);
+        keyClick(Qt.Key_Space);
+        tryVerify(() => !entry6.visible && !entry7.visible, 1000, "closing Festa hides its tracks");
+        verify(entry10.visible, "Calma stays open");
+        compare(festa.iconName, "caret-right");
+        verify(!festa.expanded);
+        verify(!festa.Accessible.checked);
+        compare(panel.collapsedPlaylists["5"], true);
+        verify(festa.activeFocus, "the keyboard stays on the toggle");
+        verify(festaAll.visible, "the whole list can still be added");
+        // The hidden tracks leave the Tab order.
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => festaAll.activeFocus);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => calma.activeFocus, 1000, "after Adicionar todas, the next playlist");
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        tryVerify(() => festaAll.activeFocus);
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        tryVerify(() => festa.activeFocus);
+
+        // Opening it again brings the tracks back, in the Tab order too.
+        keyClick(Qt.Key_Return);
+        tryVerify(() => entry6.visible && entry7.visible);
+        compare(festa.iconName, "caret-down");
+        verify(festa.expanded);
+        verify(festa.Accessible.checked);
+        verify(!panel.collapsedPlaylists["5"]);
+        verify(festa.activeFocus);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => festaAll.activeFocus);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => findItem(entry6, "room-catalog-add").activeFocus);
+        // The mouse closes it too.
+        mouseClick(festa);
+        tryVerify(() => !entry6.visible);
+    }
+
+    // The guest's connection card: today's status text with an icon that says the state, not the color alone.
+    function test_theGuestConnectionShowsItsState_data() {
+        return [
+            {
+                tag: "connecting",
+                state: "connecting",
+                text: "Conectando à sala…",
+                icon: "hourglass",
+                color: "textSecondaryColor"
+            },
+            {
+                tag: "waiting",
+                state: "waiting",
+                text: "Esperando o anfitrião aceitar seu pedido…",
+                icon: "hourglass",
+                color: "textSecondaryColor"
+            },
+            {
+                tag: "joined",
+                state: "joined",
+                text: "Você está na sala de Joao.",
+                icon: "check-circle",
+                color: "successColor"
+            },
+            {
+                tag: "reconnecting",
+                state: "reconnecting",
+                text: "A conexão caiu. Tentando voltar à sala…",
+                icon: "warning",
+                color: "warningColor"
+            }
+        ];
+    }
+    function test_theGuestConnectionShowsItsState(data) {
+        joinAsGuest();
+        fakeRoom.state = data.state;
+        createShell();
+        openPage();
+        const card = visibleChild("room-connection");
+        compare(findChild(card, "room-connection-title").text, "Sua conexão");
+        const status = visibleChild("room-guest-status");
+        compare(status.text, data.text);
+        compare(status.Accessible.name, data.text);
+        verify(inside(status, card));
+        const icon = visibleChild("room-guest-status-icon");
+        verify(inside(icon, card));
+        compare(icon.iconName, data.icon);
+        verify(Qt.colorEqual(icon.color, shell.uiContract[data.color]), String(icon.color));
+        verify(icon.Accessible.ignored);
+    }
+
+    // Every visible text and accessible name under the item.
+    function shownWords(item, found) {
+        if (!item.visible)
+            return found;
+        if (typeof item.text === "string")
+            found.push(item.text);
+        if (item.Accessible && typeof item.Accessible.name === "string")
+            found.push(item.Accessible.name);
+        const items = item.children || [];
+        for (let index = 0; index < items.length; ++index)
+            shownWords(items[index], found);
+        return found;
+    }
+    function visibleNamed(name) {
+        return findAll(shell.contentItem, name, []).filter(item => item.visible);
+    }
+
+    // Foco 5: each role sees only its own controls, and no fingerprint ever shows.
+    function test_hostAndGuestSeeOnlyTheirControls() {
+        joinAsGuest();
+        addMember("Bia", false, true);
+        fakeRoom.canAddFromRoom = true;
+        fakeRoom.canAddPlaylist = true;
+        fakeRoom.canUploadOwnTracks = true;
+        fakeRoom.catalog.append(catalogRow("playlist", "5", "", "Festa", "", "", 1));
+        fakeRoom.catalog.append(catalogRow("entry", "5", "6", "", "Primeira", "Artista", 0));
+        addKnown("fp-Bia", "Bia", "DJ", true, false);
+        createShell();
+        const panel = openPage();
+        for (const name of ["room-leave", "room-members", "room-catalog", "room-connection", "room-own-music"])
+            compare(visibleNamed(name).length, 1, name);
+        for (const name of ["room-member-actions", "room-copy-link", "room-host-more", "room-roles", "room-known", "room-invite", "room-requests"])
+            compare(visibleNamed(name).length, 0, name);
+        tryVerify(() => testCase.memberRows().length === 2);
+        for (const row of memberRows())
+            verify(!findItem(row, "room-member-role-chip").visible, row.nickname);
+        let words = shownWords(panel.contentItem, []);
+        verify(words.length > 10);
+        verify(words.every(word => word.indexOf("fp-") < 0), words.join(" | "));
+
+        // The same room seen by its host.
+        fakeRoom.role = 1;
+        fakeRoom.state = "open";
+        fakeRoom.inviteLink = "https://sala.example/r#convite";
+        fakeRoom.catalog.clear();
+        fakeRoom.members.clear();
+        addMember("Joao", true, true);
+        addMember("Bia", false, false);
+        fakeRoom.pendingRequests.append({
+            fingerprint: "fp-ana",
+            nickname: "Ana",
+            avatarSource: "qrc:/rc_music/avatars/avatar-02.svg",
+            isHost: false,
+            isSelf: false
+        });
+        addKnown("fp-caio", "Caio", "", false, true);
+        tryVerify(() => testCase.visibleNamed("room-copy-link").length === 1);
+        for (const name of ["room-host-more", "room-members", "room-roles", "room-known", "room-invite", "room-requests", "room-member-actions"])
+            tryVerify(() => testCase.visibleNamed(name).length === 1, 1000, name);
+        for (const name of ["room-leave", "room-catalog", "room-connection", "room-own-music"])
+            compare(visibleNamed(name).length, 0, name);
+        words = shownWords(panel.contentItem, []);
+        verify(words.length > 10);
+        verify(words.every(word => word.indexOf("fp-") < 0), words.join(" | "));
+    }
+
+    // True when the item and its focus ring are whole inside the part of the page the viewport shows.
+    function ringInPage(panel, item) {
+        const viewport = findChild(panel, "page-viewport");
+        const ring = shell.uiContract.focusRingWidth + 2;
+        const point = item.mapToItem(viewport, 0, 0);
+        return item.visible && point.x - ring >= -0.5 && point.y - ring >= -0.5 && point.x + item.width + ring <= viewport.width + 0.5 && point.y + item.height + ring <= viewport.height + 0.5;
+    }
+    // Visible scrolling frames inside the item.
+    function scrollers(item, found) {
+        if (!item.visible)
+            return found;
+        if (item.flickableDirection !== undefined && item.contentY !== undefined)
+            found.push(item);
+        const items = item.children || [];
+        for (let index = 0; index < items.length; ++index)
+            scrollers(items[index], found);
+        return found;
+    }
+    function focusedStop(item) {
+        return item.activeFocus || item.fieldFocused === true;
+    }
+    // Tab to each item in turn: each takes the keyboard whole in view, with its focus ring uncut.
+    function tabThrough(panel, items) {
+        for (let index = 0; index < items.length; ++index) {
+            const item = items[index];
+            if (index > 0)
+                keyClick(Qt.Key_Tab);
+            tryVerify(() => testCase.focusedStop(item), 1000, item.objectName + " at stop " + index);
+            verify(waitForPolish(shell));
+            tryVerify(() => testCase.ringInPage(panel, item), 1000, item.objectName + " is whole in view with its ring");
+        }
+    }
+
+    // Foco 4: at the minimum window, one column, and the keyboard reaches every control in view.
+    function test_minimumWindowKeepsTheRoomReachable() {
+        createShell();
+        shell.width = 720;
+        shell.height = 520;
+        const panel = openPage();
+        tryVerify(() => panel.compact);
+        verify(waitForPolish(shell));
+
+        // No room, the host form: the duration fits the form, its two options wrap whole.
+        const create = visibleChild("room-create");
+        tryVerify(() => create.activeFocus);
+        keyClick(Qt.Key_Return);
+        const capacity = visibleChild("room-capacity");
+        tryVerify(() => capacity.fieldFocused);
+        const start = visibleChild("room-start");
+        const hostForm = visibleChild("room-host-form");
+        verify(waitForPolish(shell));
+        compare(hostForm.width, start.width);
+        verify(hostForm.mapToItem(panel, 0, 0).y >= start.mapToItem(panel, 0, 0).y + start.height, "the form under the start card");
+        const duration = visibleChild("room-duration");
+        verify(duration.width <= hostForm.contentWidth + 0.5, duration.width + " in " + hostForm.contentWidth);
+        // Measured at 720×520: the form is 596 px wide and the two options need 403, so they stay on one line each,
+        // whole. The wrapping under maximumWidth is the piece's, in tst_aurora_choices.
+        compare(duration.maximumWidth, hostForm.contentWidth);
+        verify(!duration.wraps, "natural " + duration.naturalWidth + " in " + duration.maximumWidth);
+        for (const index of [0, 1]) {
+            const option = visibleChild("room-duration-" + index);
+            const label = findItem(option, "segment-label");
+            compare(label.lineCount, 1, "option " + index);
+            verify(!label.truncated, "option " + index + " has no ellipsis");
+            verify(option.mapToItem(hostForm, 0, 0).x + option.width <= hostForm.width - hostForm.padding + 0.5, "option " + index + " inside the form");
+        }
+        tabThrough(panel, [capacity, visibleChild("room-duration-0"), visibleChild("room-open")]);
+        verify(scrollers(panel.contentItem, []).length === 0, "nothing scrolls inside the page");
+
+        // The host, with three people, one request and two people known out of the room.
+        openAsHost();
+        addMember("Joao", true, true);
+        addMember("Lia", false, false);
+        addMember("Ana", false, false);
+        fakeRoom.roles.append({
+            roleId: 1,
+            name: "Ouvinte",
+            permissions: 0,
+            initial: true,
+            holders: 2
+        });
+        fakeRoom.pendingRequests.append({
+            fingerprint: "fp-bia",
+            nickname: "Bia",
+            avatarSource: "qrc:/rc_music/avatars/avatar-02.svg",
+            isHost: false,
+            isSelf: false
+        });
+        addKnown("fp-caio", "Caio", "Ouvinte", false, false);
+        addKnown("fp-duda", "Duda", "Ouvinte", false, true);
+        const copy = visibleChild("room-copy-link");
+        tryVerify(() => copy.activeFocus);
+        tryVerify(() => testCase.memberRows().length === 3);
+        verify(waitForPolish(shell));
+        const members = visibleChild("room-members");
+        const invite = visibleChild("room-invite");
+        compare(invite.mapToItem(panel, 0, 0).x, members.mapToItem(panel, 0, 0).x);
+        verify(invite.mapToItem(panel, 0, 0).y >= members.mapToItem(panel, 0, 0).y + members.height, "one column: the invite under the people");
+        const rows = memberRows();
+        const liaActions = findItem(rows[1], "room-member-actions");
+        const anaActions = findItem(rows[2], "room-member-actions");
+        // Only Duda, blocked, can be let back in.
+        tryVerify(() => testCase.visibleNamed("room-unblock").length === 1);
+        const unblock = visibleNamed("room-unblock")[0];
+        tabThrough(panel, [copy, visibleChild("room-host-more"), visibleChild("room-reject"), visibleChild("room-approve"), liaActions, anaActions, visibleChild("room-invite-link"), visibleChild("room-invite-copy"), visibleChild("room-roles-edit"), unblock]);
+        verify(scrollers(panel.contentItem, []).length === 0, "nothing scrolls inside the page");
+
+        // The person's dialog fits the window, and its last action comes into view by Tab.
+        liaActions.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        const dialog = findChild(shell, "room-member-dialog");
+        verify(dialog);
+        tryCompare(dialog, "opened", true);
+        verify(dialog.width <= 672, "dialog width " + dialog.width);
+        const block = findItem(dialog.contentItem, "room-member-block");
+        verify(block);
+        let tabs = 0;
+        while (!block.activeFocus && tabs < 40) {
+            keyClick(Qt.Key_Tab);
+            ++tabs;
+        }
+        tryVerify(() => block.activeFocus, 1000, "Tab reaches Expulsar e bloquear");
+        verify(dialog.x >= 0 && dialog.y >= 0 && dialog.x + dialog.width <= shell.width && dialog.y + dialog.height <= shell.height, "the dialog fits the window");
+        tryVerify(() => {
+            const area = block.mapToItem(null, 0, 0);
+            return area.x >= dialog.x - 0.5 && area.y >= dialog.y - 0.5 && area.x + block.width <= dialog.x + dialog.width + 0.5 && area.y + block.height <= dialog.y + dialog.height + 0.5;
+        }, 1000, "Expulsar e bloquear is in view");
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !dialog.visible);
+
+        // A guest: the offset and Adicionar do computador come into view by Tab.
+        fakeRoom.pendingRequests.clear();
+        fakeRoom.knownPeople.clear();
+        fakeRoom.members.clear();
+        joinAsGuest();
+        addMember("Lia", false, true);
+        fakeRoom.canUploadOwnTracks = true;
+        const leave = visibleChild("room-leave");
+        tryVerify(() => leave.activeFocus);
+        tabThrough(panel, [leave, visibleChild("room-guest-output-offset"), visibleChild("room-upload-own")]);
+        verify(scrollers(panel.contentItem, []).length === 0, "nothing scrolls inside the page");
     }
 }

@@ -1201,7 +1201,7 @@ TestCase {
         // in a room, up to the 120 px limit. A wider window has room for both and keeps its height.
         verify(footer.height <= 120, "footer is " + footer.height + " px in a room");
         compare(findChild(shell, "player-shuffle").disabledReason, queueText.hostControls);
-        compare(findChild(shell, "player-shuffle").disabledReason, "O host controla");
+        compare(findChild(shell, "player-shuffle").disabledReason, "O anfitrião controla");
         compare(findChild(shell, "player-repeat").disabledReason, queueText.hostControls);
         // Skipping waits for the host's permission, which this guest does not have.
         verify(!fakeRoom.canSkip);
@@ -1209,7 +1209,7 @@ TestCase {
             const button = findChild(shell, name);
             verify(!button.enabled, name);
             compare(button.disabledReason, queueText.hostNotAllowed, name);
-            compare(button.disabledReason, "O host não liberou", name);
+            compare(button.disabledReason, "O anfitrião não liberou", name);
         }
         resize(1440, 900);
         compare(footer.height, wideHeight, "the badge does not grow a wide player");

@@ -107,16 +107,17 @@ QtObject {
     readonly property string closeRoomItem: qsTr("Fechar sala…")
     readonly property string closeRoomTitle: qsTr("Fechar a sala?")
     readonly property string closeRoomAdvice: qsTr("Todas as pessoas saem da sala agora. A sua fila continua com você, sem as faixas que as pessoas enviaram do computador.")
-    readonly property string catalogTitle: qsTr("Playlists do host")
-    readonly property string catalogNoPermission: qsTr("Para pôr músicas destas playlists na fila, peça permissão ao anfitrião.")
-    readonly property string addItem: qsTr("Adicionar")
+    readonly property string catalogTitle: qsTr("Playlists do anfitrião")
+    readonly property string catalogNoPermission: qsTr("Para adicionar faixas destas playlists à fila, peça permissão ao anfitrião.")
     readonly property string addItemName: qsTr("Adicionar %1")
     readonly property string addAll: qsTr("Adicionar todas")
-    readonly property string addAllName: qsTr("Adicionar todas as músicas de %1")
+    readonly property string addAllName: qsTr("Adicionar todas as faixas de %1")
     readonly property string untitled: qsTr("Sem título")
-    readonly property string uploadOwn: qsTr("Adicionar música minha")
-    readonly property string uploadOwnName: qsTr("Adicionar uma música sua à fila da sala")
-    readonly property string uploading: qsTr("Enviando sua música…")
+    readonly property string uploadOwn: qsTr("Adicionar do computador")
+    readonly property string uploadOwnName: qsTr("Adicionar uma faixa do seu computador à fila da sala")
+    readonly property string uploading: qsTr("Enviando sua faixa…")
+    readonly property string connectionTitle: qsTr("Sua conexão")
+    readonly property string ownMusicTitle: qsTr("Sua música")
 
     function hostCapacity(count) {
         return qsTr("Até %n pessoas além de você", "Pessoas que cabem na sala além do anfitrião", count);
@@ -124,6 +125,15 @@ QtObject {
 
     function roleHolders(count) {
         return qsTr("%n pessoas com este cargo", "Pessoas com um cargo da sala", count);
+    }
+
+    // The guest's output offset with its sign: +10 ms, 0 ms, −10 ms.
+    function outputOffsetText(milliseconds) {
+        if (milliseconds > 0)
+            return outputOffsetValue.arg("+" + milliseconds);
+        if (milliseconds < 0)
+            return outputOffsetValue.arg("−" + (-milliseconds));
+        return outputOffsetValue.arg(milliseconds);
     }
 
     function peopleCount(count) {

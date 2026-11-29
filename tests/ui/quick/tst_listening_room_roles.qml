@@ -1360,8 +1360,8 @@ TestCase {
         verify(pause && next && previous);
         for (const button of [pause, next, previous]) {
             verify(!button.enabled, button.objectName);
-            compare(button.Accessible.description, "O host não liberou", button.objectName);
-            verify(button.toolTipText.indexOf("O host não liberou") >= 0, button.objectName);
+            compare(button.Accessible.description, "O anfitrião não liberou", button.objectName);
+            verify(button.toolTipText.indexOf("O anfitrião não liberou") >= 0, button.objectName);
         }
         compare(pause.accessibleName, shell.uiContract.actionPause);
         keyClick(Qt.Key_Space);
@@ -1385,7 +1385,7 @@ TestCase {
         // An individual override taking Pausar away disables it again.
         fakeRoom.canPause = false;
         tryVerify(() => !pause.enabled);
-        compare(pause.disabledReason, "O host não liberou");
+        compare(pause.disabledReason, "O anfitrião não liberou");
     }
 
     function test_aRosterTheFileDidNotTakeShowsANotice() {
@@ -1433,7 +1433,7 @@ TestCase {
 
         joinAsGuest();
         tryVerify(() => !progress.enabled);
-        compare(progress.Accessible.description, "O host controla");
+        compare(progress.Accessible.description, "O anfitrião controla");
         mousePress(progress, progress.width * 0.25, progress.height / 2);
         mouseMove(progress, progress.width * 0.7, progress.height / 2);
         mouseRelease(progress, progress.width * 0.7, progress.height / 2);
@@ -1457,8 +1457,8 @@ TestCase {
         const up = findChild(shell, "queue-move-up");
         verify(!remove.enabled);
         verify(!up.enabled);
-        compare(remove.Accessible.description, "O host não liberou");
-        compare(list.Accessible.description, "O host não liberou");
+        compare(remove.Accessible.description, "O anfitrião não liberou");
+        compare(list.Accessible.description, "O anfitrião não liberou");
         list.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Delete);
         compare(fakeRoom.calls, []);
