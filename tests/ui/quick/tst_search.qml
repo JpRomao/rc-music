@@ -940,6 +940,101 @@ TestCase {
         tryVerify(() => !panel.visible);
         compare(shell.currentPage, "preferences");
     }
+    // Captures of the Buscar page (slice 7): the results with a hovered, a requested and a lyrics row, a running
+    // search with and without results, the pasted links with two line issues, and the result menu opened by the
+    // keyboard. They are evidence for visual review and are saved only when RC_MUSIC_UI_ARTIFACT_DIR is set.
+    function test_searchCaptures_data() {
+        const rows = [];
+        for (const scene of ["results", "busy", "busy-empty", "links", "menu"]) {
+            for (const size of [[1440, 900], [720, 520]]) {
+                for (const dark of [false, true]) {
+                    rows.push({
+                        tag: scene + "-" + size[0] + "-" + (dark ? "dark" : "light"),
+                        scene: scene,
+                        width: size[0],
+                        height: size[1],
+                        dark: dark
+                    });
+                }
+            }
+        }
+        return rows;
+    }
+    function captureResults() {
+        const rows = linkResults(5);
+        rows[0].title = "Canção do Mar (ao vivo no estúdio, edição especial remasterizada)";
+        rows[0].channel = "Lia Campos";
+        rows[0].hasLyricsPage = true;
+        rows[1].title = "Maré Alta";
+        rows[2].title = "Já pedida";
+        rows[2].requested = true;
+        rows[3].title = "Vento Sul";
+        rows[4].title = "Farol";
+        return rows;
+    }
+    function test_searchCaptures(data) {
+        const audio = playbackCommands();
+        shell.width = data.width;
+        shell.height = data.height;
+        presenter.setThemePreference(data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme);
+        tryCompare(contract, "darkTheme", data.dark);
+        tryCompare(shell.contentItem, "width", data.width);
+        tryCompare(shell.contentItem, "height", data.height);
+        const panel = openSearch();
+        const field = findChild(panel, "search-field");
+        tryVerify(() => field.activeFocus);
+        if (data.scene === "links") {
+            const links = chooseLinks(panel);
+            links.text = "https://youtu.be/aB0-_Cd1EF0
+https://youtu.be/aB0-_Cd1EF1
+https://www.letras.mus.br/lia/mar/
+isto não é um link";
+            finder.linksMode = true;
+            finder.statusText = "2 links encontrados.";
+            finder.linkIssues = ["Linha 4: não é um link do YouTube nem do Letras.", "Linha 5: o link do Letras não tem um vídeo do YouTube antes dele."];
+            finder.results = captureResults().slice(0, 2);
+            finder.canDownloadAll = true;
+            const list = findChild(panel, "search-results");
+            tryVerify(() => list.visible && list.count === 2 && list.height > 0);
+            tryVerify(() => findChild(panel, "search-link-issue-1") !== null);
+        } else if (data.scene === "busy-empty") {
+            field.text = "lia campos";
+            keyClick(Qt.Key_Return);
+            compare(finder.searches, ["lia campos"]);
+            tryVerify(() => findChild(panel, "search-cancel").visible);
+        } else {
+            field.text = "lia campos";
+            finder.statusText = "5 resultados para “lia campos”.";
+            const list = publish(panel, captureResults());
+            if (data.scene === "busy") {
+                keyClick(Qt.Key_Return);
+                tryVerify(() => findChild(panel, "search-cancel").visible);
+                tryVerify(() => list.visible && list.count === 5);
+            } else if (data.scene === "results") {
+                const hovered = rowOf(list, "aB0-_Cd1EF1");
+                mouseMove(hovered, 100, hovered.height / 2);
+                tryCompare(hovered, "emphasized", true);
+            } else {
+                const first = rowOf(list, "aB0-_Cd1EF1");
+                mouseClick(first, 100, first.height / 2);
+                tryVerify(() => list.activeFocus);
+                keyClick(Qt.Key_Menu);
+                const menu = resultMenu();
+                tryCompare(menu, "opened", true);
+            }
+        }
+        wait(300);
+        verify(waitForPolish(shell));
+        shell.update();
+        verify(waitForRendering(shell.contentItem));
+        const image = grabImage(shell.contentItem);
+        compare(image.width, data.width);
+        compare(image.height, data.height);
+        const artifact = driver.artifactPath("aurora-buscar-" + data.scene + "-" + data.width + "-" + (data.dark ? "dark" : "light") + ".png");
+        if (artifact.length > 0)
+            image.save(artifact);
+        compare(playbackCommands(), audio, "the captures never start or stop the audio");
+    }
     function test_reviewedSearchCopy() {
         compare(searchText.unavailable, "A busca no YouTube só funciona com o componente de downloads ativo.");
         compare(searchText.requestedName.arg("Canção"), "Canção já está na Atividade");
