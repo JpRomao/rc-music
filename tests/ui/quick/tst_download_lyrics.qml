@@ -213,6 +213,54 @@ TestCase {
         field("version-name").text = "Versão revisada";
         field("kind").currentIndex = kindIndex;
     }
+    // Chooses a found version as a click on its row would.
+    function chooseCandidate(index) {
+        const candidates = field("candidates");
+        candidates.chosen(index, candidates.rows[index].key);
+        compare(candidates.selectedKey, candidates.rows[index].key);
+    }
+    function scenePoint(item, x, y) {
+        return item.mapToItem(shell.contentItem, x, y);
+    }
+    // Clicks once the dialog has laid out what the last change showed and scrolled the item into view.
+    function clickWhenPlaced(item) {
+        verify(item);
+        verify(waitForPolish(shell));
+        shell.panel.reveal(item);
+        mouseClick(item);
+    }
+    function clickRow(list, index) {
+        verify(waitForPolish(shell));
+        tryVerify(() => list.rowAt(index) !== null);
+        clickWhenPlaced(list.rowAt(index));
+    }
+    // Every visible Aurora button of the dialog, with its kind.
+    function visibleButtons(item, found) {
+        for (const child of item.children) {
+            if (!child.visible)
+                continue;
+            if (child.kind !== undefined && child.controlId !== undefined && child.iconOnly !== undefined)
+                found.push(child);
+            visibleButtons(child, found);
+        }
+        return found;
+    }
+    function primaryButtons() {
+        return visibleButtons(shell.panel.contentItem, []).filter(button => button.kind === AuroraButton.Primary).map(button => button.controlId);
+    }
+    function formatOption(index) {
+        return findChild(field("recording-formats"), "download-lyrics-recording-formats-" + index);
+    }
+    function showRecordings(recordings) {
+        press(field("search-recordings"));
+        backend.recordings = recordings;
+        backend.recordingResultToken = "result-a";
+        const list = field("recordings");
+        tryVerify(() => list.visible && list.rows.length === recordings.length);
+        verify(waitForPolish(shell));
+        tryVerify(() => list.rowAt(0) !== null);
+        return list;
+    }
     function test_licensedPreviewDoesNotExposeSelectableText() {
         backend.lyricsAttribution = "<b>Writer</b> · Publisher";
         backend.lyricsCopyProtected = true;
@@ -313,14 +361,21 @@ TestCase {
         const candidates = field("candidates");
         const preview = field("preview");
         compare(candidates.count, 2);
-        compare(candidates.textAt(0), backend.candidates[0].label);
-        compare(candidates.contentItem.textFormat, Text.PlainText);
+        compare(candidates.Accessible.name, "Versão encontrada");
+        compare(candidates.rows[0].title, backend.candidates[0].label);
+        compare(candidates.rows[0].chips.length, 0);
+        tryVerify(() => candidates.rowAt(0) !== null);
+        compare(findChild(candidates.rowAt(0), "download-lyrics-candidates-title").text, backend.candidates[0].label);
+        compare(findChild(candidates.rowAt(0), "download-lyrics-candidates-title").textFormat, Text.PlainText);
         compare(preview.textFormat, TextEdit.PlainText);
         verify(preview.readOnly);
-        candidates.currentIndex = 0;
+        // The first found version is chosen on opening, as before.
+        compare(candidates.selectedKey, candidates.rows[0].key);
         compare(preview.text, backend.candidates[0].text);
-        candidates.currentIndex = 1;
+        chooseCandidate(1);
         compare(preview.text, backend.candidates[1].text);
+        chooseCandidate(0);
+        compare(preview.text, backend.candidates[0].text);
         compare(field("status").text, backend.statusText);
         compare(field("status").textFormat, Text.PlainText);
         compare(backend.retryCalls, 0);
@@ -380,15 +435,20 @@ TestCase {
         ];
         backend.recordingResultToken = "result-a";
         prepareVersion(0);
-        compare(recordings.currentIndex, 0);
-        compare(recordings.displayText, "Escolha a gravação");
+        const hint = field("recording-hint");
+        compare(recordings.indexOfKey(recordings.selectedKey), -1, "no recording is chosen");
+        verify(hint.visible);
+        compare(hint.text, "Escolha a gravação");
         verify(!save.enabled);
-        verify(recordings.textAt(2).includes("<b>Wanted Artist</b>"));
-        recordings.activated(2);
-        compare(formats.currentIndex, 0);
-        compare(formats.displayText, "Escolha o formato");
+        verify(recordings.rows[1].title.includes("<b>Wanted Artist</b>"));
+        recordings.chosen(1, recordings.rows[1].key);
+        compare(recordings.selectedKey, "52");
+        compare(formats.currentIndex, -1);
+        verify(!formats.hasChoice, "no format is chosen");
+        compare(hint.text, "Escolha o formato");
         verify(!save.enabled);
-        formats.activated(2);
+        formats.select(1);
+        verify(!hint.visible);
         compare(field("preview").text, "<b>Text 52 / 1</b>");
         compare(field("preview").textFormat, TextEdit.PlainText);
         verify(save.enabled);
@@ -406,8 +466,11 @@ TestCase {
     function test_saveRequiresNameAndAnExplicitFormChoice() {
         const save = field("save");
         const kind = field("kind");
+        verify(kind instanceof ComboBox);
         compare(kind.count, 3);
         compare(kind.currentIndex, -1);
+        compare(kind.displayText, "Escolha o tipo");
+        compare(kind.Accessible.name, "Tipo de versão");
         compare(kind.textAt(0), "Original");
         compare(kind.textAt(1), "Romanizada");
         verify(!save.enabled);
@@ -420,7 +483,7 @@ TestCase {
         compare(backend.saveCalls, 0);
     }
     function test_savingAnOriginalPreservesOptionalTagsAndCandidateIdentity() {
-        field("candidates").currentIndex = 0;
+        chooseCandidate(0);
         prepareVersion(0);
         field("language").text = "ja";
         field("script").text = "Jpan";
@@ -434,7 +497,7 @@ TestCase {
         compare(backend.retryCalls, 0);
     }
     function test_savingRomanizedAllowsEmptyLanguageAndScriptWithoutInference() {
-        field("candidates").currentIndex = 1;
+        chooseCandidate(1);
         prepareVersion(1);
         compare(field("language").text, "");
         compare(field("script").text, "");
@@ -598,7 +661,12 @@ TestCase {
         verify(backend.hasRequest);
     }
     function test_closeButtonOnlyClosesThePreview() {
-        press(field("close"));
+        // The close button is the × of the dialog header.
+        const close = field("close");
+        compare(close.iconName, "close");
+        compare(close.Accessible.name, "Fechar");
+        verify(shell.panel.closeItem === close);
+        press(close);
         tryCompare(shell.panel, "visible", false);
         compare(backend.dismissCalls, 0);
         compare(backend.retryCalls, 0);
@@ -712,6 +780,187 @@ TestCase {
         compare(content.text, "");
         verify(!field("save").enabled);
     }
+    function test_downloadedLyricsHeaderAndActions() {
+        const dialog = shell.panel;
+        compare(dialog.width, 640);
+        compare(findChild(dialog, "dialog-eyebrow").text, "Letra");
+        compare(findChild(dialog, "dialog-title").text, "Letra da faixa baixada");
+        const subtitle = findChild(dialog, "dialog-subtitle");
+        verify(subtitle.visible);
+        compare(subtitle.text, "Original 日本語 · Synthetic artist");
+        // Title and artist side by side, as Aurora fields.
+        const title = field("title");
+        const artist = field("artist");
+        compare(title.Accessible.name, "Título");
+        compare(artist.Accessible.name, "Artista");
+        for (const input of [title, artist, field("version-name"), field("language"), field("script")])
+            verify(findChild(input, "field-background"), input.objectName + " is an Aurora field");
+        verify(waitForPolish(shell));
+        verify(scenePoint(artist, 0, 0).x > scenePoint(title, title.width, 0).x);
+        compare(scenePoint(artist, 0, 0).y, scenePoint(title, 0, 0).y);
+        // The actions: the search with its icon; pasting and the Letras page are tonal.
+        const search = field("search");
+        compare(search.text, "Buscar letra");
+        compare(search.iconName, "search");
+        const paste = field("paste");
+        verify(paste.visible);
+        compare(paste.text, "Colar letra");
+        compare(paste.kind, AuroraButton.Tonal);
+        backend.hasLyricsPage = true;
+        const page = field("open-letras-page");
+        verify(page.visible);
+        compare(page.text, "Abrir no Letras.mus.br");
+        compare(page.kind, AuroraButton.Tonal);
+        compare(page.iconName, "external");
+        // What the search sends, beside a lock.
+        const notice = field("notice");
+        verify(notice.visible);
+        const lock = findChild(notice, "download-lyrics-notice-icon");
+        verify(lock && lock.visible);
+        compare(lock.iconName, "lock");
+        compare(lock.size, 14);
+        verify(Qt.colorEqual(lock.color, dialog.contract.textSecondaryColor));
+        compare(notice.text, "A busca no LRCLIB envia o título e, se houver, o artista.");
+        compare(notice.Accessible.name, notice.text);
+        // Other results and the way back are quiet.
+        const others = field("search-recordings");
+        compare(others.text, "Ver outros resultados");
+        compare(others.kind, AuroraButton.Quiet);
+        const back = field("close-recording-search");
+        verify(!back.visible);
+        press(others);
+        verify(back.visible);
+        compare(back.text, "Voltar ao resultado encontrado");
+        compare(back.kind, AuroraButton.Quiet);
+        backend.recordingSearchBusy = true;
+        compare(back.text, "Cancelar busca");
+        // The footer: finishing the review is tonal.
+        compare(field("dismiss").kind, AuroraButton.Tonal);
+        compare(field("version-name").Accessible.name, "Nome da versão");
+    }
+    function test_downloadedLyricsHasOnePrimaryAction() {
+        const search = field("search");
+        const save = field("save");
+        // Nothing to save yet: the search is the primary action.
+        verify(!save.enabled);
+        compare(primaryButtons(), ["download-lyrics-search"]);
+        compare(save.kind, AuroraButton.Tonal);
+        compare(save.text, "Salvar como nova versão");
+        chooseCandidate(1);
+        prepareVersion(0);
+        verify(save.enabled);
+        compare(primaryButtons(), ["download-lyrics-save"]);
+        compare(search.kind, AuroraButton.Tonal);
+        // Without a name there is nothing to save again.
+        field("version-name").text = "";
+        compare(primaryButtons(), ["download-lyrics-search"]);
+        compare(save.kind, AuroraButton.Tonal);
+        // From the other results, once a recording and its format are chosen.
+        field("version-name").text = "Versão revisada";
+        const list = showRecordings([
+            {
+                id: "52",
+                title: "Same title",
+                artist: "Wanted artist",
+                album: "",
+                durationMs: 120000,
+                instrumental: false,
+                formats: [
+                    {
+                        label: "LRC",
+                        synchronized: true
+                    }
+                ]
+            }
+        ]);
+        compare(primaryButtons(), ["download-lyrics-search"]);
+        list.chosen(0, list.rows[0].key);
+        field("recording-formats").select(0);
+        verify(save.enabled);
+        compare(primaryButtons(), ["download-lyrics-save"]);
+        press(field("close-recording-search"));
+        // Pasting hides the search: saving the pasted lyrics is the primary action.
+        shell.panel.togglePaste();
+        verify(!search.visible);
+        compare(primaryButtons(), ["download-lyrics-save"]);
+    }
+    function test_recordingsAndFormatsAreChoices() {
+        const list = showRecordings([
+            {
+                id: "51",
+                title: "Same title",
+                artist: "Other artist",
+                album: "Other album",
+                durationMs: 123000,
+                instrumental: true,
+                formats: []
+            },
+            {
+                id: "52",
+                title: "Same title",
+                artist: "Wanted artist",
+                album: "",
+                durationMs: 120000,
+                instrumental: false,
+                formats: [
+                    {
+                        label: "LRC",
+                        synchronized: true
+                    },
+                    {
+                        label: "Texto",
+                        synchronized: false
+                    }
+                ]
+            }
+        ]);
+        verify(!field("candidates").visible);
+        compare(list.Accessible.name, "Gravações do LRCLIB");
+        verify(list.compact);
+        compare(list.rows.map(row => row.title), ["Same title · Other artist · Other album", "Same title · Wanted artist"]);
+        compare(list.rows.map(row => row.trailingText), ["2:03", "2:00"]);
+        compare(list.rows[0].chips.map(chip => chip.text), ["Instrumental"]);
+        compare(list.rows[1].chips.map(chip => chip.text), ["Sincronizada"]);
+        compare(list.rows[0].chips[0].tone, AuroraChip.Neutral);
+        compare(list.rows[1].chips[0].tone, AuroraChip.Neutral);
+        const second = list.rowAt(1);
+        verify(second);
+        compare(findChild(second, "choice-row-trailing").text, "2:00");
+        compare(second.Accessible.description, "Sincronizada");
+        // Nothing is chosen: no format and no preview until both are.
+        compare(list.indexOfKey(list.selectedKey), -1);
+        const formats = field("recording-formats");
+        const preview = field("preview");
+        const hint = field("recording-hint");
+        verify(!formats.visible);
+        verify(!preview.visible);
+        compare(hint.text, "Escolha a gravação");
+        clickRow(list, 1);
+        compare(list.selectedKey, "52");
+        verify(list.rowAt(1).Accessible.selected);
+        tryVerify(() => formats.visible);
+        compare(formats.Accessible.name, "Formato da letra");
+        compare(formats.options, ["LRC", "Texto"]);
+        compare(formats.currentIndex, -1);
+        verify(!formats.hasChoice);
+        compare(hint.text, "Escolha o formato");
+        verify(!preview.visible);
+        clickWhenPlaced(formatOption(1));
+        compare(formats.currentIndex, 1);
+        tryVerify(() => preview.visible);
+        compare(preview.text, "<b>Text 52 / 1</b>");
+        compare(preview.textFormat, TextEdit.PlainText);
+        verify(!hint.visible);
+        // Another recording starts without a format again.
+        clickRow(list, 0);
+        compare(list.selectedKey, "51");
+        verify(!formats.visible);
+        verify(!preview.visible);
+        clickRow(list, 1);
+        tryVerify(() => formats.visible);
+        compare(formats.currentIndex, -1);
+        verify(!preview.visible);
+    }
     function test_dialogFitsTheMinimumWindowAndItsFormCanScroll() {
         const panel = shell.panel;
         const position = panel.contentItem.mapToItem(shell.contentItem, 0, 0);
@@ -723,6 +972,6 @@ TestCase {
         const scroll = field("scroll");
         verify(scroll.clip);
         verify(scroll.contentHeight > scroll.availableHeight, "All form controls remain reachable by scrolling");
-        compare(field("save").text, "Guardar como nova versão");
+        compare(field("save").text, "Salvar como nova versão");
     }
 }
