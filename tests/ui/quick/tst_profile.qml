@@ -1046,4 +1046,135 @@ TestCase {
         compare(driver.accessibleAnnouncementCount(), before + 1, "nor announces it again");
         verify(feedback.visible, "the result of the last save stays");
     }
+
+    // Every flickable shown under this item: the page, the dialog's body and the lists they hold.
+    function scrollers(item, found) {
+        if (!item.visible)
+            return found;
+        if (item.flickableDirection !== undefined && item.contentY !== undefined)
+            found.push(item);
+        const items = item.children || [];
+        for (let index = 0; index < items.length; ++index)
+            scrollers(items[index], found);
+        return found;
+    }
+    // Nothing scrolls, and each bar is at rest, not fading in or out.
+    function scrollBarsSettled(): bool {
+        const roots = [shell.contentItem];
+        const dialog = setupDialog();
+        if (dialog && dialog.visible)
+            roots.push(dialog.contentItem.parent);
+        for (const root of roots) {
+            for (const view of scrollers(root, [])) {
+                if (view.moving)
+                    return false;
+                const bar = view.ScrollBar.vertical;
+                if (bar && bar.contentItem && bar.contentItem.opacity !== 0 && bar.contentItem.opacity !== 1)
+                    return false;
+            }
+        }
+        return true;
+    }
+    // Captures of the Profile (slice 11): the Settings section after "Salvar apelido", with avatar 3 chosen and the
+    // focus on the grid, and the first use with the error of the nickname; the Profile also in high contrast, for the
+    // rings. They are evidence for visual review; no scene plays sound.
+    function test_profileCaptures_data() {
+        const rows = [];
+        for (const scene of ["perfil", "primeiro-uso"]) {
+            for (const size of [[1440, 900], [720, 520]]) {
+                for (const dark of [false, true]) {
+                    rows.push({
+                        tag: scene + "-" + size[0] + "-" + (dark ? "dark" : "light"),
+                        scene: scene,
+                        width: size[0],
+                        height: size[1],
+                        dark: dark,
+                        highContrast: false
+                    });
+                }
+            }
+        }
+        rows.push({
+            tag: "perfil-1440-hc",
+            scene: "perfil",
+            width: 1440,
+            height: 900,
+            dark: false,
+            highContrast: true
+        });
+        return rows;
+    }
+    function test_profileCaptures(data) {
+        const state = localPresenter.playbackState;
+        const plays = driver.localPlayCount();
+        if (data.scene === "perfil")
+            readyProfile();
+        createShell(productShellComponent, data.width, data.height);
+        verify(localPresenter.setThemePreference(data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme) || localPresenter.themePreference === (data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme));
+        driver.setHighContrast(data.highContrast, false);
+        tryCompare(productContract, "highContrast", data.highContrast);
+        if (!data.highContrast)
+            tryCompare(productContract, "darkTheme", data.dark);
+        tryCompare(shell.contentItem, "width", data.width);
+        tryCompare(shell.contentItem, "height", data.height);
+        if (data.scene === "perfil") {
+            shell.openPreferences();
+            const panel = findChild(shell, "preferences-panel");
+            tryVerify(() => panel.opened);
+            const tab = findChild(shell, "preferences-profile");
+            tryVerify(() => tab && tab.visible);
+            tab.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Space);
+            tryCompare(panel, "section", panel.profileSection);
+            const field = findChild(panel, "preferences-profile-nickname");
+            tryVerify(() => field.visible);
+            field.forceActiveFocus(Qt.TabFocusReason);
+            tryVerify(() => field.activeFocus);
+            keyClick(Qt.Key_A, Qt.ControlModifier);
+            typeText("Bia Lima");
+            const save = findChild(panel, "preferences-profile-save");
+            verify(save.enabled);
+            save.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Space);
+            compare(fakeProfile.nicknames, ["Bia Lima"]);
+            const feedback = findChild(panel, "preferences-profile-feedback");
+            tryVerify(() => feedback.visible);
+            // Avatar 3 by the keyboard: from the chosen one (8), five to the left, and Space.
+            const picker = findChild(panel, "preferences-profile-avatar-picker");
+            picker.forceActiveFocus(Qt.TabFocusReason);
+            tryVerify(() => picker.activeFocus);
+            compare(picker.currentIndex, 7);
+            for (let step = 0; step < 5; ++step)
+                keyClick(Qt.Key_Left);
+            keyClick(Qt.Key_Space);
+            compare(fakeProfile.avatarIndex, 2);
+            tryVerify(() => optionAvatar(picker.itemAtIndex(2)).selected);
+            tryVerify(() => findChild(picker.itemAtIndex(2), "focus-ring").visible);
+            verify(feedback.visible, "choosing an avatar keeps the result of the nickname");
+        } else {
+            const dialog = waitForSetup();
+            typeText("Ana  Bia");
+            const error = dialogChild(dialog, "profile-nickname-error");
+            tryVerify(() => error.visible);
+            compare(error.text, invalidNickname);
+            const continueButton = dialogChild(dialog, "profile-continue");
+            verify(!continueButton.enabled, "Continue is off with an invalid nickname");
+            verify(waitForPolish(shell));
+            // At 720×520 the dialog leaves 8 px to scroll: Continue stays in the window with the error open.
+            verifyInsideWindow(continueButton);
+        }
+        tryVerify(scrollBarsSettled, 2000, "the scroll bars stopped fading");
+        verify(waitForPolish(shell));
+        shell.update();
+        verify(waitForRendering(shell.contentItem));
+        const image = grabImage(shell.contentItem);
+        compare(image.width, data.width);
+        compare(image.height, data.height);
+        const variant = data.highContrast ? "hc" : (data.dark ? "dark" : "light");
+        const artifact = driver.artifactPath("aurora-configuracoes-" + data.scene + "-" + data.width + "-" + variant + ".png");
+        if (artifact.length > 0)
+            image.save(artifact);
+        compare(driver.localPlayCount(), plays, "the captures never ask the player to play");
+        compare(localPresenter.playbackState, state, "the captures never start or stop the audio");
+    }
 }

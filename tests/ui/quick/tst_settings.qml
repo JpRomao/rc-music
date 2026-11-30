@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import MusicPlayer.M0
 
@@ -102,6 +103,16 @@ TestCase {
         Main {
             uiContract: testProductUiContract // qmllint disable unqualified
             presenter: testCase.localPresenter
+        }
+    }
+    // The product wiring with a profile and the downloads, so the captures show the five tabs.
+    Component {
+        id: productFullShellComponent
+        Main {
+            uiContract: testProductUiContract // qmllint disable unqualified
+            presenter: testCase.localPresenter
+            profile: fakeProfile
+            downloads: testCase.fakeDownloads
         }
     }
     Component {
@@ -1358,5 +1369,125 @@ TestCase {
             compare(field.displayText, entry.text);
             compare(field.contentItem.text, entry.text);
         }
+    }
+
+    // Every flickable shown under this item: the page and the lists it holds.
+    function scrollers(item, found) {
+        if (!item.visible)
+            return found;
+        if (item.flickableDirection !== undefined && item.contentY !== undefined)
+            found.push(item);
+        const items = item.children || [];
+        for (let index = 0; index < items.length; ++index)
+            scrollers(items[index], found);
+        return found;
+    }
+    // Nothing scrolls, and each bar is at rest, not fading in or out.
+    function scrollBarsSettled(): bool {
+        for (const view of scrollers(shell.contentItem, [])) {
+            if (view.moving)
+                return false;
+            const bar = view.ScrollBar.vertical;
+            if (bar && bar.contentItem && bar.contentItem.opacity !== 0 && bar.contentItem.opacity !== 1)
+                return false;
+        }
+        return true;
+    }
+    // Captures of the Settings (slice 11): General without a tray, with the reason in view, and Playback with two
+    // outputs and the room offset at +20 ms; in high contrast, General and the Downloads folder. They are evidence for
+    // visual review; no scene plays sound.
+    function test_settingsCaptures_data() {
+        const rows = [];
+        for (const scene of ["geral", "reproducao"]) {
+            for (const size of [[1440, 900], [720, 520]]) {
+                for (const dark of [false, true]) {
+                    rows.push({
+                        tag: scene + "-" + size[0] + "-" + (dark ? "dark" : "light"),
+                        scene: scene,
+                        width: size[0],
+                        height: size[1],
+                        dark: dark,
+                        highContrast: false
+                    });
+                }
+            }
+        }
+        for (const scene of ["geral", "downloads"]) {
+            rows.push({
+                tag: scene + "-1440-hc",
+                scene: scene,
+                width: 1440,
+                height: 900,
+                dark: false,
+                highContrast: true
+            });
+        }
+        return rows;
+    }
+    function test_settingsCaptures(data) {
+        const state = localPresenter.playbackState;
+        const plays = driver.localPlayCount();
+        driver.resetLocalScenario();
+        driver.setTrayAvailable(false);
+        driver.refreshLocalPlatformAvailability();
+        if (data.scene === "reproducao") {
+            verify(driver.setLocalAudioOutputs(["first", "second"], ["Saída A", "Saída B"]));
+            verify(localPresenter.setRoomOutputOffsetMs(20) || localPresenter.roomOutputOffsetMs === 20);
+        }
+        const downloads = createTemporaryObject(downloadsComponent, testCase);
+        downloads.downloadDirectoryText = "C:/Users/Bia/Música/Downloads do RC Music";
+        shell = createTemporaryObject(productFullShellComponent, null);
+        verify(shell);
+        shell.downloads = downloads;
+        shell.width = data.width;
+        shell.height = data.height;
+        shell.requestActivate();
+        tryCompare(shell, "active", true);
+        verify(localPresenter.setThemePreference(data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme) || localPresenter.themePreference === (data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme));
+        driver.setHighContrast(data.highContrast, false);
+        tryCompare(shell.uiContract, "highContrast", data.highContrast);
+        if (!data.highContrast)
+            tryCompare(shell.uiContract, "darkTheme", data.dark);
+        tryCompare(shell.contentItem, "width", data.width);
+        tryCompare(shell.contentItem, "height", data.height);
+        mouseClick(findChild(shell, "preferences"));
+        const panel = findChild(shell, "preferences-panel");
+        verify(panel);
+        tryCompare(panel, "opened", true);
+        tryCompare(panel, "compact", data.width === 720);
+        if (data.scene === "geral") {
+            const startMinimized = findChild(panel, "start-minimized");
+            tryVerify(() => startMinimized.visible);
+            verify(!startMinimized.enabled, "without a tray, start minimized is off");
+            verify(findChild(findChild(panel, "preferences-row-start-minimized"), "settings-row-description").visible, "the reason is in view");
+            verify(findChild(panel, "preferences-memory-note").visible);
+        } else if (data.scene === "reproducao") {
+            chooseTabByKeyboard(panel, "preferences-playback", 1);
+            const choice = findChild(panel, "audio-output-device");
+            tryVerify(() => choice.visible && choice.count === 3);
+            const offset = findChild(panel, "room-output-offset");
+            tryCompare(offset, "displayText", "+20 ms");
+            // At 720×520 the offset is below the fold: the focus brings it into view.
+            if (data.width === 720)
+                verifyFocusedInView(panel, offset);
+        } else {
+            chooseTabByKeyboard(panel, "preferences-downloads", 3);
+            const folder = findChild(panel, "preferences-download-directory");
+            tryVerify(() => folder.visible);
+            compare(folder.text, "C:/Users/Bia/Música/Downloads do RC Music");
+        }
+        tryVerify(scrollBarsSettled, 2000, "the scroll bars stopped fading");
+        verify(waitForPolish(shell));
+        shell.update();
+        verify(waitForRendering(shell.contentItem));
+        const image = grabImage(shell.contentItem);
+        compare(image.width, data.width);
+        compare(image.height, data.height);
+        const variant = data.highContrast ? "hc" : (data.dark ? "dark" : "light");
+        const artifact = driver.artifactPath("aurora-configuracoes-" + data.scene + "-" + data.width + "-" + variant + ".png");
+        if (artifact.length > 0)
+            image.save(artifact);
+        compare(driver.localPlayCount(), plays, "the captures never ask the player to play");
+        compare(localPresenter.playbackState, state, "the captures never start or stop the audio");
     }
 }

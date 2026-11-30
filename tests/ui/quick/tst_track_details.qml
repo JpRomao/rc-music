@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import MusicPlayer.M0
 
@@ -19,6 +20,15 @@ TestCase {
         id: localShellComponent
         Main {
             uiContract: testShellUiContract // qmllint disable unqualified
+            presenter: testLocalPlayerPresenter // qmllint disable unqualified
+        }
+    }
+
+    // The product wiring: the local presenter's theme preference drives this contract, as the app paints it.
+    Component {
+        id: productShellComponent
+        Main {
+            uiContract: testProductUiContract // qmllint disable unqualified
             presenter: testLocalPlayerPresenter // qmllint disable unqualified
         }
     }
@@ -803,5 +813,131 @@ TestCase {
         });
         shell.destroy();
         testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+    }
+
+    // Every flickable shown under this item: the page, the dialog's body and the lists they hold.
+    function scrollers(item, found) {
+        if (!item.visible)
+            return found;
+        if (item.flickableDirection !== undefined && item.contentY !== undefined)
+            found.push(item);
+        const items = item.children || [];
+        for (let index = 0; index < items.length; ++index)
+            scrollers(items[index], found);
+        return found;
+    }
+    // Nothing scrolls, and each bar is at rest, not fading in or out.
+    function scrollBarsSettled(roots) {
+        for (const root of roots) {
+            for (const view of scrollers(root, [])) {
+                if (view.moving)
+                    return false;
+                const bar = view.ScrollBar.vertical;
+                if (bar && bar.contentItem && bar.contentItem.opacity !== 0 && bar.contentItem.opacity !== 1)
+                    return false;
+            }
+        }
+        return true;
+    }
+    // Captures of the details (slice 11): the Aurora dialog with the cover, a path longer than two lines at 720, the
+    // path copied and the diagnostics open; also in high contrast. They are evidence for visual review; no scene plays
+    // sound.
+    function test_detailsCaptures_data() {
+        const rows = [];
+        for (const size of [[1440, 900], [720, 520]]) {
+            for (const dark of [false, true]) {
+                rows.push({
+                    tag: "detalhes-" + size[0] + "-" + (dark ? "dark" : "light"),
+                    width: size[0],
+                    height: size[1],
+                    dark: dark,
+                    highContrast: false
+                });
+            }
+        }
+        rows.push({
+            tag: "detalhes-1440-hc",
+            width: 1440,
+            height: 900,
+            dark: false,
+            highContrast: true
+        });
+        return rows;
+    }
+    function test_detailsCaptures(data) {
+        const driver = testScenarioDriver; // qmllint disable unqualified
+        const presenter = testLocalPlayerPresenter; // qmllint disable unqualified
+        const contract = testProductUiContract; // qmllint disable unqualified
+        const savedTheme = presenter.themePreference;
+        driver.resetLocalScenario();
+        const shell = createTemporaryObject(productShellComponent, null);
+        verify(shell);
+        try {
+            shell.width = data.width;
+            shell.height = data.height;
+            verify(presenter.setThemePreference(data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme) || presenter.themePreference === (data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme));
+            driver.setHighContrast(data.highContrast, false);
+            tryCompare(contract, "highContrast", data.highContrast);
+            if (!data.highContrast)
+                tryCompare(contract, "darkTheme", data.dark);
+            tryCompare(shell.contentItem, "width", data.width);
+            tryCompare(shell.contentItem, "height", data.height);
+            const path = "C:/Música/Lia Campos/Depois da Chuva (edição especial de aniversário, remasterizada)/Disco 1 — Gravações ao vivo no Teatro Municipal/01 Maré de Vidro (versão estendida).mp3";
+            openLocalDetails(shell, path);
+            const plays = driver.localPlayCount();
+            driver.publishArtworkLocalMetadata();
+            tryVerify(function () {
+                return presenter.hasDetailsDiagnostics && String(presenter.currentArtworkSource).length > 0;
+            });
+            const panel = openDetailsPanel(shell);
+            tryCompare(child(panel, "dialog-title"), "text", "Título controlado");
+            compare(child(panel, "details-file-path-value").text, path);
+            const toggle = child(panel, "details-diagnostics-toggle");
+            toggle.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Return);
+            compare(toggle.Accessible.checked, true);
+            tryVerify(function () {
+                return child(panel, "details-diagnostics-value").visible;
+            });
+            const copyPath = child(panel, "details-copy-path");
+            copyPath.forceActiveFocus(Qt.TabFocusReason);
+            tryVerify(function () {
+                return copyPath.activeFocus;
+            });
+            keyClick(Qt.Key_Space);
+            const copied = child(panel, "details-path-copied");
+            tryVerify(function () {
+                return copied.visible;
+            });
+            compare(driver.clipboardText(), path);
+            const scroll = child(panel, "track-details-scroll");
+            tryVerify(function () {
+                return isFullyVisibleInViewport(copyPath, scroll);
+            }, 5000, "the focused Copy path is in the dialog's view");
+            const roots = [shell.contentItem, panel.contentItem.parent];
+            tryVerify(function () {
+                return testCase.scrollBarsSettled(roots);
+            }, 2000, "the scroll bars stopped fading");
+            verify(waitForPolish(shell));
+            shell.update();
+            verify(waitForRendering(shell.contentItem));
+            const image = grabImage(shell.contentItem);
+            compare(image.width, data.width);
+            compare(image.height, data.height);
+            const variant = data.highContrast ? "hc" : (data.dark ? "dark" : "light");
+            const artifact = driver.artifactPath("aurora-configuracoes-detalhes-" + data.width + "-" + variant + ".png");
+            if (artifact.length > 0)
+                image.save(artifact);
+            compare(driver.localPlayCount(), plays, "the details never ask the player to play");
+            keyClick(Qt.Key_Escape);
+            tryVerify(function () {
+                return !panel.visible;
+            });
+        } finally {
+            presenter.setThemePreference(savedTheme);
+            driver.setHighContrast(false, false);
+            shell.destroy();
+            driver.resetLocalScenario();
+        }
     }
 }
