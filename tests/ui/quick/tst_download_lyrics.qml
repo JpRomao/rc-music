@@ -280,15 +280,32 @@ TestCase {
     function test_letrasVersionsAreSubmittedTogether() {
         backend.hasLyricsPage = true;
         shell.panel.togglePaste();
+        // The Letras page as the source is an Aurora check box.
+        const source = field("pasted-letras-source");
+        verify(source instanceof CheckBox);
+        verify(findChild(source, "check-icon"), "The Letras source is an AuroraCheckBox");
+        compare(source.text, "Usar página do Letras como origem");
         shell.panel.pasteFromLetras = true;
+        verify(source.checked);
         const content = field("pasted-content");
         content.text = "Original";
         prepareVersion(0);
         const add = field("stage-version");
+        const undo = field("undo-staged-version");
+        const staged = field("staged");
+        compare(add.kind, AuroraButton.Tonal);
+        compare(add.text, "Colar outra versão");
+        verify(!staged.visible);
         verify(add.enabled);
         add.clicked();
         compare(content.text, "");
         compare(backend.batchCalls, 0);
+        verify(staged.visible);
+        compare(staged.text, "Prontas para salvar: 1");
+        verify(undo.visible);
+        compare(undo.kind, AuroraButton.Quiet);
+        compare(undo.text, "Editar a última adicionada");
+        compare(field("save").text, "Salvar versões");
         verify(!field("dismiss").enabled);
         shell.panel.close();
         tryCompare(shell.panel, "opened", false);
@@ -298,6 +315,14 @@ TestCase {
         content.text = "Tradução";
         prepareVersion(2);
         field("language").text = "pt";
+        press(add);
+        compare(staged.text, "Prontas para salvar: 2");
+        compare(backend.batchCalls, 0);
+        // Taking the last one back keeps it in the draft, which is saved with the batch.
+        press(undo);
+        compare(staged.text, "Prontas para salvar: 1");
+        compare(content.text, "Tradução");
+        compare(field("language").text, "pt");
         shell.panel.saveVersion();
         compare(backend.batchCalls, 1);
         compare(backend.submittedToken, "request-a");
@@ -531,29 +556,112 @@ TestCase {
         verify(!field("save").enabled);
         compare(backend.saveCalls, 0);
     }
+    function recoveryAction(suffix) {
+        const action = findChild(field("recovery"), "download-lyrics-recovery-" + suffix);
+        verify(action !== null, "The recovery notice exposes " + suffix);
+        return action;
+    }
+    function confirmationButton(suffix) {
+        const button = findChild(field("discard-confirmation"), "download-lyrics-discard-confirmation-" + suffix);
+        verify(button !== null, "The discard confirmation exposes " + suffix);
+        return button;
+    }
     function test_retrySaveIsSeparateFromLookup() {
         backend.canSave = false;
         backend.canRetry = false;
         backend.canRetrySave = true;
         backend.changed();
-        const retrySave = field("retry-save");
+        const retrySave = recoveryAction("primary");
         verify(retrySave.visible && retrySave.enabled);
+        compare(retrySave.text, "Tentar salvar novamente");
         press(retrySave);
         compare(backend.retrySaveCalls, 1);
         compare(backend.retryCalls, 0);
         compare(backend.saveCalls, 0);
     }
+    function test_recoveryNoticeCarriesRetryAndDiscard() {
+        const notice = field("recovery");
+        const status = field("status");
+        verify(!notice.visible);
+        verify(status.visible);
+        backend.canRetrySave = true;
+        backend.pendingDiscardToken = "draft-a";
+        backend.changed();
+        verify(notice.visible);
+        compare(notice.tone, AuroraNotice.Warning);
+        compare(notice.text, backend.statusText);
+        verify(!status.visible, "The notice carries the status");
+        const primary = recoveryAction("primary");
+        const secondary = recoveryAction("secondary");
+        verify(primary.visible && primary.enabled);
+        compare(primary.text, "Tentar salvar novamente");
+        compare(primary.kind, AuroraButton.Primary);
+        verify(secondary.visible);
+        compare(secondary.text, "Descartar alterações…");
+        compare(secondary.kind, AuroraButton.Tonal);
+        // The notice holds the only primary action.
+        compare(primaryButtons(), ["download-lyrics-recovery-primary"]);
+        press(secondary);
+        const confirmation = field("discard-confirmation");
+        tryCompare(confirmation, "opened", true);
+        verify(confirmation.destructive);
+        compare(findChild(confirmation, "dialog-title").text, "Descartar alterações?");
+        compare(findChild(confirmation, "confirm-consequence").text, "O áudio e as versões já salvas continuam. Você pode seguir revisando.");
+        const confirm = confirmationButton("confirm");
+        compare(confirm.text, "Descartar alterações");
+        compare(confirm.kind, AuroraButton.DangerFilled);
+        verify(confirm.enabled);
+        press(confirmationButton("cancel"));
+        tryCompare(confirmation, "visible", false);
+        compare(backend.discardCalls, 0);
+        compare(backend.retrySaveCalls, 0);
+        // Without a retry, discarding is the primary action and nothing is secondary.
+        backend.canRetrySave = false;
+        backend.changed();
+        verify(notice.visible);
+        compare(primary.text, "Descartar alterações…");
+        verify(!secondary.visible);
+        // Without a draft to discard either, the notice leaves and the status comes back.
+        backend.pendingDiscardToken = "";
+        verify(!notice.visible);
+        verify(status.visible);
+    }
+    function test_staleDiscardConfirmationIsRevoked() {
+        backend.pendingDiscardToken = "draft-a";
+        const primary = recoveryAction("primary");
+        press(primary);
+        const confirmation = field("discard-confirmation");
+        tryCompare(confirmation, "opened", true);
+        const confirm = confirmationButton("confirm");
+        verify(confirm.enabled);
+        backend.pendingDiscardToken = "draft-b";
+        verify(!confirm.enabled, "A newer draft revokes the confirmation at once");
+        confirm.Accessible.pressAction();
+        confirmation.confirmed();
+        compare(backend.discardCalls, 0);
+        tryCompare(confirmation, "visible", false);
+        compare(backend.discardCalls, 0);
+        tryCompare(primary, "activeFocus", true);
+        // The newer draft needs its own confirmation.
+        press(primary);
+        tryCompare(confirmation, "opened", true);
+        press(confirmationButton("confirm"));
+        tryCompare(confirmation, "visible", false);
+        compare(backend.discardCalls, 1);
+        compare(backend.submittedDiscardToken, "draft-b");
+        compare(backend.dismissCalls, 0);
+    }
     function test_discardDraftRequiresKeyboardConfirmationAndKeepsReviewOpen() {
-        const discard = field("discard");
+        const discard = recoveryAction("primary");
         verify(!discard.visible && !discard.enabled);
         backend.pendingDiscardToken = "draft-a";
         verify(discard.visible && discard.enabled);
-        compare(discard.Accessible.name, "Descartar tentativa");
+        compare(discard.Accessible.name, "Descartar alterações…");
         discard.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Return);
         const confirmation = field("discard-confirmation");
-        const cancel = field("discard-cancel");
-        const confirm = field("discard-confirm");
+        const cancel = confirmationButton("cancel");
+        const confirm = confirmationButton("confirm");
         tryCompare(confirmation, "opened", true);
         tryCompare(cancel, "activeFocus", true);
         keyClick(Qt.Key_Return);
@@ -561,6 +669,7 @@ TestCase {
         tryCompare(discard, "activeFocus", true);
         compare(backend.discardCalls, 0);
         keyClick(Qt.Key_Return);
+        tryCompare(confirmation, "opened", true);
         tryCompare(cancel, "activeFocus", true);
         keyClick(Qt.Key_Tab);
         tryCompare(confirm, "activeFocus", true);
@@ -576,9 +685,9 @@ TestCase {
     }
     function test_staleDraftConfirmationCannotDiscard(data) {
         backend.pendingDiscardToken = "draft-a";
-        press(field("discard"));
+        press(recoveryAction("primary"));
         const confirmation = field("discard-confirmation");
-        const confirm = field("discard-confirm");
+        const confirm = confirmationButton("confirm");
         tryCompare(confirmation, "opened", true);
         switch (data.change) {
         case "new draft":
@@ -628,8 +737,16 @@ TestCase {
         verify(!field("save").enabled);
         verify(!field("search").enabled);
         verify(!field("dismiss").enabled);
-        verify(!field("retry-save").enabled);
+        verify(!field("recovery").visible);
         verify(field("close").enabled);
+        // A save to retry shows the notice, but its action waits while the backend is busy.
+        backend.canRetrySave = true;
+        backend.changed();
+        verify(field("recovery").visible);
+        const retrySave = recoveryAction("primary");
+        verify(!retrySave.enabled);
+        retrySave.Accessible.pressAction();
+        compare(backend.retrySaveCalls, 0);
         compare(backend.retryCalls, 0);
         compare(backend.saveCalls, 0);
         compare(backend.dismissCalls, 0);
@@ -879,9 +996,16 @@ TestCase {
         verify(save.enabled);
         compare(primaryButtons(), ["download-lyrics-save"]);
         press(field("close-recording-search"));
-        // Pasting hides the search: saving the pasted lyrics is the primary action.
+        // Pasting hides the search: an empty draft has nothing to save, so nothing is primary.
         shell.panel.togglePaste();
         verify(!search.visible);
+        verify(!save.enabled);
+        compare(primaryButtons(), []);
+        compare(save.kind, AuroraButton.Tonal);
+        // Once the pasted draft can be saved, saving is the only primary action.
+        field("pasted-content").text = "Synthetic verse";
+        prepareVersion(0);
+        verify(save.enabled);
         compare(primaryButtons(), ["download-lyrics-save"]);
     }
     function test_recordingsAndFormatsAreChoices() {
@@ -961,8 +1085,9 @@ TestCase {
         compare(formats.currentIndex, -1);
         verify(!preview.visible);
     }
-    function test_dialogFitsTheMinimumWindowAndItsFormCanScroll() {
+    function verifyFitsTheWindow() {
         const panel = shell.panel;
+        verify(waitForPolish(shell));
         const position = panel.contentItem.mapToItem(shell.contentItem, 0, 0);
         verify(position.x >= 0 && position.y >= 0);
         verify(panel.width <= shell.width);
@@ -972,6 +1097,87 @@ TestCase {
         const scroll = field("scroll");
         verify(scroll.clip);
         verify(scroll.contentHeight > scroll.availableHeight, "All form controls remain reachable by scrolling");
+    }
+    // The item (or the frame it shows) lies inside the window and, in the body, inside the visible part of the scroll.
+    function verifyInView(item) {
+        verify(waitForPolish(shell));
+        const shown = item.revealItem ? item.revealItem : item;
+        const top = scenePoint(shown, 0, 0);
+        const label = item.objectName + " is in view";
+        verify(top.x >= -0.5 && top.y >= -0.5, label);
+        verify(top.x + shown.width <= shell.width + 0.5 && top.y + shown.height <= shell.height + 0.5, label);
+        const scroll = field("scroll");
+        if (shell.panel.contains(scroll, item)) {
+            const view = scenePoint(scroll, 0, 0);
+            verify(top.y >= view.y - 0.5 && top.y + shown.height <= view.y + scroll.height + 0.5, label);
+        }
+    }
+    function test_dialogFitsTheMinimumWindowAndItsFormCanScroll() {
+        verifyFitsTheWindow();
         compare(field("save").text, "Salvar como nova versão");
+        // Pasting with the Letras batch still fits, and every part of it scrolls into view.
+        backend.hasLyricsPage = true;
+        shell.panel.togglePaste();
+        shell.panel.pasteFromLetras = true;
+        field("pasted-content").text = "Original";
+        prepareVersion(0);
+        press(field("stage-version"));
+        compare(field("staged").text, "Prontas para salvar: 1");
+        verifyFitsTheWindow();
+        for (const suffix of ["pasted-content", "pasted-letras-source", "version-name", "kind", "staged", "stage-version", "undo-staged-version"]) {
+            const item = field(suffix);
+            verify(item.visible, suffix + " is shown");
+            shell.panel.reveal(item);
+            verifyInView(item);
+        }
+        compare(field("save").text, "Salvar versões");
+    }
+    // Tabs once per expected stop from the ×, checking each stop and that it is in view.
+    function verifyTabOrder(expected) {
+        shell.panel.closeItem.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => shell.panel.closeItem.activeFocus);
+        const stops = [];
+        for (let index = 0; index < expected.length; ++index) {
+            keyClick(Qt.Key_Tab);
+            // A list holds the focus on its cursor row, which shows the ring: the stop is the control that owns it.
+            const focused = shell.activeFocusItem;
+            let item = focused;
+            while (item && !item.objectName.startsWith("download-lyrics-"))
+                item = item.parent;
+            verify(item, "The focus stays on a control of the dialog");
+            stops.push(item.objectName);
+            verifyInView(focused);
+        }
+        compare(stops, expected);
+    }
+    function test_tabFollowsTheVisualOrder() {
+        // Search mode, with the recovery notice, the Letras page and a version ready to save.
+        backend.hasLyricsPage = true;
+        backend.canRetrySave = true;
+        backend.pendingDiscardToken = "draft-a";
+        backend.changed();
+        prepareVersion(0);
+        verify(field("save").enabled);
+        verifyTabOrder(["download-lyrics-recovery-primary", "download-lyrics-recovery-secondary", "download-lyrics-title", "download-lyrics-artist", "download-lyrics-search", "download-lyrics-paste", "download-lyrics-open-letras-page", "download-lyrics-search-recordings", "download-lyrics-candidates", "download-lyrics-preview", "download-lyrics-version-name", "download-lyrics-language", "download-lyrics-script", "download-lyrics-kind", "download-lyrics-dismiss", "download-lyrics-save", "download-lyrics-close"]);
+    }
+    function test_tabFollowsTheVisualOrderWhilePastingABatch() {
+        backend.hasLyricsPage = true;
+        shell.panel.togglePaste();
+        tryVerify(() => field("pasted-content").activeFocus);
+        shell.panel.pasteFromLetras = true;
+        // Before the batch, the source can still change.
+        field("pasted-content").text = "Original";
+        prepareVersion(0);
+        verifyTabOrder(["download-lyrics-paste", "download-lyrics-open-letras-page", "download-lyrics-pasted-content", "download-lyrics-pasted-letras-source", "download-lyrics-version-name", "download-lyrics-language", "download-lyrics-script", "download-lyrics-kind", "download-lyrics-stage-version", "download-lyrics-dismiss", "download-lyrics-save", "download-lyrics-close"]);
+        // With a batch, going back, the source and finishing wait; a ready draft can join the batch.
+        press(field("stage-version"));
+        field("pasted-content").text = "Romaji";
+        prepareVersion(1);
+        verifyTabOrder(["download-lyrics-open-letras-page", "download-lyrics-pasted-content", "download-lyrics-version-name", "download-lyrics-language", "download-lyrics-script", "download-lyrics-kind", "download-lyrics-stage-version", "download-lyrics-save", "download-lyrics-close"]);
+        // An empty draft can take the last one back instead.
+        field("pasted-content").text = "";
+        field("version-name").text = "";
+        field("kind").currentIndex = -1;
+        verifyTabOrder(["download-lyrics-open-letras-page", "download-lyrics-pasted-content", "download-lyrics-version-name", "download-lyrics-language", "download-lyrics-script", "download-lyrics-kind", "download-lyrics-undo-staged-version", "download-lyrics-save", "download-lyrics-close"]);
     }
 }

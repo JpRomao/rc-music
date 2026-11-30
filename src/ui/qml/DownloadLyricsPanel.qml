@@ -7,7 +7,8 @@ import MusicPlayer.M0
 
 // A letra de uma faixa baixada: busca, resultados em lista, colar e o lote do Letras. O × só fecha a prévia, sem
 // concluir a revisão; quem abriu recebe o foco de volta pelo restoreFocusItem.
-// Um botão principal por vez: salvar quando há o que salvar (ou no modo colar), senão buscar.
+// Um botão principal por vez: a ação do aviso de recuperação enquanto ele está à vista; senão salvar, quando há o
+// que salvar, ou buscar.
 AuroraDialog {
     id: root
     LyricsText {
@@ -33,6 +34,8 @@ AuroraDialog {
     property string draftToken: ""
     property var discardTarget: null
     property bool discardRevoked: false
+    // O botão do aviso que abriu a confirmação de descarte; o foco volta a ele.
+    property Item discardOpener: null
     readonly property bool requestCurrent: requestOwner !== null && requestOwner === backend && previewToken.length > 0 && requestOwner.hasRequest && requestOwner.requestToken === previewToken
     readonly property bool actionsCurrent: opened && enabled && requestCurrent
     readonly property string pendingDiscardToken: requestCurrent && !requestOwner.busy && typeof requestOwner.pendingDiscardToken === "string" ? requestOwner.pendingDiscardToken : ""
@@ -61,6 +64,7 @@ AuroraDialog {
     readonly property bool metadataVisible: pasteMode || recordingMode || !protectedLyrics
     readonly property bool retrySaveShown: requestCurrent && requestOwner.canRetrySave === true
     readonly property bool discardShown: pendingDiscardToken.length > 0
+    readonly property bool recoveryShown: retrySaveShown || discardShown
     // Já há o que salvar: salvar vira a ação principal, e a busca fica tonal.
     readonly property bool saveReady: versionFieldsEditable && (pasteMode ? draftReady || (stagedVersions.length > 0 && draftEmpty) : versionKind.length > 0 && nameField.text.trim().length > 0 && (recordingMode ? recordingSaveReady : metadataCurrent && requestOwner?.canSave === true && selectedCandidate !== null))
     // A faixa do pedido, abaixo do título.
@@ -76,7 +80,7 @@ AuroraDialog {
     scrollObjectName: "download-lyrics-scroll"
     // O foco volta a restoreFocusItem quando o diálogo fecha.
     restoresFocus: false
-    initialFocusItem: pasteMode ? pastedField : titleField.input
+    initialFocusItem: pasteMode ? pastedField.input : titleField.input
     focus: true
     popupType: Popup.Item
 
@@ -198,7 +202,7 @@ AuroraDialog {
         Qt.callLater(function () {
             if (!root.actionsCurrent || root.requestOwner !== owner || root.previewToken !== token)
                 return;
-            const target = root.pasteMode ? pastedField : titleField.input;
+            const target = root.pasteMode ? pastedField.input : titleField.input;
             if (target.visible && target.enabled)
                 target.forceActiveFocus(Qt.TabFocusReason);
         });
@@ -217,10 +221,10 @@ AuroraDialog {
             return;
         stagedVersions = stagedVersions.concat([pastedVersion()]);
         resetPastedForm();
-        pastedField.forceActiveFocus(Qt.TabFocusReason);
+        pastedField.input.forceActiveFocus(Qt.TabFocusReason);
     }
     function resetPastedForm() {
-        pastedField.clear();
+        pastedField.text = "";
         nameField.text = "";
         languageField.text = "";
         scriptField.text = "";
@@ -247,10 +251,15 @@ AuroraDialog {
             requestOwner.saveCandidate(selectedCandidate.index, version.name, version.language, version.script, version.kind);
         }
     }
-    function openDiscardConfirmation() {
-        if (!discardButton.enabled || discardConfirmation.visible)
+    function retrySave() {
+        if (actionsCurrent && !requestOwner.busy && requestOwner.canRetrySave === true)
+            requestOwner.retrySave();
+    }
+    function openDiscardConfirmation(opener) {
+        if (!actionsCurrent || !discardShown || discardConfirmation.visible)
             return;
         discardRevoked = false;
+        discardOpener = opener;
         discardTarget = {
             owner: requestOwner,
             requestToken: previewToken,
@@ -329,11 +338,35 @@ AuroraDialog {
         });
     }
 
+    // A recuperação de um salvamento que falhou: o aviso leva o status e as ações; o status abaixo some.
+    AuroraNotice {
+        id: recoveryNotice
+        contract: root.contract
+        controlId: "download-lyrics-recovery"
+        width: parent ? parent.width : implicitWidth
+        visible: root.recoveryShown
+        tone: AuroraNotice.Warning
+        text: root.requestCurrent ? root.requestOwner.statusText : ""
+        primaryActionText: root.retrySaveShown ? lyricsText.retryKeep : lyricsText.discardAttempt
+        secondaryActionText: root.retrySaveShown && root.discardShown ? lyricsText.discardAttempt : ""
+        primaryButton.enabled: root.actionsCurrent && (root.retrySaveShown ? !root.requestOwner.busy && root.requestOwner.canRetrySave === true : root.discardShown)
+        onPrimaryTriggered: {
+            if (root.retrySaveShown)
+                root.retrySave();
+            else
+                root.openDiscardConfirmation(recoveryNotice.primaryButton);
+        }
+        // O botão secundário não é exposto pelo aviso: quem abriu é quem tinha o foco.
+        onSecondaryTriggered: {
+            if (root.retrySaveShown && root.discardShown)
+                root.openDiscardConfirmation(null);
+        }
+    }
     // O estado do pedido.
     Text {
         objectName: "download-lyrics-status"
         width: parent ? parent.width : implicitWidth
-        visible: text.length > 0
+        visible: !root.recoveryShown && text.length > 0
         text: root.requestCurrent ? root.requestOwner.statusText : ""
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
@@ -342,36 +375,6 @@ AuroraDialog {
         font.pixelSize: root.contract.typeBody
         Accessible.role: Accessible.StaticText
         Accessible.name: text
-    }
-    // Tentar de novo ou descartar um salvamento que falhou.
-    RowLayout {
-        width: parent ? parent.width : implicitWidth
-        visible: root.retrySaveShown || root.discardShown
-        spacing: 16
-        AccessibleTransportButton {
-            id: retrySaveButton
-            objectName: "download-lyrics-retry-save"
-            contract: root.contract
-            text: lyricsText.retryKeep
-            visible: root.retrySaveShown
-            enabled: root.actionsCurrent && !root.requestOwner.busy && root.requestOwner.canRetrySave
-            onClicked: {
-                if (enabled && root.actionsCurrent)
-                    root.requestOwner.retrySave();
-            }
-        }
-        AccessibleTransportButton {
-            id: discardButton
-            objectName: "download-lyrics-discard"
-            contract: root.contract
-            text: lyricsText.discardAttempt
-            visible: root.discardShown
-            enabled: visible && root.actionsCurrent
-            onClicked: root.openDiscardConfirmation()
-        }
-        Item {
-            Layout.fillWidth: true
-        }
     }
     // Título e artista da busca: duas colunas com o diálogo na largura toda, uma quando a janela o estreita.
     GridLayout {
@@ -422,7 +425,7 @@ AuroraDialog {
             id: searchButton
             contract: root.contract
             controlId: "download-lyrics-search"
-            kind: root.saveReady ? AuroraButton.Tonal : AuroraButton.Primary
+            kind: root.saveReady || root.recoveryShown ? AuroraButton.Tonal : AuroraButton.Primary
             iconName: "search"
             text: lyricsText.search
             visible: !root.pasteMode
@@ -675,28 +678,41 @@ AuroraDialog {
         text: lyricsText.pastedLyricsOrLrc
         visible: root.pasteMode
     }
-    LyricsInput {
+    AuroraTextArea {
         id: pastedField
-        objectName: "download-lyrics-pasted-content"
+        contract: root.contract
+        controlId: "download-lyrics-pasted-content"
+        label: lyricsText.pastedLyricsOrLrc
         width: parent ? parent.width : implicitWidth
+        visibleLines: 8
+        wraps: true
         visible: root.pasteMode
         enabled: root.actionsCurrent
         readOnly: !root.pasteAvailable
         placeholderText: lyricsText.pasteHint
-        Accessible.name: lyricsText.pastedLyricsOrLrc
-        KeyNavigation.priority: KeyNavigation.BeforeItem
-        KeyNavigation.tab: pageSource.enabled ? pageSource : nameField.input
+
+        Binding {
+            target: pastedField.input
+            property: "textFormat"
+            value: TextEdit.PlainText
+        }
     }
-    PreferenceToggle {
+    AuroraCheckBox {
         id: pageSource
-        width: parent ? parent.width : implicitWidth
         contract: root.contract
         controlId: "download-lyrics-pasted-letras-source"
+        width: parent ? parent.width : implicitWidth
         text: lyricsText.useLetrasOrigin
-        value: root.pasteFromLetras
         visible: root.pasteMode && root.hasLyricsPage
         enabled: visible && root.versionFieldsEditable && root.stagedVersions.length === 0
-        onValueEdited: checked => root.pasteFromLetras = checked
+        onToggled: root.pasteFromLetras = checked
+
+        // A caixinha segue a escolha, que salvar desfaz.
+        Binding {
+            target: pageSource
+            property: "checked"
+            value: root.pasteFromLetras
+        }
     }
     // A nova versão: nome, idioma, escrita e o tipo, que nunca é deduzido.
     ColumnLayout {
@@ -780,31 +796,43 @@ AuroraDialog {
         }
     }
     // O lote do Letras: versões coladas uma após a outra e salvas juntas.
-    FieldLabel {
+    Text {
+        objectName: "download-lyrics-staged"
         width: parent ? parent.width : implicitWidth
         visible: root.pasteMode && root.stagedVersions.length > 0
-        text: lyricsText.stagedVersions.arg(root.stagedVersions.map(version => version.name).join(", "))
+        text: lyricsText.stagedVersions.arg(root.stagedVersions.length)
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        color: root.contract.textSecondaryColor
+        font.family: root.contract.bodyFontFamily
+        font.pixelSize: root.contract.typeBody
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
     }
-    RowLayout {
+    Flow {
         width: parent ? parent.width : implicitWidth
         visible: root.pasteMode && root.hasLyricsPage && root.pasteFromLetras
-        spacing: 16
-        AccessibleTransportButton {
+        spacing: 8
+        AuroraButton {
             id: stageButton
-            objectName: "download-lyrics-stage-version"
             contract: root.contract
+            controlId: "download-lyrics-stage-version"
+            kind: AuroraButton.Tonal
             text: lyricsText.pasteAnother
             enabled: visible && root.versionFieldsEditable && root.draftReady && root.stagedVersions.length < 15
             onClicked: root.stageVersion()
         }
-        AccessibleTransportButton {
+        AuroraButton {
             id: undoStageButton
-            objectName: "download-lyrics-undo-staged-version"
             contract: root.contract
+            controlId: "download-lyrics-undo-staged-version"
+            kind: AuroraButton.Quiet
             text: lyricsText.editLastAdded
             visible: root.stagedVersions.length > 0
             enabled: visible && root.versionFieldsEditable && root.draftEmpty
             onClicked: {
+                if (!enabled || !root.actionsCurrent)
+                    return;
                 const last = root.stagedVersions[root.stagedVersions.length - 1];
                 root.stagedVersions = root.stagedVersions.slice(0, -1);
                 pastedField.text = last.content;
@@ -812,11 +840,8 @@ AuroraDialog {
                 languageField.text = last.language;
                 scriptField.text = last.script;
                 kindField.currentIndex = root.versionKinds.indexOf(last.kind);
-                pastedField.forceActiveFocus(Qt.TabFocusReason);
+                pastedField.input.forceActiveFocus(Qt.TabFocusReason);
             }
-        }
-        Item {
-            Layout.fillWidth: true
         }
     }
 
@@ -837,7 +862,7 @@ AuroraDialog {
             id: saveButton
             contract: root.contract
             controlId: "download-lyrics-save"
-            kind: root.saveReady || root.pasteMode ? AuroraButton.Primary : AuroraButton.Tonal
+            kind: root.saveReady ? AuroraButton.Primary : AuroraButton.Tonal
             text: root.pasteMode && root.stagedVersions.length > 0 ? lyricsText.keepVersions : lyricsText.keepAsNew
             enabled: root.saveReady
             onClicked: root.saveVersion()
@@ -853,100 +878,37 @@ AuroraDialog {
         font.pixelSize: root.contract.typeBody
         Accessible.ignored: true
     }
-    component LyricsInput: TextArea {
-        id: input
-        height: 180
-        textFormat: TextEdit.PlainText
-        selectByMouse: true
-        activeFocusOnTab: visible && enabled
-        wrapMode: TextEdit.Wrap
-        color: root.contract.textPrimaryColor
-        placeholderTextColor: root.contract.textSecondaryColor
-        selectionColor: root.contract.accentColor
-        selectedTextColor: root.contract.accentTextColor
-        Accessible.id: objectName
-        background: Rectangle {
-            color: root.contract.surfaceColor
-            radius: root.contract.radiusSmall
-            border.width: input.activeFocus ? 3 : 1
-            border.color: input.activeFocus ? root.contract.focusColor : root.contract.borderColor
-        }
-    }
-    Popup {
+    // Descartar o salvamento que falhou: a confirmação se revoga se o alvo muda e devolve o foco a quem a abriu.
+    AuroraConfirmDialog {
         id: discardConfirmation
-        objectName: "download-lyrics-discard-confirmation"
-        parent: root.parent
-        anchors.centerIn: parent
-        width: Math.min(root.width, 480)
-        height: discardContent.implicitHeight + padding * 2
-        padding: root.contract.spacingUnit * 3
-        closePolicy: Popup.CloseOnEscape
-        modal: true
-        dim: false
-        focus: true
-        popupType: Popup.Item
-        onOpened: cancelDiscardButton.forceActiveFocus(Qt.TabFocusReason)
+        contract: root.contract
+        controlId: "download-lyrics-discard-confirmation"
+        destructive: true
+        question: lyricsText.confirmDiscardAttempt
+        consequence: lyricsText.discardAttemptAdvice
+        confirmText: lyricsText.abandon
+        confirmEnabled: root.discardTargetCurrent && !root.discardRevoked
+        // A resposta do backend decide se fecha; o foco volta pelo onClosed.
+        closesOnConfirm: false
+        restoresFocus: false
+        onAboutToShow: {
+            if (!root.discardOpener)
+                root.discardOpener = previousFocus;
+        }
+        onConfirmed: root.confirmDiscard()
         onClosed: {
             const target = root.discardTarget;
+            const opener = root.discardOpener;
             root.discardTarget = null;
+            root.discardOpener = null;
             Qt.callLater(function () {
                 if (!root.actionsCurrent || target === null || root.requestOwner !== target.owner || root.previewToken !== target.requestToken || discardConfirmation.visible)
                     return;
-                const focusItem = discardButton.enabled ? discardButton : root.pasteMode ? pastedField : titleField.input;
+                const firstField = root.pasteMode ? pastedField.input : titleField.input;
+                const focusItem = opener && opener.visible && opener.enabled ? opener : firstField;
                 if (focusItem.visible && focusItem.enabled)
                     focusItem.forceActiveFocus(Qt.TabFocusReason);
             });
-        }
-        background: Rectangle {
-            color: root.contract.surfaceRaisedColor
-            radius: root.contract.radiusMedium
-            border.width: root.contract.highContrast ? 2 : 1
-            border.color: root.contract.borderColor
-        }
-        contentItem: ColumnLayout {
-            id: discardContent
-            spacing: root.contract.spacingUnit * 2
-            Accessible.role: Accessible.Dialog
-            Accessible.name: lyricsText.discardAttemptTitle
-            FieldLabel {
-                text: lyricsText.confirmDiscardAttempt
-                color: root.contract.textPrimaryColor
-                font.bold: true
-            }
-            Text {
-                Layout.fillWidth: true
-                text: lyricsText.discardAttemptAdvice
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
-                color: root.contract.textPrimaryColor
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Item {
-                    Layout.fillWidth: true
-                }
-                AccessibleTransportButton {
-                    id: cancelDiscardButton
-                    objectName: "download-lyrics-discard-cancel"
-                    contract: root.contract
-                    text: lyricsText.cancel
-                    KeyNavigation.tab: confirmDiscardButton
-                    KeyNavigation.backtab: confirmDiscardButton
-                    onClicked: discardConfirmation.close()
-                }
-                AccessibleTransportButton {
-                    id: confirmDiscardButton
-                    objectName: "download-lyrics-discard-confirm"
-                    contract: root.contract
-                    text: lyricsText.discardAttempt
-                    enabled: root.discardTargetCurrent && !root.discardRevoked
-                    KeyNavigation.tab: cancelDiscardButton
-                    KeyNavigation.backtab: cancelDiscardButton
-                    onClicked: root.confirmDiscard()
-                }
-            }
         }
     }
 }
