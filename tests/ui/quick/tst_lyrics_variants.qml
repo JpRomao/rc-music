@@ -1026,6 +1026,9 @@ TestCase {
         const saved = lastCall("saveCurrent");
         compare(saved.args[0], "Original guardada");
         compare(saved.args[5], "local-1");
+        // Salvar letra atual came from the top ⋯: the focus goes back there.
+        tryCompare(findChild(shell, "lyrics-variant-form"), "visible", false);
+        tryCompare(findChild(shell, "lyrics-variant-more"), "activeFocus", true);
     }
     function test_reviewsGeneratedRomajiBeforeSavingIt() {
         backend.canGenerateRomaji = true;
@@ -1046,6 +1049,9 @@ TestCase {
         content.text = "[00:01.000]Nihon-go";
         mouseClick(findChild(shell, "lyrics-variant-submit"));
         compare(lastCall("saveRomaji").args.join("|"), "romaji-token|Romaji|[00:01.000]Nihon-go");
+        // Gerar romaji came from the top ⋯: the focus goes back there.
+        tryCompare(form, "visible", false);
+        tryCompare(findChild(shell, "lyrics-variant-more"), "activeFocus", true);
         compare(presenter.currentOccurrenceId, playing);
         compare(presenter.playbackState, PlayerPresenter.Playing);
     }
@@ -1521,6 +1527,11 @@ TestCase {
         form.close();
         tryCompare(form, "visible", false);
         compare(lastCall("cancelEdit").args[0], "edit-9007199254740993");
+        // The focus goes back to the list, with the cursor on the edited version, not on the one in use.
+        const list = findChild(shell, "lyrics-variants-list");
+        tryCompare(list, "activeFocus", true);
+        compare(list.currentIndex, 2);
+        compare(backend.selectedVariantId, "1");
 
         chooseRowAction(2, "lyrics-variant-remove");
         const confirmation = openedConfirmation();
@@ -1675,6 +1686,8 @@ TestCase {
         tryCompare(name, "activeFocus", true);
         keyClick(Qt.Key_Escape);
         tryCompare(findChild(shell, "lyrics-variant-form"), "visible", false);
+        // Adicionar versão opened the form: the focus goes back to it.
+        tryCompare(findChild(shell, "lyrics-variant-add"), "activeFocus", true);
         compare(presenter.playbackState, PlayerPresenter.Playing);
         keyClick(Qt.Key_Escape);
         tryCompare(findChild(shell, "lyrics-variants-panel"), "visible", false);
