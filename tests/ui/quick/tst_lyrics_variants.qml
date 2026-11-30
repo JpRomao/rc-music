@@ -10,6 +10,14 @@ TestCase {
     readonly property PlayerPresenter presenter: testLocalPlayerPresenter // qmllint disable unqualified
     readonly property var backend: lyricsBackend
     property var shell
+    SignalSpy {
+        id: versionsChosen
+        signalName: "chosen"
+    }
+    SignalSpy {
+        id: versionsMore
+        signalName: "moreRequested"
+    }
     QtObject {
         id: lyricsBackend
         property string title: "Test song"
@@ -396,6 +404,148 @@ TestCase {
         compare(backend.calls.filter(call => call.action === "select").length, 0);
         compare(backend.selectedVariantId, "");
         verify(dialog.opened);
+    }
+    // The deepest visible item of `item` under a point of `item`; a clipping item hides what lies outside it.
+    function deepestAt(item, x, y) {
+        const inside = item.contains(Qt.point(x, y));
+        if (item.clip && !inside)
+            return null;
+        // Paint order: by z, then by place among the children.
+        const children = Array.from(item.children).map((child, index) => ({
+                    child: child,
+                    index: index
+                })).sort((a, b) => a.child.z - b.child.z || a.index - b.index).map(entry => entry.child);
+        for (let index = children.length - 1; index >= 0; --index) {
+            const child = children[index];
+            if (!child.visible || child.opacity === 0)
+                continue;
+            const local = item.mapToItem(child, x, y);
+            const found = deepestAt(child, local.x, local.y);
+            if (found)
+                return found;
+        }
+        return inside ? item : null;
+    }
+    // True when `item` or one of its ancestors up to `top` takes the keyboard focus: a control, not padding or a label.
+    function inControl(item, top) {
+        for (let node = item; node && node !== top; node = node.parent) {
+            if (node.activeFocusOnTab || (node.focusPolicy !== undefined && node.focusPolicy !== Qt.NoFocus))
+                return true;
+        }
+        return false;
+    }
+    function clipOf(item) {
+        let node = item.parent;
+        while (node && !node.clip)
+            node = node.parent;
+        return node;
+    }
+    // A point of the stacked dialog, in its overlay, that lies over a shown row of the versions list and lands on an
+    // item `wanted` accepts.
+    function pointOverVersions(dialog, wanted) {
+        const versions = findChild(shell, "lyrics-variants-list");
+        const viewport = clipOf(versions);
+        const box = dialog.contentItem.parent;
+        const overlay = dialog.parent;
+        for (let index = 0; index < versions.count; ++index) {
+            const row = versions.rowAt(index);
+            if (!row)
+                continue;
+            for (let y = 1; y < row.height; y += 2) {
+                for (let x = 1; x < row.width; x += 4) {
+                    const point = row.mapToItem(overlay, x, y);
+                    if (!versions.contains(versions.mapFromItem(overlay, point.x, point.y)) || !viewport.contains(viewport.mapFromItem(overlay, point.x, point.y)))
+                        continue;
+                    const local = box.mapFromItem(overlay, point.x, point.y);
+                    if (!box.contains(local))
+                        continue;
+                    const item = deepestAt(box, local.x, local.y);
+                    if (item && wanted(item, box))
+                        return point;
+                }
+            }
+        }
+        return null;
+    }
+    // A left click, and a right one unless `leftOnly`, at `point` of the stacked dialog choose nothing below and open
+    // no version menu. A field keeps its right click for its own edit menu.
+    function clickLeavesVersionsAlone(dialog, point, what, leftOnly) {
+        verify(point, what + " lies over a version row");
+        const versions = findChild(shell, "lyrics-variants-list");
+        const selected = versions.selectedKey;
+        const variant = backend.selectedVariantId;
+        versionsChosen.target = versions;
+        versionsChosen.clear();
+        versionsMore.target = versions;
+        versionsMore.clear();
+        mouseClick(dialog.parent, point.x, point.y);
+        if (!leftOnly)
+            mouseClick(dialog.parent, point.x, point.y, Qt.RightButton);
+        verify(waitForPolish(shell));
+        compare(versionsChosen.count, 0, what + ": no version is chosen below");
+        compare(versionsMore.count, 0, what + ": no version menu is asked for below");
+        verify(!findChild(shell, "lyrics-variant-row-menu").visible, what + ": no version menu opens below");
+        compare(versions.selectedKey, selected, what + ": the marked version stays");
+        compare(backend.selectedVariantId, variant, what + ": the version in use stays");
+        compare(backend.calls.filter(call => call.action === "select").length, 0, what + ": nothing is selected below");
+        verify(dialog.opened, what + ": the stacked dialog stays open");
+    }
+    function isText(item, box) {
+        return item.text !== undefined && String(item.text).length > 0 && !inControl(item, box);
+    }
+    function isPadding(item, box) {
+        return item.text === undefined && !inControl(item, box);
+    }
+    // The search lies over the versions list: a click on its hint, a label, its padding or a format stays in it.
+    function test_clickingTheSearchLeavesTheVersionsBelowAlone() {
+        shell.height = 900;
+        openPanel();
+        const dialog = openManagerSearch();
+        mouseClick(findChild(shell, "lyrics-query-submit"));
+        backend.recordingSearchBusy = false;
+        backend.recordingCandidates = [
+            {
+                id: "9",
+                title: "Match 1",
+                artist: "Result artist",
+                durationMs: 123000,
+                album: "Result album",
+                formats: [
+                    {
+                        label: "Sincronizada"
+                    },
+                    {
+                        label: "Texto simples"
+                    }
+                ]
+            }
+        ];
+        const recordings = findChild(shell, "lyrics-recording-choice");
+        tryVerify(() => recordings.visible && recordings.rows.length === 1);
+        recordings.chosen(0, recordings.rows[0].key);
+        const hint = findChild(shell, "lyrics-recording-hint");
+        const format = findChild(shell, "lyrics-recording-format");
+        tryVerify(() => hint.visible && format.visible);
+        verify(waitForPolish(shell));
+        clickLeavesVersionsAlone(dialog, pointOverVersions(dialog, item => item === hint), "the hint");
+        clickLeavesVersionsAlone(dialog, pointOverVersions(dialog, (item, box) => isText(item, box) && item.text === "Formato da letra"), "the format label");
+        clickLeavesVersionsAlone(dialog, pointOverVersions(dialog, isPadding), "the padding");
+        const option = findChild(format, "lyrics-recording-format-1");
+        clickLeavesVersionsAlone(dialog, pointOverVersions(dialog, item => dialog.contains(option, item)), "a format option");
+        compare(format.currentIndex, 1);
+        const preview = findChild(shell, "lyrics-recording-preview");
+        tryVerify(() => preview.visible);
+        verify(waitForPolish(shell));
+        clickLeavesVersionsAlone(dialog, pointOverVersions(dialog, item => dialog.contains(preview, item) && inControl(item, dialog.contentItem.parent)), "the preview", true);
+    }
+    // The version form lies over the versions list: a click on a label or its padding stays in it.
+    function test_clickingTheVersionFormLeavesTheVersionsBelowAlone() {
+        openAddForm();
+        const form = findChild(shell, "lyrics-variant-form");
+        tryCompare(form, "opened", true);
+        clickLeavesVersionsAlone(form, pointOverVersions(form, isText), "a label");
+        clickLeavesVersionsAlone(form, pointOverVersions(form, isPadding), "the padding");
+        clickLeavesVersionsAlone(form, pointOverVersions(form, inControl), "a field", true);
     }
     function test_queueManagerSearchSurvivesPlaybackAdvanceAndRetryDoesNotQueryAgain() {
         backend.queuedLyricsMetadata = {

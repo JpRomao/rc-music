@@ -86,6 +86,82 @@ TestCase {
             }
         }
     }
+    // A dialog over another, each over a tap area: the window's and the lower dialog's count their taps.
+    Component {
+        id: pressHostComponent
+        Window {
+            id: pressHost
+            property alias lower: lowerDialog
+            property alias upper: upperDialog
+            property alias choice: upperChoice
+            property alias label: upperLabel
+            property alias field: upperField
+            property int windowTaps: 0
+            property int lowerTaps: 0
+            property int lowerHeldTaps: 0
+            width: 960
+            height: 640
+            visible: true
+            color: testCase.contract.canvasColor
+            Item {
+                anchors.fill: parent
+                TapHandler {
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onTapped: ++pressHost.windowTaps
+                }
+            }
+            AuroraDialog {
+                id: lowerDialog
+                contract: testCase.contract
+                controlId: "lower"
+                title: "Embaixo"
+                preferredWidth: 800
+                // One tap area that waits for the drag threshold and one that holds the press, as a row does.
+                Item {
+                    objectName: "lower-taps"
+                    implicitWidth: 700
+                    implicitHeight: 360
+                    TapHandler {
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onTapped: ++pressHost.lowerTaps
+                    }
+                    TapHandler {
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: ++pressHost.lowerHeldTaps
+                    }
+                }
+            }
+            AuroraDialog {
+                id: upperDialog
+                contract: testCase.contract
+                controlId: "upper"
+                title: "Em cima"
+                preferredWidth: 400
+                Text {
+                    id: upperLabel
+                    objectName: "upper-label"
+                    text: "Formato"
+                }
+                AuroraTextField {
+                    id: upperField
+                    contract: testCase.contract
+                    controlId: "upper-field"
+                    label: "Nome"
+                    text: "Texto para selecionar"
+                }
+                AuroraSegmented {
+                    id: upperChoice
+                    contract: testCase.contract
+                    controlId: "upper-choice"
+                    label: "Formato"
+                    options: ["Um", "Dois"]
+                    currentIndex: -1
+                    onActivated: index => currentIndex = index
+                }
+            }
+        }
+    }
     // Two dialogs, the inner one opened from a control of the outer, and two controls outside both.
     Component {
         id: stackedHostComponent
@@ -308,6 +384,63 @@ TestCase {
         return h;
     }
 
+    function openPressHost(stacked) {
+        const h = createTemporaryObject(pressHostComponent, testCase);
+        verify(h);
+        verify(waitForRendering(h.contentItem));
+        if (stacked) {
+            h.lower.open();
+            tryVerify(() => h.lower.opened);
+        }
+        h.upper.open();
+        tryVerify(() => h.upper.opened);
+        verify(waitForPolish(h.contentItem));
+        return h;
+    }
+    // Left and right clicks on an option, a label and the padding of the upper dialog, each over the tap areas below.
+    function clickTheUpperDialog(h, stacked) {
+        const option = findChild(h.choice, "upper-choice-1");
+        const spots = [[option, option.width / 2, option.height / 2, "an option"], [h.label, 2, h.label.height / 2, "a label"], [h.label, h.label.width + 24, h.label.height / 2, "the padding"]];
+        const lowerArea = child(h.lower, "lower-taps");
+        for (const [item, x, y, what] of spots) {
+            if (stacked)
+                verify(lowerArea.contains(item.mapToItem(lowerArea, x, y)), what + " lies over the dialog below");
+            mouseClick(item, x, y);
+            mouseClick(item, x, y, Qt.RightButton);
+            compare(h.lowerTaps, 0, what + ": the dialog below is not tapped");
+            compare(h.lowerHeldTaps, 0, what + ": the dialog below does not take the press");
+            compare(h.windowTaps, 0, what + ": the window is not tapped");
+            verify(h.upper.opened, what + ": the dialog stays open");
+        }
+        compare(h.choice.currentIndex, 1);
+    }
+    function test_stackedDialogKeepsItsClicks() {
+        clickTheUpperDialog(openPressHost(true), true);
+    }
+    function test_dialogKeepsItsClicksFromTheWindow() {
+        clickTheUpperDialog(openPressHost(false), false);
+    }
+    // The guard leaves the dialog its own pointer: a drag selects text in a field; the wheel and the bar scroll a tall
+    // body.
+    function test_dialogKeepsTextSelectionAndScrolling() {
+        const h = openPressHost(true);
+        const input = h.field.input;
+        mouseDrag(input, 4, input.height / 2, input.width - 8, 0);
+        verify(input.selectedText.length > 0, "a drag selects the field's text");
+        compare(h.lowerHeldTaps + h.lowerTaps + h.windowTaps, 0);
+        const tall = openDialog({
+            tallContent: true
+        });
+        const view = child(tall.dialog, "dialog-scroll").contentItem;
+        const block = child(tall.dialog, "body-block");
+        compare(view.contentY, 0);
+        mouseWheel(block, block.width / 2, 200, 0, -120);
+        tryVerify(() => view.contentY > 0, 2000, "the wheel over the body scrolls it");
+        view.contentY = 0;
+        const bar = child(tall.dialog, "dialog-scrollbar");
+        mouseDrag(bar, bar.width / 2, 8, 0, 120);
+        tryVerify(() => view.contentY > 0, 2000, "dragging the bar scrolls the body");
+    }
     function test_controlIdNamesTheDialog() {
         const h = openForm();
         compare(h.dialog.objectName, "form");

@@ -144,6 +144,15 @@ Dialog {
             contract: dialog.contract
             radius: parent.radius
         }
+        // Uma pressão no diálogo fica nele. Um controle feito de handler, como uma opção da chave, aceita o ponto sem
+        // segurá-lo; sem esta guarda, a pressão seguiria até os handlers de baixo: do diálogo de baixo ou da janela.
+        // A guarda segura o ponto que ninguém do diálogo segurou e não o cede a handler nenhum; os controles e a
+        // rolagem do diálogo, que pegam o ponto antes ou o tomam como item, seguem iguais.
+        TapHandler {
+            acceptedButtons: Qt.AllButtons
+            gesturePolicy: TapHandler.WithinBounds
+            grabPermissions: PointerHandler.ApprovesTakeOverByItems
+        }
     }
 
     // Cabecalho e rodape vivem dentro do conteudo, nao nas areas do Dialog.

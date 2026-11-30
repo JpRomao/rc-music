@@ -220,18 +220,14 @@ ListView {
             id: hover
             enabled: row.listEnabled
         }
-        // The press stays with the row: a passive grab would let it reach a list in a dialog below this one, which
-        // would choose there too.
         TapHandler {
             id: tap
             enabled: row.listEnabled
-            gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: root.choose(row.index, Qt.MouseFocusReason)
         }
         TapHandler {
             enabled: row.listEnabled
             acceptedButtons: Qt.RightButton
-            gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: root.requestMore(row.index, false)
         }
 
