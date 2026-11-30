@@ -201,6 +201,8 @@ TestCase {
     }
     function init() {
         driver.resetLocalScenario();
+        backend.title = "Test song";
+        backend.artist = "Artist";
         backend.openQueuedManager = null;
         backend.closeQueuedManager = null;
         backend.queuedRomajiSource = null;
@@ -243,7 +245,8 @@ TestCase {
                 script: "Jpan",
                 source: "<i>Local source</i>",
                 kind: "original",
-                generated: false
+                generated: false,
+                synchronized: true
             },
             {
                 id: "9007199254740993",
@@ -252,7 +255,8 @@ TestCase {
                 script: "Latn",
                 source: "User",
                 kind: "romanized",
-                generated: true
+                generated: true,
+                synchronized: false
             }
         ];
         backend.calls = [];
@@ -283,6 +287,9 @@ TestCase {
             const found = findChild(shell, "lyrics-variant-search-lrclib");
             return found && found.visible && found.enabled;
         }, 5000, "Versões da letra oferece busca no LRCLIB");
+        const panel = findChild(shell, "lyrics-variants-panel");
+        tryCompare(panel, "opened", true);
+        verify(waitForPolish(shell));
         const action = findChild(shell, "lyrics-variant-search-lrclib");
         mouseClick(action);
         const dialog = findChild(shell, "lyrics-query-dialog");
@@ -427,7 +434,7 @@ TestCase {
         mouseClick(versions);
         const panel = findChild(shell, "lyrics-variants-panel");
         verify(panel);
-        tryCompare(panel, "visible", true);
+        tryCompare(panel, "opened", true);
         verify(waitForPolish(shell));
         return panel;
     }
@@ -437,9 +444,83 @@ TestCase {
         list.positionViewAtIndex(index, ListView.Contain);
         verify(waitForPolish(shell));
         tryVerify(function () {
-            return list.itemAtIndex(index) !== null;
+            return list.rowAt(index) !== null;
         });
-        return list.itemAtIndex(index);
+        return list.rowAt(index);
+    }
+    function menuItem(menu, name) {
+        for (let index = 0; index < menu.count; ++index) {
+            const entry = menu.itemAt(index);
+            if (entry && entry.objectName === name)
+                return entry;
+        }
+        return null;
+    }
+    function moreMenu() {
+        const menu = findChild(shell, "lyrics-variants-more-menu");
+        verify(menu, "the versions have a more menu");
+        return menu;
+    }
+    // The ⋯ beside Adicionar versão, then one of its items; the item acts once the menu has closed.
+    function openMoreMenu() {
+        const more = findChild(shell, "lyrics-variant-more");
+        tryVerify(() => more.visible && more.enabled);
+        // The ⋯ may have just appeared: click it once the row of actions is laid out.
+        verify(waitForPolish(shell));
+        mouseClick(more);
+        const menu = moreMenu();
+        tryCompare(menu, "opened", true);
+        return menu;
+    }
+    function chooseMoreAction(name) {
+        const menu = openMoreMenu();
+        const item = menuItem(menu, name);
+        verify(item, name);
+        tryVerify(() => item.visible && item.enabled, 5000, name + " is available");
+        mouseClick(item);
+        tryCompare(menu, "visible", false);
+    }
+    // The ⋯ of a version shows with the pointer over its row.
+    function openRowMenu(index) {
+        const row = rowAt(index);
+        verify(row.moreButton, "row " + index + " has more actions");
+        mouseMove(row, row.width / 2, row.height / 2);
+        tryCompare(row.moreButton, "visible", true);
+        mouseClick(row.moreButton);
+        const menu = findChild(shell, "lyrics-variant-row-menu");
+        verify(menu, "the versions have a row menu");
+        tryCompare(menu, "opened", true);
+        return menu;
+    }
+    function chooseRowAction(index, name) {
+        const menu = openRowMenu(index);
+        const item = menuItem(menu, name);
+        verify(item && item.visible && item.enabled, name);
+        mouseClick(item);
+        tryCompare(menu, "visible", false);
+    }
+    function openedConfirmation() {
+        const confirmation = findChild(shell, "lyrics-variant-confirm");
+        verify(confirmation);
+        tryCompare(confirmation, "opened", true);
+        return confirmation;
+    }
+    function inConfirmation(confirmation, name) {
+        const found = findChild(confirmation.contentItem, name);
+        verify(found, name);
+        return found;
+    }
+    function findByText(item, text) {
+        if (!item)
+            return null;
+        if (item.text === text && item.visible)
+            return item;
+        for (let index = 0; index < item.children.length; ++index) {
+            const found = findByText(item.children[index], text);
+            if (found)
+                return found;
+        }
+        return null;
     }
     function lastCall(action) {
         verify(backend.calls.length > 0);
@@ -593,8 +674,13 @@ TestCase {
         compare(presenter.playbackState, state);
         compare(presenter.currentOccurrenceId, current);
         compare(shell.windowShortcutsEnabled, false);
-        compare(panel.contentItem.Accessible.role, Accessible.Dialog);
-        compare(panel.contentItem.Accessible.name, "Versões da letra");
+        // The Aurora dialog is a Dialog in the native accessibility tree, named by its heading.
+        const dialogAccessible = driver.accessibleSnapshot(panel.contentItem.parent);
+        verify(dialogAccessible.valid);
+        compare(dialogAccessible.role, Accessible.Dialog);
+        const heading = findChild(panel.contentItem, "dialog-title");
+        compare(heading.Accessible.role, Accessible.Heading);
+        compare(heading.Accessible.name, "Versões da letra");
         const label = findChild(rowAt(1), "lyrics-variant-name");
         compare(label.text, "<b>日本語 Original</b>");
         compare(label.textFormat, Text.PlainText);
@@ -625,9 +711,11 @@ TestCase {
         keyClick(Qt.Key_Space);
         compare(lastCall("select").args, ["off"]);
         verify(list.currentItem.Accessible.selected);
-        verify(!findChild(shell, "lyrics-variant-save-current").enabled);
-        verify(!findChild(shell, "lyrics-variant-edit").enabled);
-        verify(!findChild(shell, "lyrics-variant-remove").enabled);
+        verify(!menuItem(moreMenu(), "lyrics-variant-save-current").enabled);
+        // Sem letra is no saved version: it has no ⋯, and the menu key opens nothing.
+        compare(list.currentItem.moreButton, null);
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        verify(!findChild(shell, "lyrics-variant-row-menu").visible);
         verify(!findChild(shell, "lyrics-online-candidates").visible);
         compare(presenter.playbackState, PlayerPresenter.Playing);
         compare(presenter.currentOccurrenceId, playing);
@@ -896,16 +984,16 @@ TestCase {
         compare(findChild(shell, "lyrics-variants-list").count, 1);
         tryVerify(() => rowAt(0) !== null);
         rowAt(0).Accessible.pressAction();
-        tryCompare(findChild(shell, "lyrics-variant-edit"), "enabled", true);
-        mouseClick(findChild(shell, "lyrics-variant-edit"));
+        chooseRowAction(0, "lyrics-variant-edit");
         tryCompare(findChild(shell, "lyrics-variant-form"), "visible", true);
         compare(lastCall("prepareManagerEdit").args.join("|"), "queue-manager|queued-1");
         mouseClick(findChild(shell, "lyrics-variant-submit"));
         tryCompare(findChild(shell, "lyrics-variant-form"), "visible", false);
         compare(lastCall("saveEdit").args[0], "queue-edit");
-        mouseClick(findChild(shell, "lyrics-variant-remove"));
-        verify(findChild(shell, "lyrics-variant-confirm-text").text.includes(menu.title));
-        mouseClick(findChild(shell, "lyrics-variant-confirm-submit"));
+        chooseRowAction(0, "lyrics-variant-remove");
+        const confirmation = openedConfirmation();
+        verify(inConfirmation(confirmation, "confirm-consequence").text.includes(menu.title));
+        mouseClick(inConfirmation(confirmation, "lyrics-variant-confirm-confirm"));
         compare(lastCall("removeManager").args.join("|"), "queue-manager|queued-1");
         compare(backend.selectedVariantId, "");
         compare(presenter.currentOccurrenceId, playing);
@@ -930,7 +1018,7 @@ TestCase {
     }
     function test_savingCurrentLyricsDoesNotAskForReplacementText() {
         openPanel();
-        mouseClick(findChild(shell, "lyrics-variant-save-current"));
+        chooseMoreAction("lyrics-variant-save-current");
         tryCompare(findChild(shell, "lyrics-variant-form"), "visible", true);
         findChild(shell, "lyrics-variant-name-input").text = "Original guardada";
         compare(findChild(shell, "lyrics-variant-content-input").visible, false);
@@ -944,9 +1032,7 @@ TestCase {
         backend.romajiSourceRevision = "jp-1";
         const playing = presenter.currentOccurrenceId;
         openPanel();
-        const button = findChild(shell, "lyrics-variant-generate-romaji");
-        verify(button && button.enabled);
-        mouseClick(button);
+        chooseMoreAction("lyrics-variant-generate-romaji");
         compare(lastCall("generateRomaji").args.length, 0);
         const form = findChild(shell, "lyrics-variant-form");
         compare(form.visible, false);
@@ -990,11 +1076,13 @@ TestCase {
         const menu = openQueueVariantMenu();
         menu.action.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Return);
+        // The manager opens once the queue menu has closed; only then its rows are the queued track's.
+        const panel = findChild(shell, "lyrics-variants-panel");
+        tryVerify(() => panel.managingQueue && panel.opened, 5000, "the queue manager opened");
         tryVerify(() => rowAt(0) !== null);
         rowAt(0).Accessible.pressAction();
-        const button = findChild(shell, "lyrics-variant-generate-romaji");
-        tryCompare(button, "enabled", true);
-        mouseClick(button);
+        compare(panel.selectedId, "queued-japanese");
+        chooseMoreAction("lyrics-variant-generate-romaji");
         compare(lastCall("generateQueuedRomaji").args.join("|"), "queue-manager|queued-japanese");
         backend.romajiDraftReady("queue-romaji", "[00:01.000]Nihongo");
         const form = findChild(shell, "lyrics-variant-form");
@@ -1033,7 +1121,7 @@ TestCase {
             } else {
                 compare(findChild(shell, "lyrics-line-current").text, "Letra sincronizada");
             }
-            mouseClick(findChild(shell, "lyrics-variant-save-current"));
+            chooseMoreAction("lyrics-variant-save-current");
             const form = findChild(shell, "lyrics-variant-form");
             tryCompare(form, "visible", true);
             const name = "Resultado " + index;
@@ -1061,7 +1149,7 @@ TestCase {
         verify(preview);
         compare(choice.visible, false);
         compare(preview.visible, false);
-        compare(findChild(shell, "lyrics-variant-save-current").enabled, true);
+        compare(menuItem(moreMenu(), "lyrics-variant-save-current").enabled, true);
         showOnlineCandidates();
         tryCompare(choice, "visible", true);
         mouseClick(rowAt(1));
@@ -1077,7 +1165,7 @@ TestCase {
     function test_newOnlineSearchCannotRetargetAnOpenSaveForm() {
         showOnlineCandidates();
         openPanel();
-        mouseClick(findChild(shell, "lyrics-variant-save-current"));
+        chooseMoreAction("lyrics-variant-save-current");
         const form = findChild(shell, "lyrics-variant-form");
         tryCompare(form, "visible", true);
         findChild(shell, "lyrics-variant-name-input").text = "Resposta antiga";
@@ -1091,21 +1179,30 @@ TestCase {
     }
     function test_removalRequiresConfirmationOfTheSameVariant() {
         backend.selectedVariantId = "1";
+        backend.title = "";
         openPanel();
-        mouseClick(findChild(shell, "lyrics-variant-remove"));
+        chooseRowAction(1, "lyrics-variant-remove");
         compare(backend.calls.length, 0);
-        const confirm = findChild(shell, "lyrics-variant-confirm-submit");
+        const confirmation = openedConfirmation();
+        const confirm = inConfirmation(confirmation, "lyrics-variant-confirm-confirm");
         verify(confirm.visible && confirm.enabled);
-        compare(findChild(shell, "lyrics-variant-confirm").contentItem.Accessible.role, Accessible.Dialog);
+        compare(confirm.text, "Excluir versão");
+        const dialogAccessible = driver.accessibleSnapshot(confirmation.contentItem.parent);
+        verify(dialogAccessible.valid);
+        compare(dialogAccessible.role, Accessible.Dialog);
+        const question = inConfirmation(confirmation, "dialog-title");
+        compare(question.Accessible.role, Accessible.Heading);
+        compare(question.text, "Excluir a versão “<b>日本語 Original</b>”?");
+        compare(question.textFormat, Text.PlainText);
+        // Without a track title the body names only the version.
+        compare(inConfirmation(confirmation, "confirm-consequence").text, "A versão “<b>日本語 Original</b>” será excluída. O áudio e as outras versões continuam.");
         mouseClick(confirm);
         compare(lastCall("remove").args[0], "1");
     }
     function test_editSavedVersionUsesCapturedTokenAndPreservesTimesByDefault() {
         backend.selectedVariantId = "1";
         openPanel();
-        const edit = findChild(shell, "lyrics-variant-edit");
-        verify(edit && edit.enabled);
-        mouseClick(edit);
+        chooseRowAction(1, "lyrics-variant-edit");
         const form = findChild(shell, "lyrics-variant-form");
         tryCompare(form, "visible", true);
         compare(lastCall("prepareEdit").args[0], "1");
@@ -1128,8 +1225,7 @@ TestCase {
     function test_editSavedVersionCanCreateCopyAndCancelWhenTargetChanges() {
         backend.selectedVariantId = "1";
         openPanel();
-        const edit = findChild(shell, "lyrics-variant-edit");
-        mouseClick(edit);
+        chooseRowAction(1, "lyrics-variant-edit");
         const form = findChild(shell, "lyrics-variant-form");
         tryCompare(form, "visible", true);
         const timing = findChild(shell, "lyrics-variant-timing-input");
@@ -1143,7 +1239,7 @@ TestCase {
         compare(lastCall("saveEdit").args.slice(5), ["[00:02.00]Saved verse", true, true]);
         tryCompare(form, "visible", false);
 
-        mouseClick(edit);
+        chooseRowAction(1, "lyrics-variant-edit");
         tryCompare(form, "visible", true);
         backend.selectedVariantId = "9007199254740993";
         tryCompare(form, "visible", false);
@@ -1155,10 +1251,11 @@ TestCase {
     function test_changedSelectionCannotRedirectAConfirmedRemoval() {
         backend.selectedVariantId = "1";
         openPanel();
-        mouseClick(findChild(shell, "lyrics-variant-remove"));
+        chooseRowAction(1, "lyrics-variant-remove");
+        const confirm = inConfirmation(openedConfirmation(), "lyrics-variant-confirm-confirm");
+        verify(confirm.enabled);
         backend.selectedVariantId = "9007199254740993";
         wait(0);
-        const confirm = findChild(shell, "lyrics-variant-confirm-submit");
         verify(!confirm.enabled);
         confirm.Accessible.pressAction();
         compare(backend.calls.length, 0);
@@ -1190,19 +1287,24 @@ TestCase {
         backend.variantsCanEdit = false;
         openPanel();
         compare(findChild(shell, "lyrics-variant-add").enabled, false);
-        compare(findChild(shell, "lyrics-variant-save-current").enabled, false);
+        compare(menuItem(moreMenu(), "lyrics-variant-save-current").enabled, false);
         backend.variantsBusy = false;
         backend.variantsHasPendingChange = true;
         backend.variantsCanRetrySave = true;
-        const retry = findChild(shell, "lyrics-variant-retry");
-        const reload = findChild(shell, "lyrics-variant-reload");
+        const retry = findChild(shell, "lyrics-variants-recovery-primary");
+        const reload = findChild(shell, "lyrics-variants-recovery-secondary");
         tryCompare(retry, "visible", true);
+        tryCompare(reload, "visible", true);
         verify(waitForPolish(shell));
         compare(retry.enabled, true);
+        compare(retry.text, "Tentar salvar novamente");
+        compare(reload.text, "Recarregar do disco…");
         verify(retry.width > 0 && retry.height > 0);
+        verify(reload.width > 0 && reload.height > 0);
         const retryPosition = retry.mapToItem(shell.contentItem, 0, 0);
         const reloadPosition = reload.mapToItem(shell.contentItem, 0, 0);
-        verify(retryPosition.x + retry.width <= reloadPosition.x, "Retry and reload actions must occupy separate targets");
+        const apart = retryPosition.x + retry.width <= reloadPosition.x || reloadPosition.x + reload.width <= retryPosition.x || retryPosition.y + retry.height <= reloadPosition.y || reloadPosition.y + reload.height <= retryPosition.y;
+        verify(apart, "Retry and reload actions must occupy separate targets");
         mouseClick(retry);
         lastCall("retry");
     }
@@ -1211,9 +1313,14 @@ TestCase {
         backend.variantsHasPendingChange = true;
         backend.variantsCanRetrySave = true;
         openPanel();
-        mouseClick(findChild(shell, "lyrics-variant-reload"));
+        mouseClick(findChild(shell, "lyrics-variants-recovery-secondary"));
         compare(backend.calls.length, 0);
-        mouseClick(findChild(shell, "lyrics-variant-confirm-submit"));
+        const confirmation = openedConfirmation();
+        compare(inConfirmation(confirmation, "dialog-title").text, "Recarregar as versões salvas?");
+        compare(inConfirmation(confirmation, "confirm-consequence").text, "As alterações não salvas serão descartadas e as versões serão lidas novamente do disco. Se o salvamento já tiver sido concluído sem aviso, recarregar não o desfaz.");
+        const confirm = inConfirmation(confirmation, "lyrics-variant-confirm-confirm");
+        compare(confirm.text, "Recarregar");
+        mouseClick(confirm);
         lastCall("reload");
     }
     function test_clearingTheQueueKeepsPendingRecoveryAccessibleWithoutClaimingADiskReload() {
@@ -1232,21 +1339,20 @@ TestCase {
         mouseClick(review);
         tryCompare(panel, "visible", true);
         verify(waitForPolish(shell));
-        mouseClick(findChild(shell, "lyrics-variant-retry"));
+        mouseClick(findChild(shell, "lyrics-variants-recovery-primary"));
         lastCall("retry");
-        const abandon = findChild(shell, "lyrics-variant-reload");
-        compare(abandon.text, "Abandonar alteração");
+        const abandon = findChild(shell, "lyrics-variants-recovery-secondary");
+        compare(abandon.text, "Descartar alterações…");
         compare(abandon.enabled, true);
         mouseClick(abandon);
         compare(backend.calls.length, 1); // Abandonment still needs confirmation.
-        const confirmation = findChild(shell, "lyrics-variant-confirm");
-        tryCompare(confirmation, "visible", true);
-        compare(confirmation.contentItem.Accessible.name, "Abandonar alteração pendente");
-        const prompt = findChild(shell, "lyrics-variant-confirm-text");
-        verify(prompt.text.indexOf("Não há faixa selecionada para recarregar") >= 0);
-        verify(prompt.text.indexOf("gravação sem confirmação pode já ter sido efetivada") >= 0);
-        const submit = findChild(shell, "lyrics-variant-confirm-submit");
-        compare(submit.text, "Abandonar");
+        const confirmation = openedConfirmation();
+        compare(inConfirmation(confirmation, "dialog-title").text, "Descartar alterações?");
+        const prompt = inConfirmation(confirmation, "confirm-consequence");
+        verify(prompt.text.indexOf("Nenhuma faixa está selecionada para recarregar") >= 0);
+        verify(prompt.text.indexOf("se parte delas já tiver sido gravada") >= 0);
+        const submit = inConfirmation(confirmation, "lyrics-variant-confirm-confirm");
+        compare(submit.text, "Descartar alterações");
         mouseClick(submit);
         lastCall("reload");
     }
@@ -1257,20 +1363,311 @@ TestCase {
         mouseClick(rowAt(1));
         compare(lastCall("select").args[0], "1");
     }
+    // Tab from the × around the dialog: every stop is brought into the body's view, inside the window.
+    function tabStopsInView(panel) {
+        const close = findChild(panel.contentItem, "lyrics-variant-close");
+        const view = findChild(panel.contentItem, "lyrics-variants-scroll").contentItem;
+        close.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(close, "activeFocus", true);
+        const stops = [];
+        for (let step = 0; step < 16; ++step) {
+            const item = shell.activeFocusItem;
+            verify(item, "a stop holds the focus");
+            if (step > 0 && item === close)
+                return stops;
+            // A row of the list holds the focus for the list; the stop is the named control.
+            let stop = item;
+            while (stop.objectName.length === 0 && stop.parent)
+                stop = stop.parent;
+            stops.push(stop.objectName);
+            verify(waitForPolish(shell));
+            const corner = item.mapToItem(shell.contentItem, 0, 0);
+            verify(corner.x >= 0 && corner.y >= 0 && corner.x + item.width <= shell.width && corner.y + item.height <= shell.height, item.objectName + " inside the window");
+            if (item !== close) {
+                const shown = item.mapToItem(view, 0, 0);
+                verify(shown.y >= -0.5 && shown.y + item.height <= view.height + 0.5, item.objectName + " in the body's view");
+            }
+            keyClick(Qt.Key_Tab);
+        }
+        fail("Tab never came back to the ×");
+        return stops;
+    }
     function test_minimumWindowContainsThePanelAndScrollableEditor() {
+        backend.variants = Array.from({
+            length: 16
+        }, (_, index) => ({
+                    id: String(index + 1),
+                    name: "Version " + index,
+                    language: "ja",
+                    script: "Latn",
+                    source: "",
+                    kind: "romanized",
+                    generated: false,
+                    synchronized: index % 2 === 0
+                }));
+        backend.variantsHasPendingChange = true;
+        backend.variantsCanRetrySave = true;
         const panel = openPanel();
-        const panelTop = panel.contentItem.mapToItem(shell.contentItem, -panel.leftPadding, -panel.topPadding);
+        compare(findChild(shell, "lyrics-variants-list").count, 18);
+        verify(findChild(shell, "lyrics-variants-recovery").visible);
+        const panelTop = panel.background.mapToItem(shell.contentItem, 0, 0);
         verify(panelTop.x >= 0 && panelTop.y >= 0);
         verify(panelTop.x + panel.width <= shell.width);
         verify(panelTop.y + panel.height <= shell.height);
-        mouseClick(findChild(shell, "lyrics-variant-add"));
+        compare(tabStopsInView(panel).join(","), "lyrics-variant-close,lyrics-variants-recovery-primary,lyrics-variants-recovery-secondary,lyrics-variant-search-lrclib,lyrics-variant-add,lyrics-variant-more");
+        backend.variantsHasPendingChange = false;
+        backend.variantsCanRetrySave = false;
+        tryVerify(() => !findChild(shell, "lyrics-variants-recovery").visible);
+        compare(tabStopsInView(panel).join(","), "lyrics-variant-close,lyrics-variant-search-lrclib,lyrics-variant-add,lyrics-variant-more,lyrics-variants-list");
+        verify(panelTop.y + panel.height <= shell.height);
+        // The Tab walk left the body scrolled to the list: bring Adicionar versão back into view first.
+        const add = findChild(shell, "lyrics-variant-add");
+        add.forceActiveFocus(Qt.TabFocusReason);
+        verify(waitForPolish(shell));
+        mouseClick(add);
         const form = findChild(shell, "lyrics-variant-form");
+        tryCompare(form, "opened", true);
+        verify(waitForPolish(shell));
         verify(form.height <= shell.height);
         const scroll = findChild(shell, "lyrics-variant-form-scroll");
         verify(scroll && scroll.visible);
         const submit = findChild(shell, "lyrics-variant-submit");
         const submitTop = submit.mapToItem(shell.contentItem, 0, 0);
         verify(submitTop.y >= 0 && submitTop.y + submit.height <= shell.height);
+    }
+    function test_versionsHeaderActionsAndHint() {
+        backend.canGenerateRomaji = true;
+        backend.romajiSourceRevision = "jp-1";
+        const panel = openPanel();
+        compare(findChild(panel.contentItem, "dialog-eyebrow").text, "Letra");
+        compare(findChild(panel.contentItem, "dialog-title").text, "Versões da letra");
+        compare(findChild(panel.contentItem, "dialog-subtitle").text, "Test song · Artist");
+        const search = findChild(shell, "lyrics-variant-search-lrclib");
+        compare(search.text, "Buscar no LRCLIB");
+        compare(search.kind, AuroraButton.Tonal);
+        verify(search.compact);
+        compare(search.iconName, "search");
+        const add = findChild(shell, "lyrics-variant-add");
+        compare(add.text, "Adicionar versão");
+        compare(add.kind, AuroraButton.Tonal);
+        verify(add.compact);
+        compare(add.iconName, "plus");
+        const more = findChild(shell, "lyrics-variant-more");
+        compare(more.Accessible.name, "Mais ações");
+        compare(more.iconName, "more");
+        const menu = openMoreMenu();
+        const saveCurrent = menuItem(menu, "lyrics-variant-save-current");
+        compare(saveCurrent.text, "Salvar letra atual");
+        verify(saveCurrent.visible);
+        compare(saveCurrent.enabled, panel.canSaveCurrent);
+        verify(saveCurrent.enabled);
+        const romaji = menuItem(menu, "lyrics-variant-generate-romaji");
+        compare(romaji.text, "Gerar romaji");
+        verify(romaji.visible);
+        compare(romaji.enabled, panel.canGenerateRomaji);
+        verify(romaji.enabled);
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+        verify(panel.opened);
+        tryCompare(more, "activeFocus", true);
+        // Romaji without a source: its item hides, as the button did.
+        backend.romajiSourceRevision = "";
+        verify(!romaji.visible);
+        const hint = findChild(shell, "lyrics-variants-hint");
+        verify(hint.visible);
+        compare(hint.text, "Escolher uma versão já a usa. Editar e excluir ficam no ⋯ de cada versão (ou no botão direito).");
+        compare(hint.font.pixelSize, shell.uiContract.typeCaption);
+        // The × of the header is the only way out: the footer is gone.
+        const close = findChild(panel.contentItem, "lyrics-variant-close");
+        compare(close.iconName, "close");
+        verify(!findChild(panel.contentItem, "dialog-footer").visible);
+        verify(!findByText(findChild(panel.contentItem, "lyrics-variants-scroll"), "Fechar"), "no Fechar button in the body");
+    }
+    function test_rowsShowSyncChipsAndOnlySavedVersionsHaveMore() {
+        backend.selectedVariantId = "1";
+        openPanel();
+        const file = rowAt(0);
+        compare(file.Accessible.name, "Letra do arquivo ou da busca");
+        compare(file.Accessible.description, "");
+        compare(file.moreButton, null);
+        const original = rowAt(1);
+        compare(original.Accessible.name, "<b>日本語 Original</b> · Original · ja · Jpan · <i>Local source</i>");
+        compare(original.Accessible.description, "Sincronizada");
+        verify(findByText(original, "Sincronizada"), "the synchronized chip is shown");
+        verify(original.moreButton !== null);
+        compare(original.moreButton.Accessible.name, "Mais ações para <b>日本語 Original</b>");
+        const romaji = rowAt(2);
+        compare(romaji.Accessible.name, "Romaji · Romanizada · ja · Latn · Gerada automaticamente · User");
+        compare(romaji.Accessible.description, "Texto simples");
+        verify(findByText(romaji, "Texto simples"), "the plain text chip is shown");
+        verify(romaji.moreButton !== null);
+        const off = rowAt(3);
+        compare(off.Accessible.name, "Sem letra");
+        compare(off.Accessible.description, "");
+        compare(off.moreButton, null);
+        // With a saved version in use, the panel says how to save the loaded lyrics.
+        const panel = findChild(shell, "lyrics-variants-panel");
+        verify(findByText(panel.contentItem, "Para salvar a letra carregada, selecione “Letra do arquivo ou da busca”."));
+    }
+    function test_rowMenuActsOnItsOwnVersionAndRevokesWhenItLeaves() {
+        backend.selectedVariantId = "1";
+        openPanel();
+        chooseRowAction(2, "lyrics-variant-edit");
+        const form = findChild(shell, "lyrics-variant-form");
+        tryCompare(form, "visible", true);
+        compare(lastCall("prepareEdit").args[0], "9007199254740993");
+        compare(findChild(shell, "lyrics-variant-name-input").text, "Romaji");
+        verify(findChild(shell, "lyrics-variant-submit").enabled, "the edit of a version that is not in use can be saved");
+        form.close();
+        tryCompare(form, "visible", false);
+        compare(lastCall("cancelEdit").args[0], "edit-9007199254740993");
+
+        chooseRowAction(2, "lyrics-variant-remove");
+        const confirmation = openedConfirmation();
+        compare(inConfirmation(confirmation, "dialog-title").text, "Excluir a versão “Romaji”?");
+        compare(inConfirmation(confirmation, "confirm-consequence").text, "A versão “Romaji” sai de “Test song”. O áudio e as outras versões continuam.");
+        mouseClick(inConfirmation(confirmation, "lyrics-variant-confirm-confirm"));
+        compare(lastCall("remove").args[0], "9007199254740993");
+        tryCompare(confirmation, "visible", false);
+        compare(backend.selectedVariantId, "1");
+        verify(!backend.calls.some(call => call.action === "select"));
+
+        // The version leaves while its menu is open: the menu closes and nothing acts.
+        const versions = backend.variants.slice();
+        const calls = backend.calls.length;
+        const menu = openRowMenu(2);
+        backend.variants = [versions[0]];
+        tryCompare(menu, "visible", false);
+        compare(backend.calls.length, calls);
+
+        // The version leaves while its removal is being confirmed: the confirmation can no longer confirm.
+        backend.variants = versions;
+        chooseRowAction(2, "lyrics-variant-remove");
+        tryCompare(confirmation, "opened", true);
+        const confirm = inConfirmation(confirmation, "lyrics-variant-confirm-confirm");
+        verify(confirm.enabled);
+        backend.variants = [versions[0]];
+        tryCompare(confirm, "enabled", false);
+        confirm.Accessible.pressAction();
+        mouseClick(confirm);
+        compare(backend.calls.length, calls);
+        verify(confirmation.visible);
+        keyClick(Qt.Key_Escape);
+        tryCompare(confirmation, "visible", false);
+    }
+    function test_rightClickAndMenuKeyOpenTheRowMenuWithoutChoosing() {
+        backend.selectedVariantId = "1";
+        openPanel();
+        const list = findChild(shell, "lyrics-variants-list");
+        tryCompare(list, "activeFocus", true);
+        const row = rowAt(2);
+        mouseClick(row, row.width / 3, row.height / 2, Qt.RightButton);
+        const menu = findChild(shell, "lyrics-variant-row-menu");
+        tryCompare(menu, "opened", true);
+        compare(backend.selectedVariantId, "1");
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+        tryCompare(list, "activeFocus", true);
+        compare(list.currentIndex, 2);
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        tryCompare(menu, "opened", true);
+        compare(backend.selectedVariantId, "1");
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+        tryCompare(list, "activeFocus", true);
+        compare(backend.calls.length, 0);
+    }
+    function test_menusAndConfirmationKeepShortcutsOffAndEscapeClosesOnlyTheInnermost() {
+        backend.selectedVariantId = "1";
+        const panel = openPanel();
+        const lyricsPanel = findChild(shell, "lyrics-panel");
+        const list = findChild(shell, "lyrics-variants-list");
+        function shortcutsOff(label) {
+            compare(shell.windowShortcutsEnabled, false, label);
+            verify(panel.childDialogOpen, label);
+            verify(lyricsPanel.dialogOpen, label);
+        }
+        const topMenu = openMoreMenu();
+        shortcutsOff("top menu");
+        keyClick(Qt.Key_Space);
+        compare(presenter.playbackState, PlayerPresenter.Playing);
+        keyClick(Qt.Key_Escape);
+        tryCompare(topMenu, "visible", false);
+        verify(panel.opened);
+        tryCompare(findChild(shell, "lyrics-variant-more"), "activeFocus", true);
+
+        const rowMenu = openRowMenu(2);
+        shortcutsOff("row menu");
+        keyClick(Qt.Key_Space);
+        compare(presenter.playbackState, PlayerPresenter.Playing);
+        keyClick(Qt.Key_Escape);
+        tryCompare(rowMenu, "visible", false);
+        verify(panel.opened);
+        tryCompare(list, "activeFocus", true);
+
+        chooseRowAction(2, "lyrics-variant-remove");
+        const confirmation = openedConfirmation();
+        shortcutsOff("confirmation");
+        // The focus opens on Cancelar: Espaço answers the confirmation, never the player.
+        tryCompare(inConfirmation(confirmation, "lyrics-variant-confirm-cancel"), "activeFocus", true);
+        keyClick(Qt.Key_Space);
+        tryCompare(confirmation, "visible", false);
+        compare(presenter.playbackState, PlayerPresenter.Playing);
+        verify(panel.opened);
+        chooseRowAction(2, "lyrics-variant-remove");
+        tryCompare(confirmation, "opened", true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(confirmation, "visible", false);
+        verify(panel.opened);
+        tryCompare(list, "activeFocus", true);
+        compare(presenter.playbackState, PlayerPresenter.Playing);
+        compare(backend.calls.length, 0);
+    }
+    function test_recoveryNoticeCarriesTheRecoveryActions() {
+        backend.selectedVariantId = "1";
+        const panel = openPanel();
+        chooseRowAction(1, "lyrics-variant-remove");
+        const confirmation = openedConfirmation();
+        verify(confirmation.destructive);
+        compare(inConfirmation(confirmation, "lyrics-variant-confirm-confirm").kind, AuroraButton.DangerFilled);
+        keyClick(Qt.Key_Escape);
+        tryCompare(confirmation, "visible", false);
+
+        backend.variantsStatusText = "Outra faixa tem alterações não salvas.";
+        backend.variantsHasPendingChange = true;
+        backend.variantsCanRetrySave = true;
+        const notice = findChild(shell, "lyrics-variants-recovery");
+        tryCompare(notice, "visible", true);
+        compare(notice.tone, AuroraNotice.Warning);
+        compare(notice.text, "Outra faixa tem alterações não salvas.");
+        verify(!findChild(shell, "lyrics-variants-status").visible, "the notice carries the status");
+        const primary = findChild(shell, "lyrics-variants-recovery-primary");
+        const secondary = findChild(shell, "lyrics-variants-recovery-secondary");
+        compare(primary.text, "Tentar salvar novamente");
+        compare(primary.kind, AuroraButton.Primary);
+        verify(secondary.visible);
+        compare(secondary.text, "Recarregar do disco…");
+        backend.variantsCanRetrySave = false;
+        tryCompare(primary, "text", "Recarregar do disco…");
+        verify(!secondary.visible);
+        backend.variantsHasPendingChange = false;
+        tryCompare(notice, "visible", false);
+        verify(findChild(shell, "lyrics-variants-status").visible);
+        compare(findChild(shell, "lyrics-variants-status").text, "Outra faixa tem alterações não salvas.");
+
+        // Without a track there is nothing to reload: the recovery discards, and it takes the focus on opening.
+        backend.variantsHasPendingChange = true;
+        verify(presenter.clearQueue());
+        tryCompare(presenter, "hasCurrentTrack", false);
+        tryCompare(panel, "visible", false);
+        const review = findChild(shell, "lyrics-line-review");
+        tryVerify(() => review.visible && review.enabled);
+        mouseClick(review);
+        tryCompare(panel, "opened", true);
+        tryCompare(primary, "text", "Descartar alterações…");
+        verify(!secondary.visible);
+        tryCompare(primary, "activeFocus", true);
+        compare(backend.calls.length, 0);
     }
     function test_keyboardEscapeReturnsFocusAndCannotTogglePlayback() {
         openAddForm();
@@ -1317,12 +1714,13 @@ TestCase {
         tryCompare(list, "currentIndex", 3);
         keyClick(Qt.Key_Return);
         compare(lastCall("select").args[0], lastId);
+        // The list is the last stop: Tab goes around to the × of the header, then to the first action.
         keyClick(Qt.Key_Tab);
-        tryCompare(findChild(shell, "lyrics-variant-edit"), "activeFocus", true);
+        tryCompare(findChild(shell, "lyrics-variant-close"), "activeFocus", true);
         keyClick(Qt.Key_Tab);
-        tryCompare(findChild(shell, "lyrics-variant-remove"), "activeFocus", true);
+        tryCompare(findChild(shell, "lyrics-variant-search-lrclib"), "activeFocus", true);
         keyClick(Qt.Key_Tab, Qt.ShiftModifier);
-        tryCompare(findChild(shell, "lyrics-variant-edit"), "activeFocus", true);
+        tryCompare(findChild(shell, "lyrics-variant-close"), "activeFocus", true);
         keyClick(Qt.Key_Tab, Qt.ShiftModifier);
         tryCompare(list, "activeFocus", true);
         keyClick(Qt.Key_Home);

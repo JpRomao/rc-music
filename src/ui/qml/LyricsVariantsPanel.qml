@@ -6,13 +6,21 @@ import QtQuick.Dialogs as NativeDialogs
 import QtQuick.Layouts
 import MusicPlayer.M0
 
-Dialog {
+// Versões da letra: uma lista de escolha única em que a marcada é a versão em uso. Buscar no LRCLIB e Adicionar
+// versão ficam no topo, com um ⋯ para Salvar letra atual e Gerar romaji; Editar versão e Excluir versão… ficam no ⋯
+// de cada versão e no botão direito, e agem só sobre a versão da linha que abriu o menu. A recuperação de uma
+// gravação pendente é um aviso em faixa no topo do corpo.
+AuroraDialog {
     id: root
     LyricsText {
         id: lyricsText
     }
-    objectName: "lyrics-variants-panel"
-    required property ShellUiContract contract
+    ControlsText {
+        id: controlsText
+    }
+    NavigationText {
+        id: navigationText
+    }
     property var lyrics: null
     property string trackIdentity: ""
     property string queuedFeedbackText: ""
@@ -45,6 +53,22 @@ Dialog {
     property var confirmOwner: null
     property string confirmTrack: ""
     property var confirmTarget: null
+    // Quem abriu a confirmação (o botão do aviso ou a lista): o foco volta a ele.
+    property Item confirmOpener: null
+    // A versão da linha que abriu o menu da linha, com o dono e a faixa daquele momento.
+    property var menuTarget: null
+    property var menuOwner: null
+    property string menuTrack: ""
+    // O item de menu escolhido; o que abre uma janela só a abre depois que o menu fechou.
+    enum MenuAction {
+        NoAction,
+        SaveCurrent,
+        Romaji,
+        Edit,
+        Remove
+    }
+    property int rowAction: LyricsVariantsPanel.NoAction
+    property int moreAction: LyricsVariantsPanel.NoAction
     readonly property bool supported: lyrics !== null && typeof lyrics.variants !== "undefined"
     readonly property bool busy: supported && (managingQueue ? lyrics.queuedManagerBusy : lyrics.variantsBusy)
     readonly property bool canEdit: visible && enabled && supported && (managingQueue ? lyrics.queuedManagerCanEdit : lyrics.variantsCanEdit) && !busy
@@ -65,6 +89,19 @@ Dialog {
     readonly property bool canGenerateRomaji: canEdit && romajiSourceRevision.length > 0 && (managingQueue ? queuedRomaji.available === true : selectedId !== noLyricsId && lyrics.canGenerateRomaji === true)
     readonly property var selectedVariant: variantForId(selectedId)
     readonly property var rows: variantRows()
+    readonly property var choiceRows: rows.map(row => ({
+                key: row.id,
+                title: row.name,
+                detail: rowDetails(row),
+                chips: savedRow(row) ? [
+                    {
+                        text: row.synchronized === true ? lyricsText.syncedChip : lyricsText.plainTextChip,
+                        tone: AuroraChip.Neutral
+                    }
+                ] : [],
+                trailingText: "",
+                hasMore: savedRow(row) && canEdit
+            }))
     readonly property var versionKinds: [
         {
             label: lyricsText.original,
@@ -79,24 +116,35 @@ Dialog {
             value: "translation"
         }
     ]
-    readonly property bool childDialogOpen: formDialog.visible || confirmation.visible
+    readonly property bool childDialogOpen: formDialog.visible || confirmation.visible || moreMenu.visible || rowMenu.visible
     readonly property bool textEntryMode: formMode === "add" || formMode === "queued" || formMode === "romaji" || formMode === "edit"
     readonly property bool editing: formMode === "edit"
-    readonly property bool canEditSelected: canEdit && selectedVariant !== null && typeof lyrics.prepareVariantEdit === "function"
+    readonly property bool editAvailable: supported && typeof lyrics.prepareVariantEdit === "function"
     readonly property bool lrcImportAvailable: !managingQueue && formMode === "add" && formOwner !== null && typeof formOwner.importVariantLrc === "function"
     readonly property bool queuedFormAvailable: enabled && supported && typeof lyrics.queueVariantAvailable === "boolean" && lyrics.queueVariantAvailable
     readonly property string actionTrack: managingQueue ? managerToken : trackIdentity
-    readonly property bool formCurrent: formDialog.visible && formOwner === lyrics && (formMode === "queued" ? enabled && queuedToken.length > 0 : formTrack === actionTrack && canEdit && (formMode === "add" || (formMode === "current" && canSaveCurrent && formLyricsRevision === currentLyricsRevision) || (formMode === "romaji" && romajiToken.length > 0 && romajiRequestRevision === romajiSourceRevision) || (editing && editToken.length > 0 && selectedId === editId)))
+    readonly property bool formCurrent: formDialog.visible && formOwner === lyrics && (formMode === "queued" ? enabled && queuedToken.length > 0 : formTrack === actionTrack && canEdit && (formMode === "add" || (formMode === "current" && canSaveCurrent && formLyricsRevision === currentLyricsRevision) || (formMode === "romaji" && romajiToken.length > 0 && romajiRequestRevision === romajiSourceRevision) || (editing && editToken.length > 0 && variantForId(editId) !== null)))
     readonly property bool confirmCurrent: confirmation.visible && confirmOwner === lyrics && confirmTrack === actionTrack && (confirmMode === "reload" ? (canReload && lyrics.variantsHasPendingChange) : (canEdit && targetCurrent()))
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: Math.min(660, parent ? parent.width - contract.spacingUnit * 8 : 660)
-    height: Math.min(560, parent ? parent.height - contract.spacingUnit * 8 : 560)
-    padding: contract.spacingUnit * 3
-    modal: true
-    focus: true
-    popupType: Popup.Item
-    closePolicy: Popup.CloseOnEscape
+    readonly property bool rowMenuCurrent: rowMenu.visible && menuTargetCurrent()
+    readonly property string statusText: !supported ? "" : managingQueue ? lyrics.queuedManagerStatus : queuedFeedbackText.length > 0 ? queuedFeedbackText : lyrics.variantsStatusText
+    readonly property bool recoveryShown: supported && (managingQueue ? !canEdit : !lyrics.variantsReady || lyrics.variantsHasPendingChange)
+    readonly property bool retryShown: recoveryShown && lyrics.variantsCanRetrySave
+    readonly property string reloadText: noTrackToReload ? lyricsText.abandonChange : lyricsText.reloadFromDisk
+    readonly property bool saveCurrentShown: !managingQueue
+    readonly property bool romajiShown: romajiSourceRevision.length > 0
+
+    controlId: "lyrics-variants-panel"
+    preferredWidth: 660
+    maximumHeight: 640
+    eyebrow: lyricsText.lyricsEyebrow
+    title: managingQueue ? lyricsText.trackVersions.arg(managerTitle) : lyricsText.versionsTitle
+    subtitle: managingQueue || !supported ? "" : [lyrics.title ?? "", lyrics.artist ?? ""].map(part => String(part)).filter(part => part.length > 0).join(" · ")
+    closeObjectName: "lyrics-variant-close"
+    scrollObjectName: "lyrics-variants-scroll"
+    // O foco volta pelas regras de quem abriu (LyricsPanel).
+    restoresFocus: false
+    initialFocusItem: canSelect && variantList.rowCount > 0 ? variantList : (recoveryNotice.visible && recoveryNotice.primaryButton.enabled ? recoveryNotice.primaryButton : closeItem)
+
     signal queuedFormClosed(bool submitted)
     signal recordingSearchRequested(string token, string title, string artist, string album, double durationMs, string displayTitle)
     onOpened: {
@@ -105,10 +153,6 @@ Dialog {
         startRomajiOnOpen = false;
         startAddOnOpen = false;
         variantList.restoreCursor(selectedId);
-        if (canSelect)
-            variantList.forceActiveFocus(Qt.TabFocusReason);
-        else
-            closeButton.forceActiveFocus(Qt.TabFocusReason);
         if (startRomaji)
             requestRomaji();
         if (startAdd)
@@ -117,6 +161,7 @@ Dialog {
     onClosed: {
         startRomajiOnOpen = false;
         startAddOnOpen = false;
+        closeMenus();
         if (formDialog && formMode !== "queued")
             formDialog.close();
         if (confirmation)
@@ -142,8 +187,18 @@ Dialog {
     }
     onSelectedIdChanged: {
         refreshQueuedRomaji();
-        if (editing && editId !== selectedId && formDialog.visible)
+        if (editing && formDialog.visible)
             formDialog.close();
+    }
+    // A versão em edição saiu: o formulário se revoga. Depois, não dentro da troca.
+    onStoredVariantsChanged: {
+        if (editing && formDialog.visible && variantForId(editId) === null)
+            Qt.callLater(root.closeStaleEdit);
+    }
+    // A versão do menu da linha saiu ou mudou: o menu fecha sem agir. Depois, não dentro da troca.
+    onRowMenuCurrentChanged: {
+        if (!rowMenuCurrent && rowMenu.visible)
+            Qt.callLater(root.closeStaleRowMenu);
     }
     onManagerTokenChanged: refreshQueuedRomaji()
     onFormCurrentChanged: {
@@ -183,12 +238,31 @@ Dialog {
     function revokeDialogs() {
         startRomajiOnOpen = false;
         clearRomajiRequest();
+        closeMenus();
         if (formDialog)
             formDialog.close();
         if (confirmation)
             confirmation.close();
         if (visible)
             close();
+    }
+    function closeMenus() {
+        moreAction = LyricsVariantsPanel.NoAction;
+        rowAction = LyricsVariantsPanel.NoAction;
+        if (moreMenu)
+            moreMenu.close();
+        if (rowMenu)
+            rowMenu.close();
+    }
+    function closeStaleRowMenu() {
+        if (rowMenu.visible && !rowMenuCurrent) {
+            rowAction = LyricsVariantsPanel.NoAction;
+            rowMenu.close();
+        }
+    }
+    function closeStaleEdit() {
+        if (editing && formDialog.visible && variantForId(editId) === null)
+            formDialog.close();
     }
     function clearRomajiRequest() {
         const token = romajiToken;
@@ -249,6 +323,10 @@ Dialog {
         });
         return result;
     }
+    // Uma versão salva, e não as linhas fixas da letra do arquivo e de Sem letra.
+    function savedRow(row) {
+        return managingQueue || (row.id.length > 0 && row.id !== noLyricsId);
+    }
     function variantForId(id) {
         if (!supported || id.length === 0)
             return null;
@@ -259,11 +337,19 @@ Dialog {
         }
         return null;
     }
+    // A confirmação de excluir vale para a versão que a abriu, enquanto ela existe com o mesmo nome e a escolha não
+    // muda por fora.
     function targetCurrent() {
-        if (confirmTarget === null || confirmTarget.id !== selectedId)
+        if (confirmTarget === null || confirmTarget.selection !== selectedId)
             return false;
         const row = variantForId(confirmTarget.id);
         return row !== null && row.name === confirmTarget.name;
+    }
+    function menuTargetCurrent() {
+        if (menuTarget === null || menuOwner !== lyrics || menuTrack !== actionTrack || !canEdit)
+            return false;
+        const row = variantForId(menuTarget.id);
+        return row !== null && row.name === menuTarget.name;
     }
     function rowDetails(row) {
         const pieces = [];
@@ -279,6 +365,49 @@ Dialog {
         if (row.source.length > 0)
             pieces.push(row.source);
         return pieces.join(" · ");
+    }
+    function chooseVariant(variantId) {
+        if (!canSelect || rows.findIndex(row => row.id === variantId) < 0)
+            return;
+        if (managingQueue)
+            managerSelection = variantId;
+        else
+            lyrics.selectVariant(variantId);
+    }
+    // O foco vai à lista, com o cursor na versão; sem lista utilizável, ao ×.
+    function focusList(variantId) {
+        if (variantList.enabled && variantList.rowCount > 0) {
+            variantList.restoreCursor(variantId);
+            variantList.forceActiveFocus(Qt.TabFocusReason);
+        } else {
+            closeItem.forceActiveFocus(Qt.TabFocusReason);
+        }
+    }
+    function focusMore() {
+        const target = moreButton.visible && moreButton.enabled ? moreButton : closeItem;
+        target.forceActiveFocus(Qt.TabFocusReason);
+    }
+    function openMoreMenu(keyboard) {
+        if (!moreButton.visible || !moreButton.enabled || childDialogOpen)
+            return;
+        moreAction = LyricsVariantsPanel.NoAction;
+        moreMenu.openFrom(moreButton, moreButton, 0, moreButton.height, keyboard);
+    }
+    // O menu da linha guarda a versão da linha que o abriu; o foco volta à lista, com o cursor nessa linha.
+    function openRowMenu(variantId, opener, keyboard) {
+        if (!canEdit || childDialogOpen || !opener)
+            return;
+        const row = variantForId(variantId);
+        if (row === null)
+            return;
+        menuTarget = {
+            id: row.id,
+            name: row.name
+        };
+        menuOwner = lyrics;
+        menuTrack = actionTrack;
+        rowAction = LyricsVariantsPanel.NoAction;
+        rowMenu.openFrom(opener, variantList, opener.width - rowMenu.implicitWidth, opener.height, keyboard);
     }
     function openForm(mode) {
         if (!canEdit || (mode === "current" && !canSaveCurrent))
@@ -315,7 +444,7 @@ Dialog {
         if (opened && recordingSearchButton.enabled)
             recordingSearchButton.forceActiveFocus(Qt.TabFocusReason);
         else if (opened)
-            closeButton.forceActiveFocus(Qt.TabFocusReason);
+            closeItem.forceActiveFocus(Qt.TabFocusReason);
     }
     function startForm(mode, draftText = "", draft = null) {
         formMode = mode;
@@ -382,16 +511,20 @@ Dialog {
         }
         restoreLrcPickerFocus();
     }
-    function requestEdit() {
-        if (!canEditSelected || childDialogOpen)
+    function canEditRow(id) {
+        return canEdit && editAvailable && variantForId(id) !== null;
+    }
+    // Edita a versão da linha, que pode não ser a em uso.
+    function requestEdit(id) {
+        if (!canEditRow(id) || childDialogOpen)
             return;
         const owner = lyrics;
         const track = actionTrack;
-        const id = selectedId;
+        const selection = selectedId;
         const draft = managingQueue ? owner.prepareQueuedVariantEdit(managerToken, id) : owner.prepareVariantEdit(id);
         if (!draft || typeof draft.token !== "string" || draft.token.length === 0)
             return;
-        if (owner !== lyrics || track !== actionTrack || id !== selectedId || !canEditSelected || childDialogOpen) {
+        if (owner !== lyrics || track !== actionTrack || selection !== selectedId || !canEditRow(id) || childDialogOpen) {
             owner.cancelVariantEdit(draft.token);
             return;
         }
@@ -448,21 +581,29 @@ Dialog {
             owner.discardRomaji(token);
         }
     }
-    function requestRemoval() {
-        if (!canEdit || selectedVariant === null)
+    function retrySave() {
+        if (visible && enabled && !busy && supported && lyrics.variantsCanRetrySave)
+            lyrics.retryVariantsSave();
+    }
+    // Pede a confirmação de excluir a versão da linha; a escolha não muda.
+    function requestRemoval(id, opener) {
+        const row = variantForId(id);
+        if (!canEdit || row === null || childDialogOpen)
             return;
         confirmMode = "remove";
         confirmOwner = lyrics;
         confirmTrack = actionTrack;
+        confirmOpener = opener;
         confirmTarget = {
-            id: selectedVariant.id,
-            name: selectedVariant.name,
+            id: row.id,
+            name: row.name,
+            selection: selectedId,
             title: managingQueue ? managerTitle : lyrics.title ?? ""
         };
         confirmation.open();
     }
-    function requestReload() {
-        if (!canReload)
+    function requestReload(opener) {
+        if (!canReload || childDialogOpen)
             return;
         if (!lyrics.variantsHasPendingChange) {
             if (managingQueue)
@@ -474,8 +615,33 @@ Dialog {
         confirmMode = "reload";
         confirmOwner = lyrics;
         confirmTrack = actionTrack;
+        confirmOpener = opener;
         confirmTarget = null;
         confirmation.open();
+    }
+    function confirmQuestion() {
+        if (confirmMode === "reload")
+            return noTrackToReload ? lyricsText.abandonPending : lyricsText.reloadLyrics;
+        return confirmTarget === null ? "" : lyricsText.deleteVersionTitle.arg(confirmTarget.name);
+    }
+    function confirmConsequence() {
+        if (confirmMode === "reload")
+            return noTrackToReload ? lyricsText.abandonWithoutTrackAdvice : lyricsText.reloadAdvice;
+        if (confirmTarget === null)
+            return "";
+        return confirmTarget.title.length > 0 ? navigationText.fillTwo(lyricsText.deleteTrackVersionAdvice, confirmTarget.name, confirmTarget.title) : lyricsText.deleteVersionAdvice.arg(confirmTarget.name);
+    }
+    function confirmAction() {
+        if (!confirmation.confirmEnabled || !confirmCurrent)
+            return;
+        const owner = confirmOwner;
+        let accepted;
+        if (confirmMode === "reload")
+            accepted = managingQueue ? owner.reloadQueuedManager(managerToken) : owner.reloadVariants();
+        else
+            accepted = managingQueue ? owner.removeQueuedVariant(managerToken, confirmTarget.id) : owner.removeVariant(confirmTarget.id);
+        if (accepted)
+            confirmation.close();
     }
     component FieldLabel: Text {
         Layout.fillWidth: true
@@ -506,81 +672,171 @@ Dialog {
             border.color: input.activeFocus ? root.contract.focusColor : root.contract.borderColor
         }
     }
-    background: Rectangle {
-        color: root.contract.surfaceRaisedColor
-        radius: root.contract.radiusMedium
-        border.width: 1
-        border.color: root.contract.borderColor
+    // 1. A recuperação de uma gravação pendente: o aviso leva o status e as ações; o status abaixo some.
+    AuroraNotice {
+        id: recoveryNotice
+        contract: root.contract
+        controlId: "lyrics-variants-recovery"
+        width: parent ? parent.width : implicitWidth
+        visible: root.recoveryShown
+        tone: AuroraNotice.Warning
+        text: root.statusText
+        primaryActionText: root.retryShown ? lyricsText.trySave : root.reloadText
+        secondaryActionText: root.retryShown ? root.reloadText : ""
+        primaryButton.enabled: root.canReload
+        onPrimaryTriggered: {
+            if (root.retryShown)
+                root.retrySave();
+            else
+                root.requestReload(recoveryNotice.primaryButton);
+        }
+        // O botão secundário não é exposto pelo aviso: quem abriu é quem tinha o foco.
+        onSecondaryTriggered: root.requestReload(null)
     }
-    contentItem: ColumnLayout {
-        spacing: root.contract.spacingUnit * 2
-        Accessible.role: Accessible.Dialog
-        Accessible.name: lyricsText.versionsTitle
+    // 2. As ações do topo; o ⋯ guarda Salvar letra atual e Gerar romaji e some se os dois somem.
+    Flow {
+        width: parent ? parent.width : implicitWidth
+        spacing: 8
+        AuroraButton {
+            id: recordingSearchButton
+            contract: root.contract
+            controlId: "lyrics-variant-search-lrclib"
+            kind: AuroraButton.Tonal
+            compact: true
+            iconName: "search"
+            text: lyricsText.searchLrclib
+            visible: root.recordingSearchSupported
+            enabled: root.recordingSearchAvailable && !root.childDialogOpen
+            onClicked: {
+                if (!enabled)
+                    return;
+                if (root.managingQueue) {
+                    const tags = root.lyrics.queuedLyricsMetadata ?? {};
+                    root.recordingSearchRequested(root.managerToken, tags.title ?? "", tags.artist ?? "", tags.album ?? "", tags.durationMs ?? 0, root.managerTitle);
+                } else {
+                    root.recordingSearchRequested("", root.lyrics.title, root.lyrics.artist, root.lyrics.album ?? "", root.lyrics.durationMs ?? 0, root.lyrics.title);
+                }
+            }
+        }
+        AuroraButton {
+            id: addButton
+            contract: root.contract
+            controlId: "lyrics-variant-add"
+            kind: AuroraButton.Tonal
+            compact: true
+            iconName: "plus"
+            text: lyricsText.addVersion
+            enabled: root.canEdit
+            onClicked: root.openForm("add")
+        }
+        AuroraIconButton {
+            id: moreButton
+            // Enter e Espaço abrem o menu pelo teclado; o clique, não.
+            property bool pointerPress: false
+            property bool spacePress: false
+            contract: root.contract
+            controlId: "lyrics-variant-more"
+            iconName: "more"
+            tonal: true
+            drawnSize: 32
+            iconSize: 16
+            visible: root.saveCurrentShown || root.romajiShown
+            text: controlsText.moreActions
+            Keys.onPressed: event => {
+                moreButton.spacePress = event.key === Qt.Key_Space;
+            }
+            onPressed: pointerPress = !spacePress
+            onCanceled: {
+                pointerPress = false;
+                spacePress = false;
+            }
+            onClicked: {
+                const keyboard = !pointerPress;
+                pointerPress = false;
+                spacePress = false;
+                root.openMoreMenu(keyboard);
+            }
+        }
+    }
+    // 3. O status, o do romaji e a dica de salvar a letra carregada.
+    Text {
+        objectName: "lyrics-variants-status"
+        width: parent ? parent.width : implicitWidth
+        visible: !recoveryNotice.visible && text.length > 0
+        text: root.statusText
+        textFormat: Text.PlainText
+        color: root.contract.textSecondaryColor
+        font.family: root.contract.bodyFontFamily
+        font.pixelSize: root.contract.typeBody
+        wrapMode: Text.WordWrap
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
+    }
+    Text {
+        width: parent ? parent.width : implicitWidth
+        visible: text.length > 0
+        text: root.romajiStatusText
+        textFormat: Text.PlainText
+        color: root.contract.textSecondaryColor
+        font.family: root.contract.bodyFontFamily
+        font.pixelSize: root.contract.typeBody
+        wrapMode: Text.WordWrap
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
+    }
+    Text {
+        width: parent ? parent.width : implicitWidth
+        visible: !root.managingQueue && root.selectedVariant !== null
+        text: lyricsText.selectCurrentToSave
+        textFormat: Text.PlainText
+        color: root.contract.textSecondaryColor
+        font.family: root.contract.bodyFontFamily
+        font.pixelSize: root.contract.typeBody
+        wrapMode: Text.WordWrap
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
+    }
+    // 4. Mais de um resultado online: a escolha e a prévia numa superfície.
+    RowLayout {
+        width: parent ? parent.width : implicitWidth
+        visible: root.showOnlineCandidates
+        spacing: 12
         Text {
-            Layout.fillWidth: true
-            text: root.managingQueue ? lyricsText.trackVersions.arg(root.managerTitle) : lyricsText.versionsTitle
+            text: lyricsText.searchResult
             textFormat: Text.PlainText
             color: root.contract.textPrimaryColor
-            font.bold: true
-            font.pixelSize: root.contract.typeSection
+            font.family: root.contract.bodyFontFamily
+            font.pixelSize: root.contract.typeBody
             Accessible.ignored: true
         }
-        Text {
-            objectName: "lyrics-variants-status"
+        AuroraSelect {
+            id: onlineChoice
+            contract: root.contract
+            controlId: "lyrics-online-candidates"
+            label: lyricsText.searchResult
             Layout.fillWidth: true
-            text: root.managingQueue ? root.lyrics.queuedManagerStatus : root.queuedFeedbackText.length > 0 ? root.queuedFeedbackText : (root.supported ? root.lyrics.variantsStatusText : "")
-            textFormat: Text.PlainText
-            color: root.contract.textSecondaryColor
-            wrapMode: Text.WordWrap
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            visible: root.showOnlineCandidates
-            Text {
-                text: lyricsText.searchResult
-                textFormat: Text.PlainText
-                color: root.contract.textPrimaryColor
-                Accessible.ignored: true
-            }
-            ComboBox {
-                id: onlineChoice
-                objectName: "lyrics-online-candidates"
-                Layout.fillWidth: true
-                implicitHeight: root.contract.controlTargetPreferred
-                enabled: root.canSelect && root.showOnlineCandidates
-                model: root.onlineCandidates
-                textRole: "label"
-                currentIndex: root.onlineCandidates.findIndex(candidate => candidate.index === root.selectedOnlineCandidate)
-                activeFocusOnTab: true
-                Accessible.name: lyricsText.searchResult
-                Accessible.id: objectName
-                Accessible.focusable: enabled
-                Accessible.focused: activeFocus
-                onActivated: index => {
-                    const row = root.onlineCandidates[index];
-                    if (enabled && row)
-                        root.lyrics.selectOnlineLyricsCandidate(row.index);
-                }
-                contentItem: Text {
-                    text: onlineChoice.displayText
-                    textFormat: Text.PlainText
-                    color: root.contract.textPrimaryColor
-                    verticalAlignment: Text.AlignVCenter
-                    elide: Text.ElideRight
-                }
-                background: Rectangle {
-                    color: root.contract.surfaceColor
-                    radius: root.contract.radiusSmall
-                    border.width: onlineChoice.activeFocus ? 3 : 1
-                    border.color: onlineChoice.activeFocus ? root.contract.focusColor : root.contract.borderColor
-                }
+            enabled: root.canSelect && root.showOnlineCandidates
+            model: root.onlineCandidates
+            textRole: "label"
+            currentIndex: root.onlineCandidates.findIndex(candidate => candidate.index === root.selectedOnlineCandidate)
+            onActivated: index => {
+                const row = root.onlineCandidates[index];
+                if (enabled && row)
+                    root.lyrics.selectOnlineLyricsCandidate(row.index);
             }
         }
+    }
+    Rectangle {
+        width: parent ? parent.width : implicitWidth
+        implicitHeight: onlinePreview.implicitHeight + 24
+        visible: root.showOnlineCandidates && onlinePreview.text.length > 0
+        color: root.contract.surfaceColor
+        radius: root.contract.radiusControl
         Text {
+            id: onlinePreview
             objectName: "lyrics-online-preview"
-            Layout.fillWidth: true
+            anchors.fill: parent
+            anchors.margins: 12
             visible: root.showOnlineCandidates && text.length > 0
             text: root.showOnlineCandidates ? root.lyrics.plainText : ""
             textFormat: Text.PlainText
@@ -588,260 +844,37 @@ Dialog {
             wrapMode: Text.Wrap
             elide: Text.ElideRight
             color: root.contract.textSecondaryColor
+            font.family: root.contract.bodyFontFamily
+            font.pixelSize: root.contract.typeBody
             Accessible.role: Accessible.StaticText
         }
-        RowLayout {
-            Layout.fillWidth: true
-            AccessibleTransportButton {
-                id: recordingSearchButton
-                objectName: "lyrics-variant-search-lrclib"
-                contract: root.contract
-                text: lyricsText.searchLrclib
-                visible: root.recordingSearchSupported
-                enabled: root.recordingSearchAvailable && !root.childDialogOpen
-                onClicked: {
-                    if (!enabled)
-                        return;
-                    if (root.managingQueue) {
-                        const tags = root.lyrics.queuedLyricsMetadata ?? {};
-                        root.recordingSearchRequested(root.managerToken, tags.title ?? "", tags.artist ?? "", tags.album ?? "", tags.durationMs ?? 0, root.managerTitle);
-                    } else {
-                        root.recordingSearchRequested("", root.lyrics.title, root.lyrics.artist, root.lyrics.album ?? "", root.lyrics.durationMs ?? 0, root.lyrics.title);
-                    }
-                }
-            }
-            AccessibleTransportButton {
-                id: addButton
-                objectName: "lyrics-variant-add"
-                contract: root.contract
-                text: lyricsText.addVersion
-                enabled: root.canEdit
-                onClicked: root.openForm("add")
-            }
-            AccessibleTransportButton {
-                id: saveCurrentButton
-                objectName: "lyrics-variant-save-current"
-                contract: root.contract
-                text: lyricsText.saveCurrent
-                visible: !root.managingQueue
-                enabled: root.canSaveCurrent
-                onClicked: root.openForm("current")
-            }
-            AccessibleTransportButton {
-                id: generateRomajiButton
-                objectName: "lyrics-variant-generate-romaji"
-                contract: root.contract
-                text: lyricsText.generateRomaji
-                visible: root.romajiSourceRevision.length > 0
-                enabled: root.canGenerateRomaji
-                onClicked: root.requestRomaji()
-            }
-        }
-        Text {
-            Layout.fillWidth: true
-            visible: text.length > 0
-            text: root.romajiStatusText
-            textFormat: Text.PlainText
-            color: root.contract.textSecondaryColor
-            wrapMode: Text.WordWrap
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
-        }
-        Text {
-            Layout.fillWidth: true
-            visible: !root.managingQueue && root.selectedVariant !== null
-            text: lyricsText.selectCurrentToSave
-            textFormat: Text.PlainText
-            color: root.contract.textSecondaryColor
-            wrapMode: Text.WordWrap
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
-        }
-        ListView {
-            id: variantList
-            property string cursorId: ""
-            objectName: "lyrics-variants-list"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.minimumHeight: 80
-            model: root.rows
-            clip: true
-            spacing: root.contract.spacingUnit
-            boundsBehavior: Flickable.StopAtBounds
-            activeFocusOnTab: root.canSelect && count > 0
-            keyNavigationEnabled: false
-            Accessible.role: Accessible.List
-            Accessible.name: lyricsText.versionsTitle
-            Accessible.focusable: activeFocusOnTab
-            Accessible.focused: activeFocus
-
-            function indexOfId(variantId) {
-                for (let index = 0; index < model.length; ++index) {
-                    if (model[index].id === variantId)
-                        return index;
-                }
-                return -1;
-            }
-            function moveCursor(index, reveal) {
-                const next = model.length > 0 ? Math.max(0, Math.min(index, model.length - 1)) : -1;
-                cursorId = next < 0 ? "" : model[next].id;
-                currentIndex = next;
-                if (reveal && next >= 0)
-                    positionViewAtIndex(next, ListView.Contain);
-            }
-            function restoreCursor(preferredId) {
-                const index = indexOfId(preferredId);
-                moveCursor(index >= 0 ? index : indexOfId(root.selectedId), activeFocus);
-            }
-            function activateRow(variantId, reason) {
-                const index = indexOfId(variantId);
-                if (!root.canSelect || index < 0)
-                    return;
-                moveCursor(index, true);
-                forceActiveFocus(reason);
-                if (root.managingQueue)
-                    root.managerSelection = variantId;
-                else
-                    root.lyrics.selectVariant(variantId);
-            }
-
-            onModelChanged: restoreCursor(cursorId)
-            onActiveFocusChanged: {
-                if (activeFocus)
-                    restoreCursor(cursorId);
-            }
-            Keys.onPressed: event => {
-                if (!root.canSelect || count === 0 || (event.modifiers !== Qt.NoModifier && event.modifiers !== Qt.KeypadModifier))
-                    return;
-                switch (event.key) {
-                case Qt.Key_Up:
-                    moveCursor(currentIndex - 1, true);
-                    break;
-                case Qt.Key_Down:
-                    moveCursor(currentIndex + 1, true);
-                    break;
-                case Qt.Key_Home:
-                    moveCursor(0, true);
-                    break;
-                case Qt.Key_End:
-                    moveCursor(model.length - 1, true);
-                    break;
-                case Qt.Key_Return:
-                case Qt.Key_Enter:
-                case Qt.Key_Space:
-                    if (!event.isAutoRepeat)
-                        activateRow(cursorId, Qt.TabFocusReason);
-                    break;
-                default:
-                    return;
-                }
-                event.accepted = true;
-            }
-            ScrollBar.vertical: AccessibleScrollBar {
-                contract: root.contract
-            }
-            delegate: ItemDelegate {
-                id: variantRow
-                required property var modelData
-                required property int index
-                readonly property bool cursorFocused: root.canSelect && variantList.activeFocus && ListView.isCurrentItem
-                width: variantList.width
-                implicitHeight: 62
-                enabled: root.canSelect
-                activeFocusOnTab: false
-                focusPolicy: Qt.NoFocus
-                highlighted: modelData.id === root.selectedId
-                Accessible.role: Accessible.ListItem
-                Accessible.name: modelData.name + (root.rowDetails(modelData).length ? " · " + root.rowDetails(modelData) : "")
-                Accessible.focusable: enabled
-                Accessible.focused: cursorFocused
-                Accessible.selectable: true
-                Accessible.selected: highlighted
-                Accessible.onPressAction: variantList.activateRow(modelData.id, Qt.OtherFocusReason)
-                onClicked: variantList.activateRow(modelData.id, Qt.MouseFocusReason)
-                background: Rectangle {
-                    color: variantRow.highlighted ? root.contract.surfaceColor : "transparent"
-                    radius: root.contract.radiusSmall
-                    border.width: variantRow.cursorFocused ? 3 : (variantRow.highlighted ? 1 : 0)
-                    border.color: variantRow.cursorFocused ? root.contract.focusColor : root.contract.accentColor
-                }
-                contentItem: Column {
-                    spacing: root.contract.spacingUnit
-                    Text {
-                        objectName: "lyrics-variant-name"
-                        width: parent.width
-                        text: variantRow.modelData.name
-                        textFormat: Text.PlainText
-                        color: root.contract.textPrimaryColor
-                        font.bold: true
-                        elide: Text.ElideRight
-                        Accessible.ignored: true
-                    }
-                    Text {
-                        width: parent.width
-                        text: root.rowDetails(variantRow.modelData)
-                        textFormat: Text.PlainText
-                        color: root.contract.textSecondaryColor
-                        elide: Text.ElideRight
-                        Accessible.ignored: true
-                    }
-                }
-            }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            AccessibleTransportButton {
-                id: editButton
-                objectName: "lyrics-variant-edit"
-                contract: root.contract
-                text: lyricsText.editVersion
-                visible: root.supported && typeof root.lyrics.prepareVariantEdit === "function"
-                enabled: root.canEditSelected
-                onClicked: root.requestEdit()
-            }
-            AccessibleTransportButton {
-                objectName: "lyrics-variant-remove"
-                contract: root.contract
-                text: lyricsText.deleteVersion
-                enabled: root.canEdit && root.selectedVariant !== null
-                onClicked: root.requestRemoval()
-            }
-            Item {
-                Layout.fillWidth: true
-            }
-            AccessibleTransportButton {
-                id: closeButton
-                objectName: "lyrics-variant-close"
-                contract: root.contract
-                text: lyricsText.close
-                onClicked: root.close()
-            }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            visible: root.supported && (root.managingQueue ? !root.canEdit : !root.lyrics.variantsReady || root.lyrics.variantsHasPendingChange)
-            AccessibleTransportButton {
-                objectName: "lyrics-variant-retry"
-                contract: root.contract
-                text: lyricsText.trySave
-                visible: root.supported && root.lyrics.variantsCanRetrySave
-                enabled: visible && root.visible && root.enabled && !root.busy
-                onClicked: {
-                    if (enabled)
-                        root.lyrics.retryVariantsSave();
-                }
-            }
-            AccessibleTransportButton {
-                objectName: "lyrics-variant-reload"
-                contract: root.contract
-                text: root.noTrackToReload ? lyricsText.abandonChange : lyricsText.reloadFromDisk
-                enabled: root.canReload
-                onClicked: root.requestReload()
-            }
-            Item {
-                Layout.fillWidth: true
-            }
-        }
+    }
+    // 5. As versões: a marcada é a em uso; só as salvas têm selo e ⋯.
+    AuroraChoiceList {
+        id: variantList
+        contract: root.contract
+        controlId: "lyrics-variants-list"
+        label: lyricsText.versionsTitle
+        width: parent ? parent.width : implicitWidth
+        rows: root.choiceRows
+        selectedKey: root.selectedId
+        titleObjectName: "lyrics-variant-name"
+        moreMenuOpen: rowMenu.visible
+        enabled: root.canSelect
+        onChosen: (index, key) => root.chooseVariant(key)
+        onMoreRequested: (index, key, opener, keyboard) => root.openRowMenu(key, opener, keyboard)
+    }
+    // 6. Como escolher, editar e excluir; na fila, escolher não usa a versão no player.
+    Text {
+        objectName: "lyrics-variants-hint"
+        width: parent ? parent.width : implicitWidth
+        visible: !root.managingQueue
+        text: lyricsText.versionsHint
+        textFormat: Text.PlainText
+        color: root.contract.textSecondaryColor
+        font.family: root.contract.bodyFontFamily
+        font.pixelSize: root.contract.typeCaption
+        wrapMode: Text.WordWrap
     }
     Dialog {
         id: formDialog
@@ -862,6 +895,7 @@ Dialog {
             const owner = root.formOwner;
             const token = root.queuedToken;
             const edited = root.editToken;
+            const editedId = root.editId;
             root.formMode = "";
             root.formOwner = null;
             root.formTrack = "";
@@ -877,19 +911,15 @@ Dialog {
             } else if (mode === "edit") {
                 if (owner && edited.length > 0)
                     owner.cancelVariantEdit(edited);
-                if (root.visible && root.enabled) {
-                    const target = editButton.enabled ? editButton : closeButton;
-                    target.forceActiveFocus(Qt.TabFocusReason);
-                }
+                if (root.visible && root.enabled)
+                    root.focusList(editedId);
             } else if (mode === "romaji") {
                 root.clearRomajiRequest();
-                if (root.visible && root.enabled) {
-                    const target = generateRomajiButton.enabled ? generateRomajiButton : closeButton;
-                    target.forceActiveFocus(Qt.TabFocusReason);
-                }
+                if (root.visible && root.enabled)
+                    root.focusMore();
             } else if (root.visible && root.enabled) {
                 if (mode === "current")
-                    saveCurrentButton.forceActiveFocus(Qt.TabFocusReason);
+                    root.focusMore();
                 else
                     addButton.forceActiveFocus(Qt.TabFocusReason);
             }
@@ -1151,77 +1181,115 @@ Dialog {
             root.restoreLrcPickerFocus();
         }
     }
-    Dialog {
+    AuroraConfirmDialog {
         id: confirmation
-        objectName: "lyrics-variant-confirm"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(500, parent ? parent.width - root.contract.spacingUnit * 8 : 500)
-        padding: root.contract.spacingUnit * 3
-        modal: true
-        focus: true
-        popupType: Popup.Item
-        closePolicy: Popup.CloseOnEscape
+        contract: root.contract
+        controlId: "lyrics-variant-confirm"
+        destructive: true
+        question: root.confirmQuestion()
+        consequence: root.confirmConsequence()
+        confirmText: root.confirmMode === "reload" ? (root.noTrackToReload ? lyricsText.abandon : lyricsText.reload) : lyricsText.deleteAction
+        confirmEnabled: root.confirmCurrent
+        // A resposta do backend decide se fecha; o foco volta a quem abriu.
+        closesOnConfirm: false
+        restoresFocus: false
+        onAboutToShow: {
+            if (!root.confirmOpener)
+                root.confirmOpener = previousFocus;
+        }
+        onConfirmed: root.confirmAction()
         onClosed: {
+            const opener = root.confirmOpener;
+            root.confirmOpener = null;
             root.confirmOwner = null;
             root.confirmTarget = null;
             root.confirmMode = "";
+            if (!root.visible || !root.enabled)
+                return;
+            const target = opener && opener.visible && opener.enabled ? opener : root.closeItem;
+            target.forceActiveFocus(Qt.TabFocusReason);
         }
-        background: Rectangle {
-            color: root.contract.surfaceRaisedColor
-            radius: root.contract.radiusMedium
-            border.width: 1
-            border.color: root.contract.borderColor
+    }
+    // Salvar letra atual e Gerar romaji agem quando o menu fecha; o foco volta ao ⋯.
+    AuroraMenu {
+        id: moreMenu
+        objectName: "lyrics-variants-more-menu"
+        contract: root.contract
+        onClosed: {
+            const action = root.moreAction;
+            root.moreAction = LyricsVariantsPanel.NoAction;
+            if (!root.visible || !root.enabled)
+                return;
+            if (action === LyricsVariantsPanel.SaveCurrent)
+                root.openForm("current");
+            else if (action === LyricsVariantsPanel.Romaji)
+                root.requestRomaji();
         }
-        contentItem: ColumnLayout {
-            spacing: root.contract.spacingUnit * 2
-            Accessible.role: Accessible.Dialog
-            Accessible.name: root.confirmMode === "reload" ? (root.noTrackToReload ? lyricsText.abandonPending : lyricsText.reloadLyrics) : lyricsText.deleteVersionTitle
-            Text {
-                objectName: "lyrics-variant-confirm-text"
-                Layout.fillWidth: true
-                text: {
-                    if (root.confirmMode === "reload")
-                        return root.noTrackToReload ? lyricsText.abandonWithoutTrackAdvice : lyricsText.reloadAdvice;
-                    if (root.confirmTarget === null)
-                        return "";
-                    return root.confirmTarget.title.length > 0 ? lyricsText.deleteTrackVersionAdvice.arg(root.confirmTarget.name).arg(root.confirmTarget.title) : lyricsText.deleteVersionAdvice.arg(root.confirmTarget.name);
-                }
-                textFormat: Text.PlainText
-                color: root.contract.textPrimaryColor
-                wrapMode: Text.WordWrap
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Item {
-                    Layout.fillWidth: true
-                }
-                AccessibleTransportButton {
-                    contract: root.contract
-                    text: lyricsText.cancel
-                    onClicked: confirmation.reject()
-                }
-                AccessibleActionButton {
-                    controlId: "lyrics-variant-confirm-submit"
-                    contract: root.contract
-                    text: root.confirmMode === "reload" ? (root.noTrackToReload ? lyricsText.abandon : lyricsText.reload) : lyricsText.deleteAction
-                    enabled: root.confirmCurrent
-                    onClicked: {
-                        if (!enabled || !root.confirmCurrent)
-                            return;
-                        const owner = root.confirmOwner;
-                        let accepted;
-                        if (root.confirmMode === "reload")
-                            accepted = root.managingQueue ? owner.reloadQueuedManager(root.managerToken) : owner.reloadVariants();
-                        else
-                            accepted = root.managingQueue ? owner.removeQueuedVariant(root.managerToken, root.confirmTarget.id) : owner.removeVariant(root.confirmTarget.id);
-                        if (accepted)
-                            confirmation.accept();
-                    }
-                }
-            }
+        AuroraMenuItem {
+            contract: root.contract
+            controlId: "lyrics-variant-save-current"
+            iconName: "check"
+            text: lyricsText.saveCurrent
+            visible: root.saveCurrentShown
+            enabled: root.canSaveCurrent
+            height: visible ? implicitHeight : 0
+            onTriggered: root.moreAction = LyricsVariantsPanel.SaveCurrent
+        }
+        AuroraMenuItem {
+            contract: root.contract
+            controlId: "lyrics-variant-generate-romaji"
+            iconName: "lyrics"
+            text: lyricsText.generateRomaji
+            visible: root.romajiShown
+            enabled: root.canGenerateRomaji
+            height: visible ? implicitHeight : 0
+            onTriggered: root.moreAction = LyricsVariantsPanel.Romaji
+        }
+    }
+    // Editar versão e Excluir versão… agem só sobre a versão da linha que abriu o menu, quando o menu fecha.
+    AuroraMenu {
+        id: rowMenu
+        objectName: "lyrics-variant-row-menu"
+        contract: root.contract
+        onClosed: {
+            const action = root.rowAction;
+            const target = root.menuTarget;
+            const current = root.menuTargetCurrent();
+            root.rowAction = LyricsVariantsPanel.NoAction;
+            root.menuTarget = null;
+            root.menuOwner = null;
+            root.menuTrack = "";
+            if (!current || !root.visible || !root.enabled)
+                return;
+            if (action === LyricsVariantsPanel.Edit)
+                root.requestEdit(target.id);
+            else if (action === LyricsVariantsPanel.Remove)
+                root.requestRemoval(target.id, variantList);
+        }
+        AuroraMenuItem {
+            id: editItem
+            contract: root.contract
+            controlId: "lyrics-variant-edit"
+            iconName: "pencil"
+            text: lyricsText.editVersion
+            visible: root.editAvailable
+            enabled: visible && root.rowMenuCurrent
+            height: visible ? implicitHeight : 0
+            onTriggered: root.rowAction = LyricsVariantsPanel.Edit
+        }
+        AuroraMenuSeparator {
+            contract: root.contract
+            visible: editItem.visible
+            height: visible ? implicitHeight : 0
+        }
+        AuroraMenuItem {
+            contract: root.contract
+            controlId: "lyrics-variant-remove"
+            iconName: "trash"
+            danger: true
+            text: lyricsText.deleteVersion
+            enabled: root.rowMenuCurrent
+            onTriggered: root.rowAction = LyricsVariantsPanel.Remove
         }
     }
 }
