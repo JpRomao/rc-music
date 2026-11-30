@@ -15,7 +15,9 @@ FocusScope {
     required property string label
     // Lista de textos, um por opção.
     required property var options
+    // -1 deixa a chave sem escolha: nenhuma opção marcada, e a primeira é a parada de Tab até a escolha.
     property int currentIndex: 0
+    readonly property bool hasChoice: currentIndex >= 0 && currentIndex < options.length
     // Para onde Shift+Tab leva a partir da opção escolhida; vazio segue a ordem da janela.
     property Item backtabItem: null
     // Largura máxima da chave. Quando a soma das larguras naturais passa dela, as opções dividem a largura por igual
@@ -103,7 +105,7 @@ FocusScope {
                     width: root.wraps ? root.maximumWidth / root.options.length : naturalWidth
                     height: root.optionHeight
                     // Uma opção com foco fica na ordem de Tab mesmo se a escolha mudar por fora.
-                    activeFocusOnTab: chosen || activeFocus
+                    activeFocusOnTab: chosen || activeFocus || (!root.hasChoice && option.index === 0)
                     KeyNavigation.backtab: root.backtabItem
                     Accessible.role: Accessible.RadioButton
                     Accessible.name: String(option.modelData)

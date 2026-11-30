@@ -86,6 +86,62 @@ TestCase {
             }
         }
     }
+    // Two dialogs, the inner one opened from a control of the outer, and two controls outside both.
+    Component {
+        id: stackedHostComponent
+        Window {
+            property alias outer: outerDialog
+            property alias inner: innerDialog
+            property alias innerOpener: innerOpenerButton
+            property alias first: firstButton
+            property alias second: secondButton
+            width: 960
+            height: 640
+            visible: true
+            color: testCase.contract.canvasColor
+            Row {
+                x: 20
+                y: 20
+                spacing: 10
+                AuroraButton {
+                    id: firstButton
+                    contract: testCase.contract
+                    controlId: "first"
+                    text: "A"
+                }
+                AuroraButton {
+                    id: secondButton
+                    contract: testCase.contract
+                    controlId: "second"
+                    text: "B"
+                }
+            }
+            AuroraDialog {
+                id: outerDialog
+                contract: testCase.contract
+                controlId: "outer"
+                title: "Fora"
+                AuroraButton {
+                    id: innerOpenerButton
+                    contract: testCase.contract
+                    controlId: "open-inner"
+                    text: "Abrir dentro"
+                    onClicked: innerDialog.open()
+                }
+            }
+            AuroraDialog {
+                id: innerDialog
+                contract: testCase.contract
+                controlId: "inner"
+                title: "Dentro"
+                AuroraButton {
+                    contract: testCase.contract
+                    controlId: "inner-body"
+                    text: "Corpo"
+                }
+            }
+        }
+    }
     // A picture or avatar that a dialog shows beside its title.
     Component {
         id: leadingComponent
@@ -413,6 +469,43 @@ TestCase {
         closeWithFocusElsewhere();
         verify(!h.opener.activeFocus, "sem restoresFocus, fechar não devolve o foco");
         verify(h.elsewhere.activeFocus, "o foco fica onde estava");
+    }
+    // A dialog gives the focus back once: after its focus went home and moved on, closing it again, or closing a
+    // dialog that was stacked on it, leaves the focus where the user put it.
+    function test_restoredFocusIsNotRestoredTwice() {
+        const h = createTemporaryObject(stackedHostComponent, testCase);
+        verify(h);
+        verify(waitForRendering(h.contentItem));
+
+        h.first.forceActiveFocus();
+        h.outer.open();
+        tryVerify(() => h.outer.opened);
+        h.outer.close();
+        tryVerify(() => !h.outer.visible);
+        verify(h.first.activeFocus, "o foco volta a quem abriu");
+        compare(h.outer.previousFocus, null);
+        h.second.forceActiveFocus();
+        h.outer.close();
+        verify(h.second.activeFocus, "fechar de novo não devolve o foco outra vez");
+
+        h.first.forceActiveFocus();
+        h.outer.open();
+        tryVerify(() => h.outer.opened);
+        h.innerOpener.forceActiveFocus();
+        h.inner.open();
+        tryVerify(() => h.inner.opened);
+        h.inner.close();
+        tryVerify(() => !h.inner.visible);
+        verify(h.innerOpener.activeFocus, "o diálogo de dentro devolve o foco ao de fora");
+        h.outer.close();
+        tryVerify(() => !h.outer.visible);
+        verify(h.first.activeFocus, "o de fora devolve o foco a quem o abriu");
+        compare(h.inner.previousFocus, null);
+        compare(h.outer.previousFocus, null);
+        h.second.forceActiveFocus();
+        h.inner.close();
+        h.outer.close();
+        verify(h.second.activeFocus, "fechar os empilhados de novo deixa o foco onde está");
     }
     function test_confirmOpensOnCancelAndConfirms() {
         const h = openConfirm({

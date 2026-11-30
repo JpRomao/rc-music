@@ -29,6 +29,28 @@ TestCase {
         }
     }
 
+    // A single-choice list with the second row chosen, on the product contract.
+    Component {
+        id: choiceListComponent
+        AuroraChoiceList {
+            contract: testProductUiContract // qmllint disable unqualified
+            controlId: "contrast-choices"
+            label: "Versões"
+            width: 400
+            selectedKey: "b"
+            rows: [
+                {
+                    key: "a",
+                    title: "Primeira"
+                },
+                {
+                    key: "b",
+                    title: "Segunda"
+                }
+            ]
+        }
+    }
+
     Component {
         id: primaryActionComponent
         AccessibleActionButton {
@@ -1538,6 +1560,25 @@ TestCase {
             verifyContrast(Qt.color(ring.border.color), ground, 3, "chosen ring on " + groundName + ", " + data.tag);
             picker.destroy();
         }
+    }
+
+    function test_choiceRadioRingKeepsContrast_data() {
+        return themes();
+    }
+    // The ring of an unchosen radio is the only mark that the row can be chosen: 3:1 on the raised surface of a dialog.
+    function test_choiceRadioRingKeepsContrast(data) {
+        driver.setSystemAppearance(data.dark, true);
+        const aurora = testProductUiContract; // qmllint disable unqualified
+        tryCompare(aurora, "darkTheme", data.dark);
+        compare(aurora.highContrast, false);
+        const list = createTemporaryObject(choiceListComponent, shell.contentItem);
+        verify(list);
+        tryVerify(() => list.rowAt(0) !== null);
+        const ring = findChild(list.rowAt(0), "choice-radio");
+        verify(ring, "the unchosen row draws its radio");
+        verify(!findChild(list.rowAt(0), "choice-radio-dot").visible, "the first row is not chosen");
+        const ground = composite(Qt.color(aurora.surfaceRaisedColor), Qt.darker(aurora.canvasColor, 1), 1);
+        verifyContrast(Qt.color(ring.border.color), ground, 3, "unchosen radio ring on surfaceRaisedColor, " + data.tag);
     }
 
     function test_activityCardInksKeepContrast_data() {

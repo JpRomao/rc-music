@@ -28,7 +28,9 @@ Dialog {
     property string closeObjectName: controlId + "-close"
     property string scrollObjectName: "dialog-scroll"
     readonly property alias closeItem: closeButton
-    // Falso quando quem usa devolve o foco por conta própria ao fechar.
+    // Falso quando quem usa devolve o foco por conta própria ao fechar. Mesmo falso, se o foco ainda estiver no
+    // diálogo ao fechar, o Qt o devolve sozinho: ao popup aberto de baixo ou ao item que tinha o foco na janela.
+    // O diálogo devolve o foco uma vez só: previousFocus fica nulo depois de usado.
     property bool restoresFocus: true
     // Conteudo do corpo, que rola quando passa da altura disponivel.
     default property alias content: bodyColumn.data

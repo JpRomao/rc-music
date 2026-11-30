@@ -10,6 +10,8 @@ TestCase {
     when: windowShown
     readonly property var contract: testProductUiContract // qmllint disable unqualified
     readonly property var driver: testScenarioDriver // qmllint disable unqualified
+    // A window being closed by a test; it reads null once the window is gone.
+    property var closingWindow: null
 
     function cleanup() {
         driver.setHighContrast(false, false);
@@ -219,6 +221,68 @@ TestCase {
         }
     }
 
+    Component {
+        id: choiceListHostComponent
+        Window {
+            property var props: ({})
+            property alias list: hosted
+            property alias before: beforeChoice
+            property alias after: afterChoice
+            width: 560
+            height: 520
+            visible: true
+            color: testCase.contract.surfaceRaisedColor
+            Column {
+                x: 20
+                y: 20
+                width: 480
+                spacing: 10
+                AuroraButton {
+                    id: beforeChoice
+                    contract: testCase.contract
+                    controlId: "before"
+                    text: "Antes"
+                }
+                AuroraChoiceList {
+                    id: hosted
+                    contract: testCase.contract
+                    controlId: "versions"
+                    label: "Versões da letra"
+                    width: parent.width
+                }
+                AuroraButton {
+                    id: afterChoice
+                    contract: testCase.contract
+                    controlId: "after"
+                    text: "Depois"
+                }
+            }
+            Component.onCompleted: {
+                for (const key in props)
+                    hosted[key] = props[key];
+            }
+        }
+    }
+
+    Component {
+        id: plainWindowComponent
+        Window {
+            width: 560
+            height: 400
+            visible: true
+            color: testCase.contract.surfaceRaisedColor
+        }
+    }
+    Component {
+        id: choiceListComponent
+        AuroraChoiceList {
+            contract: testCase.contract
+            controlId: "versions"
+            label: "Versões da letra"
+            width: 480
+        }
+    }
+
     function hostWindow(component, props) {
         const window = createTemporaryObject(component, testCase, {
             props: props || {}
@@ -234,6 +298,301 @@ TestCase {
             before: w.before,
             after: w.after
         };
+    }
+    // Eight rows: the first and the third have a menu, the second is the chosen one, with a detail, two chips and a
+    // time on the right.
+    function choiceRows() {
+        const rows = [];
+        for (let i = 0; i < 8; ++i) {
+            rows.push({
+                key: "k" + i,
+                title: "Versão " + i,
+                detail: "",
+                chips: [],
+                trailingText: "",
+                hasMore: i === 0 || i === 2
+            });
+        }
+        rows[1].title = "Japonês original";
+        rows[1].detail = "Original · ja";
+        rows[1].trailingText = "3:37";
+        rows[1].chips = [
+            {
+                text: "Sincronizada",
+                tone: AuroraChip.Neutral
+            },
+            {
+                text: "duração diferente",
+                tone: AuroraChip.Warning
+            }
+        ];
+        return rows;
+    }
+    function hostChoiceList(props) {
+        const all = Object.assign({
+            rows: choiceRows(),
+            selectedKey: "k1",
+            maximumVisibleRows: 5
+        }, props || {});
+        const w = hostWindow(choiceListHostComponent, all);
+        return {
+            list: w.list,
+            before: w.before,
+            after: w.after
+        };
+    }
+    function choiceSpies(list) {
+        return {
+            chosen: createTemporaryObject(spyComponent, testCase, {
+                target: list,
+                signalName: "chosen"
+            }),
+            more: createTemporaryObject(spyComponent, testCase, {
+                target: list,
+                signalName: "moreRequested"
+            })
+        };
+    }
+    function moreOf(row) {
+        return findChild(row, "versions-more");
+    }
+
+    function test_choiceListIsOneTabStopWithItsRows() {
+        const h = hostChoiceList();
+        const list = h.list;
+        compare(list.objectName, "versions");
+        compare(list.Accessible.role, Accessible.List);
+        compare(list.Accessible.name, "Versões da letra");
+        h.before.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        verify(list.activeFocus, "Tab entra na lista");
+        compare(list.currentIndex, 1, "o cursor começa na marcada");
+        keyClick(Qt.Key_Tab);
+        verify(h.after.activeFocus, "o próximo Tab sai da lista");
+        keyClick(Qt.Key_Backtab);
+        verify(list.activeFocus, "Shift+Tab volta à lista");
+
+        const chosenRow = list.rowAt(1);
+        verify(chosenRow);
+        compare(chosenRow.Accessible.role, Accessible.ListItem);
+        verify(chosenRow.Accessible.selectable);
+        verify(chosenRow.Accessible.selected, "a marcada é selecionada");
+        verify(!list.rowAt(0).Accessible.selected, "a outra não");
+        compare(chosenRow.Accessible.name, "Japonês original · Original · ja · 3:37");
+        compare(chosenRow.Accessible.description, "Sincronizada · duração diferente");
+        compare(list.rowAt(0).Accessible.name, "Versão 0", "as partes vazias somem");
+        compare(list.rowAt(0).Accessible.description, "");
+        compare(child(chosenRow, "versions-title").text, "Japonês original");
+        compare(child(chosenRow, "versions-title").font.family, contract.bodyFontFamily);
+        compare(child(chosenRow, "versions-title").font.weight, Font.DemiBold);
+
+        list.enabled = false;
+        h.before.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        verify(h.after.activeFocus, "desabilitada, a lista sai da ordem de Tab");
+        list.enabled = true;
+        list.rows = [];
+        h.before.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        verify(h.after.activeFocus, "vazia, a lista sai da ordem de Tab");
+    }
+    function test_choiceListMovesWithoutChoosing() {
+        const h = hostChoiceList();
+        const list = h.list;
+        const spies = choiceSpies(list);
+        h.before.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        compare(list.currentIndex, 1);
+        keyClick(Qt.Key_Down);
+        compare(list.currentIndex, 2);
+        keyClick(Qt.Key_Up);
+        keyClick(Qt.Key_Up);
+        compare(list.currentIndex, 0);
+        keyClick(Qt.Key_Up);
+        compare(list.currentIndex, 0, "o cursor para na primeira");
+        keyClick(Qt.Key_End);
+        compare(list.currentIndex, 7);
+        keyClick(Qt.Key_Down);
+        compare(list.currentIndex, 7, "o cursor para na última");
+        keyClick(Qt.Key_Home);
+        compare(list.currentIndex, 0);
+        compare(spies.chosen.count, 0, "mover não escolhe");
+        compare(list.selectedKey, "k1");
+
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Return);
+        compare(spies.chosen.count, 1);
+        compare(spies.chosen.signalArguments[0][0], 2);
+        compare(spies.chosen.signalArguments[0][1], "k2");
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Enter);
+        compare(spies.chosen.count, 2);
+        compare(spies.chosen.signalArguments[1][1], "k3");
+        keyClick(Qt.Key_Up);
+        keyClick(Qt.Key_Space);
+        compare(spies.chosen.count, 3);
+        compare(spies.chosen.signalArguments[2][0], 2);
+        compare(list.selectedKey, "k1", "a lista não grava a escolha; quem a usa grava");
+
+        h.after.forceActiveFocus(Qt.TabFocusReason);
+        mouseClick(list.rowAt(3));
+        compare(spies.chosen.count, 4);
+        compare(spies.chosen.signalArguments[3][0], 3);
+        compare(spies.chosen.signalArguments[3][1], "k3");
+        verify(list.activeFocus, "o clique leva o foco à lista");
+        compare(list.currentIndex, 3, "o clique leva o cursor à linha");
+
+        list.restoreCursor("k4");
+        compare(list.currentIndex, 4);
+        list.restoreCursor("sumiu");
+        compare(list.currentIndex, 1, "uma chave que não existe leva o cursor à marcada");
+        compare(spies.chosen.count, 4);
+        compare(spies.more.count, 0);
+    }
+    function test_choiceListKeepsItsCursorWhenTheRowsChange() {
+        const h = hostChoiceList();
+        const list = h.list;
+        list.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Down);
+        compare(list.currentIndex, 3);
+        const rows = choiceRows();
+        rows.unshift({
+            key: "new",
+            title: "Nova",
+            detail: "",
+            chips: [],
+            trailingText: "",
+            hasMore: false
+        });
+        list.rows = rows;
+        compare(list.currentIndex, 4, "o cursor segue a chave da linha");
+    }
+    function test_rowMoreAndContextMenuDoNotChoose() {
+        const h = hostChoiceList();
+        const list = h.list;
+        const spies = choiceSpies(list);
+        verify(!moreOf(list.rowAt(1)), "sem hasMore, a linha não tem ⋯");
+        verify(!moreOf(list.rowAt(3)), "sem hasMore, a linha não tem ⋯");
+        const thirdMore = moreOf(list.rowAt(2));
+        verify(thirdMore, "com hasMore, a linha tem ⋯");
+        verify(!thirdMore.visible, "o ⋯ fica oculto fora do hover e do cursor");
+        compare(thirdMore.activeFocusOnTab, false);
+        compare(thirdMore.iconName, "more");
+        compare(thirdMore.text, "Mais ações para Versão 2");
+        mouseMove(list.rowAt(2), 20, list.rowAt(2).height / 2);
+        tryVerify(() => thirdMore.visible, 1000, "o hover mostra o ⋯");
+
+        list.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Home);
+        const firstMore = moreOf(list.rowAt(0));
+        verify(firstMore.visible, "o ⋯ aparece na linha do cursor com foco");
+        mouseClick(firstMore);
+        compare(spies.more.count, 1);
+        compare(spies.more.signalArguments[0][0], 0);
+        compare(spies.more.signalArguments[0][1], "k0");
+        verify(spies.more.signalArguments[0][2] === firstMore, "o ⋯ é quem abre");
+        compare(spies.more.signalArguments[0][3], false);
+        compare(spies.chosen.count, 0, "o ⋯ não escolhe");
+        verify(list.activeFocus, "o ⋯ não tira o foco da lista");
+
+        list.moreMenuOpen = true;
+        list.forceActiveFocus(Qt.TabFocusReason);
+        h.after.forceActiveFocus(Qt.TabFocusReason);
+        mouseMove(h.after, 5, 5);
+        verify(firstMore.visible, "com o menu aberto, o ⋯ dele continua à vista");
+        verify(!thirdMore.visible, "o ⋯ das outras linhas some");
+        list.moreMenuOpen = false;
+        verify(!firstMore.visible);
+
+        mouseClick(list.rowAt(2), 20, list.rowAt(2).height / 2, Qt.RightButton);
+        compare(spies.more.count, 2);
+        compare(spies.more.signalArguments[1][0], 2);
+        compare(spies.more.signalArguments[1][1], "k2");
+        verify(spies.more.signalArguments[1][2] === thirdMore);
+        compare(spies.more.signalArguments[1][3], false);
+        mouseClick(list.rowAt(1), 20, list.rowAt(1).height / 2, Qt.RightButton);
+        compare(spies.more.count, 2, "o botão direito numa linha sem hasMore não pede nada");
+        compare(spies.chosen.count, 0, "o botão direito não escolhe");
+
+        list.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Home);
+        keyClick(Qt.Key_Menu);
+        compare(spies.more.count, 3);
+        compare(spies.more.signalArguments[2][0], 0);
+        compare(spies.more.signalArguments[2][1], "k0");
+        verify(spies.more.signalArguments[2][2] === firstMore);
+        compare(spies.more.signalArguments[2][3], true);
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        compare(spies.more.count, 4);
+        compare(spies.more.signalArguments[3][3], true);
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Menu);
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        compare(spies.more.count, 4, "numa linha sem hasMore, o teclado não pede menu");
+        compare(spies.chosen.count, 0);
+    }
+    // The list goes before its rows when the window it was put in closes; the hover and the focus that leave must not
+    // read it.
+    function test_choiceListClosesWithItsWindowWhileHoveredAndFocused() {
+        const w = createTemporaryObject(plainWindowComponent, testCase);
+        verify(w);
+        verify(waitForRendering(w.contentItem));
+        const list = choiceListComponent.createObject(w.contentItem, {
+            rows: choiceRows(),
+            selectedKey: "k1"
+        });
+        verify(list);
+        tryVerify(() => list.rowAt(2) !== null);
+        list.forceActiveFocus(Qt.TabFocusReason);
+        mouseMove(list.rowAt(0), 20, list.rowAt(0).height / 2);
+        tryVerify(() => moreOf(list.rowAt(0)).visible);
+        closingWindow = w;
+        w.destroy();
+        tryVerify(() => closingWindow === null, 5000, "a janela fecha sem erro nos bindings das linhas");
+    }
+    function test_choiceListShowsAtMostItsVisibleRowsAndScrolls() {
+        const h = hostChoiceList();
+        const list = h.list;
+        compare(list.rowAt(0).height, 58);
+        compare(list.implicitHeight, 5 * 58 + 4 * list.spacing, "cinco linhas e os espaços");
+        compare(list.height, list.implicitHeight);
+        compare(list.cacheBuffer, 0);
+        verify(findChild(list, "versions-scrollbar"), "a lista rola com a barra acessível");
+        const marked = child(list.rowAt(1), "choice-row-background");
+        sameColor(marked.color, contract.selectionColor, "fundo da marcada");
+        compare(marked.radius, 10);
+        const markedRadio = child(list.rowAt(1), "choice-radio");
+        compare(markedRadio.width, 18);
+        compare(markedRadio.border.width, 2);
+        sameColor(markedRadio.border.color, contract.accentColor, "anel da marcada");
+        const dot = child(list.rowAt(1), "choice-radio-dot");
+        verify(dot.visible);
+        compare(dot.width, 8);
+        sameColor(dot.color, contract.accentColor, "miolo da marcada");
+        verify(!child(list.rowAt(0), "choice-radio-dot").visible, "a outra não tem miolo");
+        verify(!Qt.colorEqual(child(list.rowAt(0), "choice-row-background").color, contract.selectionColor), "a outra não tem o fundo da marcada");
+
+        list.forceActiveFocus(Qt.TabFocusReason);
+        const ring = findChild(list.rowAt(1), "focus-ring");
+        verify(ring && ring.visible, "a linha do cursor tem o anel com a lista focada");
+        verify(ring.x >= 0 && ring.y >= 0 && ring.x + ring.width <= list.rowAt(1).width && ring.y + ring.height <= list.rowAt(1).height, "o anel fica dentro da linha");
+        verify(!findChild(list.rowAt(0), "focus-ring").visible);
+        keyClick(Qt.Key_End);
+        const last = list.rowAt(7);
+        verify(last, "a última linha existe depois do End");
+        verify(last.y >= list.contentY - 0.5 && last.y + last.height <= list.contentY + list.height + 0.5, "a última linha fica à vista");
+
+        const compact = hostChoiceList({
+            compact: true
+        }).list;
+        compare(compact.rowAt(0).height, 46);
+        compare(compact.implicitHeight, 5 * 46 + 4 * compact.spacing);
+        const short = hostChoiceList({
+            rows: choiceRows().slice(0, 2)
+        }).list;
+        compare(short.implicitHeight, 2 * 58 + short.spacing, "menos linhas que o máximo");
     }
     function hostSwitch(props) {
         return hostWindow(switchHostComponent, props).control;
@@ -255,6 +614,33 @@ TestCase {
         verify(child(h.segmented, "view-1").activeFocus);
         keyClick(Qt.Key_Tab);
         verify(h.after.activeFocus);
+    }
+    function test_segmentedWithoutChoiceMarksNothing() {
+        const h = hostSegmented({
+            options: ["Sincronizada", "Simples"],
+            currentIndex: -1
+        });
+        const spy = createTemporaryObject(spyComponent, testCase, {
+            target: h.segmented,
+            signalName: "activated"
+        });
+        for (let i = 0; i < 2; ++i) {
+            const option = child(h.segmented, "view-" + i);
+            verify(!option.Accessible.checked, "opção " + i + " sem marca");
+            verify(!child(option, "state-mark").visible, "opção " + i + " sem traço");
+        }
+        h.before.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        verify(child(h.segmented, "view-0").activeFocus, "Tab entra na primeira opção");
+        compare(spy.count, 0);
+        compare(h.segmented.currentIndex, -1);
+        keyClick(Qt.Key_Space);
+        compare(h.segmented.currentIndex, 0);
+        compare(spy.count, 1);
+        compare(spy.signalArguments[0][0], 0);
+        verify(child(h.segmented, "view-0").Accessible.checked);
+        keyClick(Qt.Key_Tab);
+        verify(h.after.activeFocus, "a chave continua uma parada só");
     }
     function test_segmentedWrapsWithinItsMaximumWidth() {
         const options = ["Até você fechar o aplicativo X", "Até você cancelar este convite"];
