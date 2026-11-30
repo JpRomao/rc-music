@@ -1824,7 +1824,8 @@ TestCase {
         compare(kind.currentText, "Original");
         compare(kind.currentValue, "original");
         compare(content.revealItem.objectName, "textarea-frame");
-        compare(content.placeholderText, "Cole a letra em texto ou no formato LRC. Os tempos do LRC são mantidos; texto sem tempos não fica sincronizado.");
+        // The advice is a caption below the text, not a placeholder that the content hides or the line cuts off.
+        compare(content.placeholderText, "");
         compare(generated.controlId, "lyrics-variant-generated-input");
         compare(generated.text, "Texto gerado automaticamente");
         labelAbove(form, "Nome da versão", name);
@@ -1878,6 +1879,49 @@ TestCase {
         tryCompare(form, "visible", false);
         compare(lastCall("cancelEdit").args[0], "edit-9007199254740993");
         verify(!backend.calls.some(call => call.action === "saveEdit"));
+    }
+    // The advice of the mode, whole, under the text: shown with the field filled, read with the field.
+    function checkAdvice(form, expected, wraps) {
+        const content = formPart(form, "lyrics-variant-content-input");
+        const advice = formPart(form, "lyrics-variant-content-advice");
+        verify(advice.visible, "the advice is shown");
+        compare(advice.text, expected);
+        compare(advice.font.pixelSize, shell.uiContract.typeCaption);
+        compare(advice.font.family, shell.uiContract.bodyFontFamily);
+        compare(advice.wrapMode, Text.Wrap);
+        verify(waitForPolish(shell));
+        tryVerify(() => advice.mapToItem(form.contentItem, 0, 0).y >= content.revealItem.mapToItem(form.contentItem, 0, content.revealItem.height).y - 0.5, 5000, "the advice is below the text");
+        verify(!advice.truncated, "the advice is not cut off");
+        if (wraps)
+            verify(advice.lineCount > 1, "the advice wraps instead of running off the line");
+        const left = advice.mapToItem(form.contentItem, 0, 0).x;
+        verify(left >= 0 && left + advice.width <= form.width, "the advice stays inside the dialog");
+        verify(advice.contentWidth <= advice.width + 0.5, "the advice fits its width");
+        verify(content.Accessible.description.includes(expected), "the field is described by the advice");
+    }
+    function test_formShowsTheModeAdviceBelowTheText() {
+        openAddForm();
+        const form = findChild(shell, "lyrics-variant-form");
+        tryCompare(form, "opened", true);
+        checkAdvice(form, "Cole a letra em texto ou no formato LRC. Os tempos do LRC são mantidos; texto sem tempos não fica sincronizado.", true);
+        formPart(form, "lyrics-variant-content-input").text = "Texto";
+        checkAdvice(form, "Cole a letra em texto ou no formato LRC. Os tempos do LRC são mantidos; texto sem tempos não fica sincronizado.", true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(form, "visible", false);
+
+        chooseRowAction(2, "lyrics-variant-edit");
+        tryCompare(form, "opened", true);
+        verify(formPart(form, "lyrics-variant-content-input").text.length > 0);
+        checkAdvice(form, "Edite a letra. Os tempos ficam protegidos até você permitir alterações.", false);
+        keyClick(Qt.Key_Escape);
+        tryCompare(form, "visible", false);
+
+        backend.canGenerateRomaji = true;
+        backend.romajiSourceRevision = "jp-1";
+        chooseMoreAction("lyrics-variant-generate-romaji");
+        backend.romajiDraftReady("romaji-token", "[00:01.000]Nihongo");
+        tryCompare(form, "opened", true);
+        checkAdvice(form, "Revise a romanização e mantenha os tempos da letra.", false);
     }
     // The Tab walk of the form from its ×: every stop inside the window and, in the body, inside its view.
     function formTabStops(form) {

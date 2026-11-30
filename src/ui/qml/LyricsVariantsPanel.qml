@@ -579,6 +579,16 @@ AuroraDialog {
             return lyricsText.queuedRejected;
         return lyricsText.addRejected;
     }
+    // O conselho para o texto da letra no modo do formulário; sem campo de texto, nenhum.
+    function contentAdvice() {
+        if (!textEntryMode)
+            return "";
+        if (editing)
+            return lyricsText.editingAdvice;
+        if (formMode === "romaji")
+            return lyricsText.romajiAdvice;
+        return lyricsText.pasteAdvice;
+    }
     function requestRomaji() {
         if (!canGenerateRomaji || childDialogOpen)
             return;
@@ -1049,10 +1059,27 @@ AuroraDialog {
                 contract: root.contract
                 controlId: "lyrics-variant-content-input"
                 label: lyricsText.lyricsOrLrc
-                placeholderText: root.editing ? lyricsText.editingAdvice : root.formMode === "romaji" ? lyricsText.romajiAdvice : lyricsText.pasteAdvice
                 visibleLines: 8
                 wraps: true
                 enabled: root.formCurrent
+            }
+            // O conselho do modo, inteiro e à vista com o campo preenchido; o leitor de tela o ouve no campo.
+            Text {
+                objectName: "lyrics-variant-content-advice"
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: root.contentAdvice()
+                textFormat: Text.PlainText
+                color: root.contract.textSecondaryColor
+                font.family: root.contract.bodyFontFamily
+                font.pixelSize: root.contract.typeCaption
+                wrapMode: Text.Wrap
+                Accessible.ignored: true
+            }
+            Binding {
+                target: contentField.input.Accessible
+                property: "description"
+                value: root.contentAdvice()
             }
         }
         // 7. Texto gerado automaticamente e 8. permitir alterar os tempos, só ao editar.
