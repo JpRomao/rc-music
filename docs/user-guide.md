@@ -85,7 +85,7 @@ Na janela principal, esses atalhos funcionam também com foco em botões, slider
 
 Título, artista, álbum, número da faixa, ano e capa aparecem quando disponíveis. Sem título válido, o player usa o nome do arquivo; campos desconhecidos mostram **Não informado**. Tags ou capas ausentes, inválidas ou grandes demais não significam necessariamente falha de reprodução.
 
-Abra **Detalhes da faixa** para ver nome, caminho, tamanho, modificação em UTC e propriedades conhecidas de áudio, como contêiner, codec, bitrate, taxa de amostragem, canais e profundidade de bits. **Mostrar diagnóstico** explica problemas de leitura e apresentação. **Copiar caminho** e **Copiar diagnóstico** copiam apenas após sua ação; revise o conteúdo antes de compartilhá-lo. O app não oferece edição de tags ou capa.
+Abra **Detalhes da faixa** para ver nome, caminho, tamanho, data de modificação em UTC e propriedades conhecidas de áudio, como contêiner, codec, bitrate, taxa de amostragem, canais e profundidade de bits. No topo da janela ficam a capa, o título (ou o nome do arquivo) e o artista · álbum; abaixo, os cartões **Faixa** e **Áudio** lado a lado (um sobre o outro numa janela estreita) e, embaixo, **Arquivo** e **Diagnóstico**. O caminho completo fica num campo só de leitura, que você pode selecionar e copiar com o teclado. **Mostrar diagnóstico** explica problemas de leitura e apresentação. **Copiar caminho** e **Copiar diagnóstico** copiam apenas após sua ação e confirmam na tela, logo abaixo, com **Caminho copiado.** ou **Diagnóstico copiado.**; a confirmação some ao fechar os detalhes ou ao trocar de faixa. Revise o conteúdo antes de compartilhá-lo. O app não oferece edição de tags ou capa.
 
 ## Perfil
 

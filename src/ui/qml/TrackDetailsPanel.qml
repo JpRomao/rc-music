@@ -31,6 +31,7 @@ Popup {
     TrackDetailsFormat {
         id: detailsFormat
         labels: labels // the panel id wins over this property of the same name
+        legacy: true
     }
 
     function openFrom(opener) {
@@ -341,7 +342,7 @@ Popup {
                     Layout.fillWidth: true
                     contract: root.contract
                     controlId: "details-modified"
-                    label: labels.modifiedUtc
+                    label: labels.legacyModifiedUtc
                     valueKnown: root.presenter.hasDetailsModifiedUtc
                     valueText: root.presenter.detailsModifiedUtc
                 }
@@ -476,7 +477,7 @@ Popup {
                     objectName: "details-diagnostics-empty"
                     Layout.fillWidth: true
                     visible: !root.presenter.hasDetailsDiagnostics
-                    text: labels.noDiagnostics
+                    text: labels.legacyNoDiagnostics
                     textFormat: Text.PlainText
                     color: root.contract.textSecondaryColor
                     Accessible.id: objectName

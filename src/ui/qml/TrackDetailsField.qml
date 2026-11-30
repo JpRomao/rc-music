@@ -9,10 +9,11 @@ RowLayout {
     required property string label
     required property bool valueKnown
     required property string valueText
+    property int labelWidth: 152
     spacing: contract.spacingUnit * 2
 
     Text {
-        Layout.preferredWidth: 152
+        Layout.preferredWidth: root.labelWidth
         Layout.alignment: Qt.AlignTop
         text: root.label
         textFormat: Text.PlainText

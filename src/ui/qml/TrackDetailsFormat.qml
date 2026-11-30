@@ -3,6 +3,12 @@ import QtQml
 // Turns the track details values into the text both details surfaces show.
 QtObject {
     required property TrackDetailsText labels
+    // The frozen fixture keeps the texts of the M0 shell.
+    property bool legacy: false
+
+    function pick(current, legacyText) {
+        return legacy ? legacyText : current;
+    }
 
     function formatInteger(value) {
         const digits = String(value);
@@ -51,13 +57,13 @@ QtObject {
     function metadataReadFailure(errorCode) {
         switch (errorCode) {
         case "source_unavailable":
-            return labels.metadataSourceUnavailable;
+            return pick(labels.metadataSourceUnavailable, labels.legacyMetadataSourceUnavailable);
         case "unsupported_format":
-            return labels.metadataUnsupportedFormat;
+            return pick(labels.metadataUnsupportedFormat, labels.legacyMetadataUnsupportedFormat);
         case "invalid_data":
-            return labels.metadataInvalidData;
+            return pick(labels.metadataInvalidData, labels.legacyMetadataInvalidData);
         default:
-            return labels.metadataReadFailed;
+            return pick(labels.metadataReadFailed, labels.legacyMetadataReadFailed);
         }
     }
 
@@ -84,24 +90,24 @@ QtObject {
                 limit: formatInteger(diagnostic.limitBytesText)
             });
         case "artwork_encoded_bytes_exceeded":
-            return formatText(labels.artworkEncodedBytesExceeded, {
+            return formatText(pick(labels.artworkEncodedBytesExceeded, labels.legacyArtworkEncodedBytesExceeded), {
                 bytes: formatInteger(diagnostic.encodedBytesText)
             });
         case "artwork_axis_pixels_exceeded":
-            return formatText(labels.artworkAxisPixelsExceeded, {
+            return formatText(pick(labels.artworkAxisPixelsExceeded, labels.legacyArtworkAxisPixelsExceeded), {
                 width: formatInteger(diagnostic.widthPixels),
                 height: formatInteger(diagnostic.heightPixels)
             });
         case "artwork_pixel_count_exceeded":
-            return labels.artworkPixelCountExceeded;
+            return pick(labels.artworkPixelCountExceeded, labels.legacyArtworkPixelCountExceeded);
         case "artwork_invalid_data":
-            return labels.artworkInvalidData;
+            return pick(labels.artworkInvalidData, labels.legacyArtworkInvalidData);
         case "metadata_read_failed":
             return metadataReadFailure(diagnostic.errorCode);
         case "metadata_read_cancelled":
-            return labels.metadataReadCancelled;
+            return pick(labels.metadataReadCancelled, labels.legacyMetadataReadCancelled);
         case "metadata_read_expired":
-            return labels.metadataReadExpired;
+            return pick(labels.metadataReadExpired, labels.legacyMetadataReadExpired);
         case "playback_error":
             switch (diagnostic.errorCode) {
             case "source_unavailable":

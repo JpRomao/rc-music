@@ -88,6 +88,37 @@ TestCase {
         return count;
     }
 
+    // QtTest does not descend into a Popup: search from the popup's visual item. The dialog parts
+    // (eyebrow, subtitle, scrollbar) repeat in every AuroraDialog, so they are found from this one.
+    function child(item, name) {
+        const isPopup = item && item.contentItem && item.contentItem.parent && item.open !== undefined;
+        const root = isPopup ? item.contentItem.parent : item;
+        const found = findChild(root, name);
+        verify(found, "missing child " + name);
+        return found;
+    }
+
+    function openLocalDetails(shell, source) {
+        shell.requestActivate();
+        tryVerify(function () {
+            return shell.active;
+        });
+        testScenarioDriver.enqueueLocalSelection([source]); // qmllint disable unqualified
+        mouseClick(findChild(shell, "open-audio"));
+        tryCompare(testLocalPlayerPresenter, "playbackState", PlayerPresenter.Loading); // qmllint disable unqualified
+    }
+
+    function openDetailsPanel(shell) {
+        const opener = findChild(shell, "track-details-playing");
+        opener.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        const panel = findChild(shell, "track-details-panel");
+        tryVerify(function () {
+            return panel.opened;
+        });
+        return panel;
+    }
+
     // The details popup sits in the window overlay, outside contentItem: count from the window root.
     function countInWindow(shell, name) {
         let root = shell.contentItem;
@@ -259,6 +290,9 @@ TestCase {
         });
         const path = findChild(shell, "details-file-path-value");
         compare(path.text, "C:/Música/Coleção 日本/Faixa número 07.mp3");
+        verify(path.readOnly);
+        compare(path.textFormat, TextEdit.PlainText);
+        compare(path.Accessible.name, "Caminho completo: C:/Música/Coleção 日本/Faixa número 07.mp3");
         compare(findChild(shell, "details-file-size-value").text, "Não informado");
         compare(findChild(shell, "details-duration-value").text, "Não informado");
         compare(findChild(shell, "details-bitrate-value").text, "Não informado");
@@ -267,9 +301,18 @@ TestCase {
         compare(findChild(shell, "details-bit-depth-value").text, "Não informado");
 
         const copyPath = findChild(shell, "details-copy-path");
+        const pathCopied = findChild(shell, "details-path-copied");
+        verify(!pathCopied.visible);
         copyPath.forceActiveFocus(Qt.TabFocusReason);
+        testScenarioDriver.clearAccessibleAnnouncements(); // qmllint disable unqualified
         keyClick(Qt.Key_Return);
         compare(testScenarioDriver.clipboardText(), path.text); // qmllint disable unqualified
+        verify(pathCopied.visible);
+        compare(pathCopied.text, "Caminho copiado.");
+        compare(pathCopied.tone, AuroraFeedback.Success);
+        compare(testScenarioDriver.accessibleAnnouncementCount(), 1); // qmllint disable unqualified
+        compare(testScenarioDriver.lastAccessibleAnnouncement(), "Caminho copiado."); // qmllint disable unqualified
+        compare(testScenarioDriver.lastAccessibleAnnouncementPoliteness(), Accessible.Polite); // qmllint disable unqualified
         const focusBeforeMetadata = shell.activeFocusItem;
         testScenarioDriver.publishCompleteLocalMetadata(); // qmllint disable unqualified
         tryCompare(findChild(shell, "details-file-size-value"), "text", "4.096 bytes");
@@ -297,7 +340,9 @@ TestCase {
         const scroll = findChild(shell, "track-details-scroll");
         verifyFocusCycle([close, path, copyPath, diagnosticsToggle, diagnostics, copyDiagnostics], scroll);
         shell.height = 800;
-        tryCompare(panel, "height", 640);
+        tryVerify(function () {
+            return panel.implicitHeight > 472 && panel.height === Math.min(panel.implicitHeight, 640);
+        }, 5000, "The details dialog should grow with the window up to 640");
         copyDiagnostics.forceActiveFocus(Qt.TabFocusReason);
         tryVerify(function () {
             return isFullyVisibleInViewport(copyDiagnostics, scroll);
@@ -356,7 +401,7 @@ TestCase {
         });
         findChild(errorShell, "details-diagnostics-toggle").Accessible.pressAction();
         const errorDiagnostics = findChild(errorShell, "details-diagnostics-value");
-        verify(errorDiagnostics.text.includes("Não foi possível ler os metadados deste arquivo."));
+        verify(errorDiagnostics.text.includes("As informações deste arquivo estão danificadas."));
         verify(errorDiagnostics.text.includes("A reprodução falhou porque a mídia é inválida."));
         verify(!errorDiagnostics.text.includes("DO NOT EXPOSE"));
         compare(findChild(errorShell, "details-file-size-value").text, "Não informado");
@@ -480,7 +525,7 @@ TestCase {
         const diagnostics = findChild(shell, "details-diagnostics-value").text;
         verify(diagnostics.includes("9.007.199.254.740.993 bytes"));
         verify(diagnostics.includes("9.007.199.254.740.992 bytes"));
-        verify(diagnostics.includes("9.007.199.254.740.991 bytes codificados"));
+        verify(diagnostics.includes("(9.007.199.254.740.991 bytes)"));
 
         keyClick(Qt.Key_Escape);
         tryVerify(function () {
@@ -546,5 +591,217 @@ TestCase {
         shell.destroy();
         testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
         testScenarioDriver.setTrayAvailable(false); // qmllint disable unqualified
+    }
+
+    function test_detailsHeaderShowsCoverTitleAndArtistAlbum() {
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+        const presenter = testLocalPlayerPresenter; // qmllint disable unqualified
+        const contract = testShellUiContract; // qmllint disable unqualified
+        const shell = createTemporaryObject(localShellComponent, null);
+        verify(shell);
+        shell.width = 1440;
+        shell.height = 900;
+        openLocalDetails(shell, "C:/Música/Sem etiquetas.mp3");
+        const panel = openDetailsPanel(shell);
+
+        const eyebrow = child(panel, "dialog-eyebrow");
+        verify(eyebrow.visible);
+        compare(eyebrow.text, "Detalhes da faixa");
+        const title = child(panel, "dialog-title");
+        compare(title.text, "Sem etiquetas.mp3", "Without a title in the tags, the file name heads the details");
+        compare(title.font.family, contract.headingFontFamily);
+        compare(title.font.pixelSize, contract.typeHeading);
+        const subtitle = child(panel, "dialog-subtitle");
+        compare(subtitle.text, "");
+        verify(!subtitle.visible);
+        const close = child(panel, "track-details-close");
+        compare(close.Accessible.name, "Fechar detalhes");
+        verify(close.activeFocus);
+        const cover = child(panel, "track-details-cover");
+        compare(cover.width, 96);
+        compare(cover.height, 96);
+        compare(String(cover.source), String(presenter.currentArtworkSource));
+
+        testScenarioDriver.publishNamedLocalMetadata("Título nomeado", "Artista sozinho", ""); // qmllint disable unqualified
+        tryCompare(title, "text", "Título nomeado");
+        compare(subtitle.text, "Artista sozinho");
+        verify(subtitle.visible);
+
+        testScenarioDriver.enqueueLocalSelection(["C:/Música/Com capa.mp3"]); // qmllint disable unqualified
+        verify(presenter.openAudio());
+        tryCompare(title, "text", "Com capa.mp3");
+        verify(!subtitle.visible);
+        testScenarioDriver.publishArtworkLocalMetadata(); // qmllint disable unqualified
+        tryCompare(title, "text", "Título controlado");
+        compare(subtitle.text, "Artista · Álbum");
+        tryVerify(function () {
+            return String(presenter.currentArtworkSource).length > 0;
+        });
+        compare(String(cover.source), String(presenter.currentArtworkSource));
+
+        keyClick(Qt.Key_Escape);
+        tryVerify(function () {
+            return !panel.visible;
+        });
+        shell.destroy();
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+    }
+
+    function test_trackAndAudioCardsSitSideBySide() {
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+        const shell = createTemporaryObject(localShellComponent, null);
+        verify(shell);
+        shell.width = 1440;
+        shell.height = 900;
+        openLocalDetails(shell, "C:/Música/Cartões lado a lado.mp3");
+        testScenarioDriver.publishCompleteLocalMetadata(); // qmllint disable unqualified
+        const panel = openDetailsPanel(shell);
+        tryCompare(findChild(shell, "details-title-value"), "text", "Título controlado");
+        verify(waitForPolish(shell));
+
+        const track = child(panel, "details-track-card");
+        const audio = child(panel, "details-audio-card");
+        const file = child(panel, "details-file-card");
+        const diagnostics = child(panel, "details-diagnostics-card");
+        const at = item => item.mapToItem(panel.contentItem, 0, 0);
+        compare(at(track).y, at(audio).y, "Track and audio cards share a row");
+        verify(at(audio).x >= at(track).x + track.width, "The audio card sits right of the track card");
+        verify(at(file).y >= at(track).y + Math.max(track.height, audio.height), "The file card sits below both");
+        verify(at(diagnostics).y >= at(file).y + file.height, "The diagnostics card sits below the file card");
+        for (const wide of [file, diagnostics]) {
+            fuzzyCompare(at(wide).x, at(track).x, 0.5);
+            fuzzyCompare(at(wide).x + wide.width, at(audio).x + audio.width, 0.5);
+        }
+
+        verify(isInside(findChild(shell, "details-title-value"), track));
+        verify(isInside(findChild(shell, "details-duration-value"), track));
+        verify(isInside(findChild(shell, "details-codec-value"), audio));
+        verify(isInside(findChild(shell, "details-bit-depth-value"), audio));
+        verify(isInside(findChild(shell, "details-file-name-value"), file));
+        verify(isInside(findChild(shell, "details-file-path-value"), file));
+        verify(isInside(findChild(shell, "details-copy-path"), file));
+        verify(isInside(findChild(shell, "details-diagnostics-toggle"), diagnostics));
+        const modified = findChild(shell, "details-modified-value");
+        compare(modified.Accessible.name, "Modificado em (UTC): " + modified.text);
+
+        keyClick(Qt.Key_Escape);
+        tryVerify(function () {
+            return !panel.visible;
+        });
+        shell.destroy();
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+    }
+
+    function test_copyingTheDiagnosticsShowsItsFeedback() {
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+        const presenter = testLocalPlayerPresenter; // qmllint disable unqualified
+        const shell = createTemporaryObject(localShellComponent, null);
+        verify(shell);
+        shell.width = 1440;
+        shell.height = 900;
+        openLocalDetails(shell, "C:/Música/Retornos visíveis.mp3");
+        testScenarioDriver.publishCompleteLocalMetadata(); // qmllint disable unqualified
+        tryVerify(function () {
+            return presenter.hasDetailsDiagnostics;
+        });
+        let panel = openDetailsPanel(shell);
+
+        const toggle = child(panel, "details-diagnostics-toggle");
+        compare(toggle.iconName, "caret-right");
+        compare(toggle.text, "Mostrar diagnóstico");
+        compare(toggle.Accessible.checked, false);
+        toggle.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        compare(toggle.iconName, "caret-down");
+        compare(toggle.text, "Ocultar diagnóstico");
+        compare(toggle.Accessible.checked, true);
+
+        const pathCopied = child(panel, "details-path-copied");
+        const diagnosticsCopied = child(panel, "details-diagnostics-copied");
+        verify(!pathCopied.visible && !diagnosticsCopied.visible);
+        child(panel, "details-copy-path").Accessible.pressAction();
+        verify(pathCopied.visible);
+
+        testScenarioDriver.clearAccessibleAnnouncements(); // qmllint disable unqualified
+        child(panel, "details-copy-diagnostics").Accessible.pressAction();
+        compare(testScenarioDriver.clipboardText(), child(panel, "details-diagnostics-value").text); // qmllint disable unqualified
+        verify(diagnosticsCopied.visible);
+        compare(diagnosticsCopied.text, "Diagnóstico copiado.");
+        compare(diagnosticsCopied.tone, AuroraFeedback.Success);
+        verify(!pathCopied.visible, "Copying the diagnostics hides the path feedback");
+        compare(testScenarioDriver.accessibleAnnouncementCount(), 1); // qmllint disable unqualified
+        compare(testScenarioDriver.lastAccessibleAnnouncement(), "Diagnóstico copiado."); // qmllint disable unqualified
+        compare(testScenarioDriver.lastAccessibleAnnouncementPoliteness(), Accessible.Polite); // qmllint disable unqualified
+
+        keyClick(Qt.Key_Escape);
+        tryVerify(function () {
+            return !panel.visible;
+        });
+        panel = openDetailsPanel(shell);
+        verify(!pathCopied.visible && !diagnosticsCopied.visible, "Reopening the details shows no feedback");
+
+        child(panel, "details-copy-path").Accessible.pressAction();
+        verify(pathCopied.visible);
+        testScenarioDriver.enqueueLocalSelection(["C:/Música/Outra faixa.mp3"]); // qmllint disable unqualified
+        verify(presenter.openAudio());
+        tryVerify(function () {
+            return !pathCopied.visible;
+        }, 5000, "Changing the track hides the feedback");
+
+        keyClick(Qt.Key_Escape);
+        tryVerify(function () {
+            return !panel.visible;
+        });
+        shell.destroy();
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+    }
+
+    function test_detailsFitTheMinimumWindow() {
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+        const shell = createTemporaryObject(localShellComponent, null);
+        verify(shell);
+        shell.width = 720;
+        shell.height = 520;
+        openLocalDetails(shell, "C:/Música/Uma pasta com nome comprido/Outra pasta com nome mais comprido ainda/Faixa na janela mínima.mp3");
+        testScenarioDriver.publishCompleteLocalMetadata(); // qmllint disable unqualified
+        tryVerify(function () {
+            return testLocalPlayerPresenter.hasDetailsDiagnostics; // qmllint disable unqualified
+        });
+        const panel = openDetailsPanel(shell);
+        const toggle = child(panel, "details-diagnostics-toggle");
+        toggle.Accessible.pressAction();
+        verify(waitForPolish(shell));
+
+        compare(panel.width, 672);
+        verify(panel.height <= 472);
+        const box = panel.contentItem.parent.mapToItem(null, 0, 0);
+        verify(box.x >= 0 && box.y >= 0, "The dialog starts inside the window");
+        verify(box.x + panel.width <= shell.width && box.y + panel.height <= shell.height, "The dialog ends inside the window");
+
+        const track = child(panel, "details-track-card");
+        const audio = child(panel, "details-audio-card");
+        const twoColumns = track.parent.width >= 560;
+        const at = item => item.mapToItem(panel.contentItem, 0, 0);
+        if (twoColumns) {
+            compare(at(track).y, at(audio).y);
+            verify(at(audio).x > at(track).x);
+        } else {
+            compare(at(track).x, at(audio).x);
+            verify(at(audio).y >= at(track).y + track.height);
+        }
+        for (const name of ["details-track-card", "details-audio-card", "details-file-card", "details-diagnostics-card"]) {
+            const card = child(panel, name);
+            verify(at(card).x >= 0 && at(card).x + card.width <= panel.width, name + " stays inside the dialog");
+        }
+
+        const scroll = child(panel, "track-details-scroll");
+        verifyFocusCycle([child(panel, "track-details-close"), child(panel, "details-file-path-value"), child(panel, "details-copy-path"), toggle, child(panel, "details-diagnostics-value"), child(panel, "details-copy-diagnostics")], scroll);
+
+        keyClick(Qt.Key_Escape);
+        tryVerify(function () {
+            return !panel.visible;
+        });
+        shell.destroy();
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
     }
 }

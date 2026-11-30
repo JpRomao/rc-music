@@ -27,6 +27,20 @@ TestCase {
         return 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b);
     }
 
+    function contrastRatio(foreground, background) {
+        const first = luminance(foreground);
+        const second = luminance(background);
+        return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+    }
+
+    // QtTest does not descend into a Popup: search from the popup's visual item, so the parts
+    // every AuroraDialog repeats are this dialog's.
+    function child(item, name) {
+        const found = findChild(item.contentItem.parent, name);
+        verify(found, "missing child " + name);
+        return found;
+    }
+
     function verifyThumbContrast(bar, background) {
         const thumb = bar.contentItem;
         const alpha = thumb.color.a * thumb.opacity * bar.opacity;
@@ -95,12 +109,16 @@ TestCase {
         tryCompare(presenter, "currentTitle", "Título controlado");
         mouseClick(findChild(shell, "track-details-playing"));
         const panel = findChild(shell, "track-details-panel");
-        const scroll = findChild(shell, "track-details-scroll");
         tryVerify(function () {
             return panel.opened;
         });
+        const scroll = child(panel, "track-details-scroll");
         verify(waitForPolish(shell));
         const bar = scroll.ScrollBar.vertical;
+        compare(bar, child(panel, "dialog-scrollbar"), "The details scroll uses the dialog's own bar");
+        const eyebrow = child(panel, "dialog-eyebrow");
+        const eyebrowRatio = contrastRatio(eyebrow.color, panel.background.color);
+        verify(eyebrowRatio >= 4.5, "Eyebrow contrast on the dialog: " + eyebrowRatio + " < 4.5");
         verify(bar && bar.enabled && bar.interactive);
         compare(scroll.ScrollBar.horizontal.policy, ScrollBar.AlwaysOff);
         tryVerify(function () {
@@ -131,6 +149,8 @@ TestCase {
         compare(bar.contentItem.color.toString(), contract.textPrimaryColor.toLowerCase());
         compare(bar.contentItem.opacity, 1);
         verifyThumbContrast(bar, panel.background.color);
+        const highContrastEyebrowRatio = contrastRatio(eyebrow.color, panel.background.color);
+        verify(highContrastEyebrowRatio >= 4.5, "High contrast eyebrow on the dialog: " + highContrastEyebrowRatio + " < 4.5");
         compare(scroll.ScrollBar.horizontal.policy, ScrollBar.AlwaysOff);
     }
 }

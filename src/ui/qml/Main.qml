@@ -52,6 +52,8 @@ ApplicationWindow {
     // The track details of the mode in use: only one of the two loaders holds them.
     readonly property var trackDetails: inlinePages ? auroraDetailsLoader.item : legacyDetailsLoader.item
     readonly property bool trackDetailsOpen: trackDetails !== null && trackDetails.visible
+    // Closing the details gives the focus back only when nothing else holds the window.
+    readonly property bool trackDetailsFocusRestoreAllowed: active && !presenter.exiting && !downloadsPanel.visible && !preferencesPanel.visible && !preferencePersistenceNotice.replacementConfirmationOpen && !windowNotice.visible && !queuePanel.clearConfirmationOpen
     readonly property string currentPage: preferencesPanel.visible ? "preferences" : (libraryPanel.visible ? "library" : (searchPanel.visible ? "search" : (roomPanel.visible ? "room" : (playlistsPanel.visible ? "playlists" : (downloadsPanel.visible ? "downloads" : (queuePageActive ? "queue" : "home"))))))
     // Aurora pages hand the focus on to the verse line, then to the player.
     readonly property Item pageExitFocusItem: lineEntryAvailable ? lyricsPanel.lineEntryItem : transport.firstControl
@@ -1101,7 +1103,7 @@ ApplicationWindow {
     Loader {
         id: auroraDetailsLoader
         active: window.inlinePages
-        sourceComponent: trackDetailsPanelComponent
+        sourceComponent: trackDetailsDialogComponent
     }
     Component {
         id: trackDetailsPanelComponent
@@ -1114,7 +1116,16 @@ ApplicationWindow {
             contract: window.uiContract
             presenter: window.presenter
             fallbackFocusItem: preferencesButton
-            focusRestoreAllowed: window.active && !window.presenter.exiting && !downloadsPanel.visible && !preferencesPanel.visible && !preferencePersistenceNotice.replacementConfirmationOpen && !windowNotice.visible && !queuePanel.clearConfirmationOpen
+            focusRestoreAllowed: window.trackDetailsFocusRestoreAllowed
+        }
+    }
+    Component {
+        id: trackDetailsDialogComponent
+        TrackDetailsDialog {
+            contract: window.uiContract
+            presenter: window.presenter
+            fallbackFocusItem: preferencesButton
+            focusRestoreAllowed: window.trackDetailsFocusRestoreAllowed
         }
     }
     WindowNotice {
