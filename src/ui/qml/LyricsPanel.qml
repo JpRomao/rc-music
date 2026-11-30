@@ -10,6 +10,9 @@ Item {
     LyricsText {
         id: lyricsText
     }
+    NavigationText {
+        id: navigationText
+    }
     objectName: "lyrics-panel"
     required property ShellUiContract contract
     property var lyrics: null
@@ -59,9 +62,14 @@ Item {
         const found = lyrics.variants.find(variant => variant.id === lyrics.selectedVariantId);
         return found ? (found.name ?? "") : "";
     }
+    // The version and the artist; an empty part goes away with its separator.
     readonly property string drawerSubtitle: {
         const artist = lyrics ? (lyrics.artist ?? "") : "";
-        return selectedVersionName.length > 0 ? lyricsText.versionAndArtist.arg(selectedVersionName).arg(artist) : artist;
+        if (selectedVersionName.length === 0)
+            return artist;
+        if (artist.length === 0)
+            return lyricsText.versionOnly.arg(selectedVersionName);
+        return navigationText.fillTwo(lyricsText.versionAndArtist, selectedVersionName, artist);
     }
     implicitHeight: editorial ? (lineVisible ? verseLine.height + 18 : 0) : (protectedLyrics ? 96 + contract.controlTargetMinimum + contract.spacingUnit : 96)
     Layout.minimumHeight: implicitHeight

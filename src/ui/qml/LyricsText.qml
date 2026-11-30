@@ -54,6 +54,7 @@ QtObject {
     readonly property string synchronizedEyebrow: qsTr("Letra sincronizada")
     readonly property string lyricsEyebrow: qsTr("Letra")
     readonly property string versionAndArtist: qsTr("Versão: %1 · %2")
+    readonly property string versionOnly: qsTr("Versão: %1")
     readonly property string textSizeLabel: qsTr("Aa")
     readonly property string emptyHint: qsTr("Busque no LRCLIB ou adicione a letra você mesmo.")
     readonly property string synchronizedVerses: qsTr("Versos sincronizados")

@@ -910,6 +910,216 @@ TestCase {
         lyrics.statusText = "";
         tryVerify(() => !status.visible);
     }
+    // The eyebrow already says what the status would: the status line only shows what the eyebrow does not.
+    function test_drawerStatusDoesNotRepeatTheEyebrow() {
+        openDrawer();
+        const eyebrow = drawerPart("lyrics-drawer", "drawer-eyebrow");
+        const status = findChild(shell, "lyrics-drawer-status");
+        compare(eyebrow.text, "Letra sincronizada");
+        compare(lyrics.statusText, "Letra sincronizada");
+        verify(!status.visible, "the status does not repeat the eyebrow");
+        compare(status.lastAnnouncement, "");
+        lyrics.statusText = "Letra do LRCLIB aplicada.";
+        tryVerify(() => status.visible);
+        tryCompare(status, "lastAnnouncement", "Letra do LRCLIB aplicada.");
+        // Plain lyrics: the eyebrow is Letra, and only that status is hidden.
+        lyrics.hasSyncedLyrics = false;
+        lyrics.plainText = "Verse";
+        tryCompare(eyebrow, "text", "Letra");
+        lyrics.statusText = "Letra sincronizada";
+        tryVerify(() => status.visible);
+        lyrics.statusText = "Letra";
+        tryVerify(() => !status.visible);
+    }
+    // The drawer's own buttons are Aurora buttons; the M0 reader keeps its frozen ones.
+    function test_drawerButtonsUseAuroraButtons() {
+        lyrics.readerVerses = [
+            {
+                text: "One",
+                timeMs: 1000
+            },
+            {
+                text: "Two",
+                timeMs: 2000
+            }
+        ];
+        lyrics.activeReaderVerse = 0;
+        const reader = openDrawer();
+        const list = findChild(reader, "lyrics-reader-verses");
+        tryCompare(list, "activeFocus", true);
+        const follow = findChild(reader, "lyrics-reader-follow");
+        verify(follow && follow.visible);
+        compare(follow.kind, AuroraButton.Tonal);
+        verify(follow.compact);
+        compare(follow.text, "Voltar ao verso atual");
+        compare(follow.Accessible.name, "Voltar ao verso atual");
+        verify(!follow.enabled, "following playback, there is nothing to go back to");
+        keyClick(Qt.Key_Down);
+        compare(reader.followingPlayback, false);
+        tryVerify(() => follow.enabled);
+        mouseClick(follow);
+        compare(reader.followingPlayback, true);
+        tryCompare(list, "activeFocus", true);
+        lyrics.hasSyncedLyrics = false;
+        lyrics.plainText = "Licensed lyric";
+        lyrics.lyricsAttribution = "Writer";
+        lyrics.lyricsCopyProtected = true;
+        const lyricFind = findChild(reader, "lyrics-reader-lyricfind");
+        tryVerify(() => lyricFind && lyricFind.visible);
+        compare(lyricFind.kind, AuroraButton.Tonal);
+        verify(lyricFind.compact);
+        compare(lyricFind.text, "LyricFind");
+        compare(lyricFind.Accessible.name, "Abrir site do LyricFind");
+        verify(lyricFind.enabled);
+        // The M0 reader, as the fixture mounts it, keeps its transport buttons.
+        lyrics.hasSyncedLyrics = true;
+        lyrics.lyricsCopyProtected = false;
+        lyrics.lyricsAttribution = "";
+        lyrics.plainText = "";
+        const host = createTemporaryObject(frozenPanelHost, null);
+        verify(host);
+        host.requestActivate();
+        tryCompare(host, "active", true);
+        const open = findChild(host, "lyrics-open-reader");
+        tryVerify(() => open.visible && open.enabled);
+        mouseClick(open);
+        const frozen = findChild(host, "lyrics-reader");
+        tryCompare(frozen, "opened", true);
+        const frozenFollow = findChild(frozen, "lyrics-reader-follow");
+        verify(frozenFollow && frozenFollow.visible);
+        compare(typeof frozenFollow.kind, "undefined");
+        compare(typeof findChild(frozen, "lyrics-reader-lyricfind").kind, "undefined");
+    }
+    // Like the menus of slice 6: Enter opens the menu on its first item, Escape gives the focus back to the button.
+    function test_drawerMoreMenuOpensFromItsButtonAndReturnsFocus() {
+        enableRomaji("jp-7");
+        const reader = openDrawer();
+        const more = findChild(shell, "lyrics-drawer-more");
+        tryVerify(() => more.visible && more.enabled);
+        more.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(more, "activeFocus", true);
+        keyClick(Qt.Key_Return);
+        const menu = findChild(shell, "lyrics-drawer-more-menu");
+        tryCompare(menu, "opened", true);
+        const romaji = findChild(shell, "lyrics-drawer-romaji");
+        tryCompare(romaji, "activeFocus", true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
+        tryCompare(more, "activeFocus", true);
+        verify(reader.opened, "Escape closes only the menu");
+        compare(lyrics.romajiRequests, 0);
+        // A click opens it without focusing an item; the dialog the item opens waits for the menu to close.
+        mouseClick(more);
+        tryCompare(menu, "opened", true);
+        verify(!romaji.activeFocus);
+        const variants = findChild(shell, "lyrics-variants-panel");
+        let menuOpenWhenDialogShown = null;
+        const watch = () => {
+            if (variants.visible && menuOpenWhenDialogShown === null)
+                menuOpenWhenDialogShown = menu.visible;
+        };
+        variants.visibleChanged.connect(watch);
+        mouseClick(romaji);
+        tryVerify(() => variants.visible);
+        variants.visibleChanged.disconnect(watch);
+        compare(menuOpenWhenDialogShown, false);
+        tryCompare(lyrics, "romajiRequests", 1);
+        variants.close();
+        tryCompare(more, "activeFocus", true);
+    }
+    // A verse that seeks when clicked shows the Aurora hover; one that cannot, does not.
+    function test_clickableVersesShowHover() {
+        lyrics.readerVerses = [
+            {
+                text: "Past verse",
+                timeMs: 1000
+            },
+            {
+                text: "Current verse",
+                timeMs: 2000
+            },
+            {
+                text: "Next verse",
+                timeMs: 3000
+            }
+        ];
+        lyrics.activeReaderVerse = 1;
+        const reader = openDrawer();
+        const list = findChild(reader, "lyrics-reader-verses");
+        tryVerify(() => list.itemAtIndex(0) && list.itemAtIndex(1) && list.itemAtIndex(2));
+        findChild(shell, "lyrics-drawer-close").forceActiveFocus(Qt.TabFocusReason);
+        verify(reader.canSeek);
+        const contract = shell.uiContract;
+        const next = list.itemAtIndex(2);
+        compare(next.background.color.a, 0);
+        mouseMove(next, next.width / 2, next.height / 2);
+        tryVerify(() => next.hovered);
+        tryVerify(() => Qt.colorEqual(next.background.color, contract.hoverColor));
+        compare(next.background.border.width, 0);
+        // The current verse keeps its accent text on the hover layer.
+        const current = list.itemAtIndex(1);
+        mouseMove(current, current.width / 2, current.height / 2);
+        tryVerify(() => current.hovered && !next.hovered);
+        verify(Qt.colorEqual(current.background.color, contract.hoverColor));
+        verify(Qt.colorEqual(current.contentItem.color, contract.accentColor));
+        compare(next.background.color.a, 0);
+        // High contrast: the hover is an outline in the text color, with no fill.
+        mouseMove(next, next.width / 2, next.height / 2);
+        tryVerify(() => next.hovered);
+        driver.setHighContrast(true, false);
+        const hcContract = shell.uiContract;
+        tryVerify(() => next.background.color.a === 0);
+        compare(next.background.border.width, 2);
+        verify(Qt.colorEqual(next.background.border.color, hcContract.textPrimaryColor));
+        driver.setHighContrast(false, false);
+        tryVerify(() => Qt.colorEqual(next.background.color, shell.uiContract.hoverColor));
+        // Without seeking a verse is not clickable, and has no hover.
+        findChild(shell, "lyrics-panel").readerCanSeek = false;
+        tryVerify(() => !reader.canSeek);
+        tryVerify(() => !next.hovered);
+        compare(next.background.color.a, 0);
+        compare(next.background.border.width, 0);
+    }
+    // The subtitle joins the version and the artist; an empty part leaves no stray separator.
+    function test_drawerSubtitleSkipsEmptyParts() {
+        lyrics.title = "";
+        lyrics.artist = "";
+        lyrics.variants = [
+            {
+                id: "v1",
+                name: "Romaji",
+                language: "ja",
+                script: "Latn",
+                source: "",
+                kind: "romanized",
+                generated: false
+            },
+            {
+                id: "v2",
+                name: "Mix %2",
+                language: "",
+                script: "",
+                source: "",
+                kind: "original",
+                generated: false
+            }
+        ];
+        lyrics.selectedVariantId = "v1";
+        openDrawer();
+        const subtitle = drawerPart("lyrics-drawer", "drawer-subtitle");
+        compare(subtitle.text, "Versão: Romaji");
+        verify(subtitle.visible);
+        lyrics.artist = "Artist";
+        compare(subtitle.text, "Versão: Romaji · Artist");
+        // A version name is shown as written, even with a placeholder in it.
+        lyrics.selectedVariantId = "v2";
+        compare(subtitle.text, "Versão: Mix %2 · Artist");
+        lyrics.selectedVariantId = "";
+        compare(subtitle.text, "Artist");
+        lyrics.artist = "";
+        compare(subtitle.text, "");
+        verify(!subtitle.visible);
+    }
     function tabUntil(name, modifiers) {
         for (let step = 0; step < 40; ++step) {
             keyClick(Qt.Key_Tab, modifiers);

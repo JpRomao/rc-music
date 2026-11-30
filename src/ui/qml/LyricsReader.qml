@@ -45,6 +45,12 @@ Dialog {
     property string romajiDescription
     // True while the drawer closes because another track took over: its opener is not coming back.
     property bool trackChanged: false
+    // The item chosen in the more menu: one that opens a window opens it only after the menu has closed.
+    enum MenuAction {
+        NoAction,
+        Romaji
+    }
+    property int moreAction: LyricsReader.NoAction
     readonly property bool hasText: synchronizedLyrics || plainText.length > 0
     readonly property Item closeControl: headerLoader.item ? (headerLoader.item as AuroraDrawerHeader).closeButton : null
     readonly property Item versionsControl: versionsButton
@@ -88,6 +94,12 @@ Dialog {
         revealCurrent();
     }
 
+    // Voltar ao verso atual: back to the playing verse, with the keyboard on the verse list.
+    function followCurrentVerse() {
+        resumeFollowing();
+        verseList.forceActiveFocus(Qt.TabFocusReason);
+    }
+
     // The Aurora drawer does not trap Tab. A zero-size relay on each end passes the focus out when Tab leaves the
     // last control or Shift+Tab the first; reached from the other side it hands the focus on into the drawer.
     // KeyNavigation is reciprocal, so the way out is a relay, never a link to an item outside.
@@ -107,6 +119,14 @@ Dialog {
     function focusInside() {
         if (closeControl)
             closeControl.forceActiveFocus(Qt.TabFocusReason);
+    }
+
+    // Like the menus of slice 6: from the keyboard the first item takes the focus, and on close it goes back to ⋯.
+    function openMoreMenu(keyboard) {
+        if (!moreButton.visible || !moreButton.enabled)
+            return;
+        moreAction = LyricsReader.NoAction;
+        moreMenu.openFrom(moreButton, moreButton, 0, moreButton.height, keyboard);
     }
 
     onOpened: {
@@ -201,7 +221,7 @@ Dialog {
 
             RowLayout {
                 visible: root.editorial
-                spacing: 6
+                spacing: root.contract.spacingUnit * 2
                 Layout.fillWidth: true
 
                 AuroraButton {
@@ -228,19 +248,35 @@ Dialog {
                 }
                 AuroraIconButton {
                     id: moreButton
+                    // Enter and Space open the menu from the keyboard; a click does not.
+                    property bool pointerPress: false
+                    property bool spacePress: false
                     contract: root.contract
                     controlId: "lyrics-drawer-more"
                     iconName: "more"
                     tonal: true
                     text: controlsText.moreActions
                     visible: root.romajiAvailable
-                    onClicked: moreMenu.popup(moreButton, 0, moreButton.height)
+                    Keys.onPressed: event => {
+                        moreButton.spacePress = event.key === Qt.Key_Space;
+                    }
+                    onPressed: pointerPress = !spacePress
+                    onCanceled: {
+                        pointerPress = false;
+                        spacePress = false;
+                    }
+                    onClicked: {
+                        const keyboard = !pointerPress;
+                        pointerPress = false;
+                        spacePress = false;
+                        root.openMoreMenu(keyboard);
+                    }
                 }
                 Item {
                     Layout.fillWidth: true
                 }
                 RowLayout {
-                    spacing: 2
+                    spacing: root.contract.spacingUnit
                     AuroraIconButton {
                         contract: root.contract
                         controlId: "lyrics-drawer-smaller"
@@ -272,7 +308,8 @@ Dialog {
             Text {
                 id: drawerStatus
                 objectName: "lyrics-drawer-status"
-                visible: root.editorial && text.length > 0
+                // The eyebrow already says it (Letra sincronizada): the status shows only what it adds.
+                visible: root.editorial && text.length > 0 && text !== root.eyebrow
                 text: root.statusText
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
@@ -454,11 +491,21 @@ Dialog {
                         color: root.editorial ? (verse.playing ? (root.contract.highContrast ? root.contract.textPrimaryColor : root.contract.accentColor) : (verse.past ? root.contract.textSecondaryColor : root.contract.textPrimaryColor)) : root.contract.textPrimaryColor
                         Accessible.ignored: true
                     }
+                    // Aurora: a verse that seeks when clicked (hover is on only then) takes the shared hover layer; in
+                    // high contrast that hover is an outline in the text color. The M0 reader keeps its frozen look.
+                    readonly property bool auroraHover: root.editorial && hovered
+                    AuroraInteraction {
+                        id: verseInteraction
+                        contract: root.contract
+                        enabled: verse.enabled
+                        hovered: verse.auroraHover
+                        pressed: verse.auroraHover && verse.down
+                    }
                     background: Rectangle {
-                        color: !root.editorial && (verse.playing || verse.hovered) ? root.contract.surfaceRaisedColor : "transparent"
+                        color: root.editorial ? (verse.auroraHover && !root.contract.highContrast ? (verseInteraction.pressed ? verseInteraction.tint(root.contract.hoverColor) : root.contract.hoverColor) : "transparent") : ((verse.playing || verse.hovered) ? root.contract.surfaceRaisedColor : "transparent")
                         radius: root.contract.radiusSmall
-                        border.width: verse.cursorFocused ? 3 : ((!root.editorial || root.contract.highContrast) && verse.playing ? 2 : 0)
-                        border.color: verse.cursorFocused ? root.contract.focusColor : root.contract.accentColor
+                        border.width: verse.cursorFocused ? 3 : ((!root.editorial || root.contract.highContrast) && verse.playing ? 2 : (verse.auroraHover && root.contract.highContrast ? 2 : 0))
+                        border.color: verse.cursorFocused ? root.contract.focusColor : (verse.playing || !verse.auroraHover ? root.contract.accentColor : root.contract.textPrimaryColor)
                     }
                 }
             }
@@ -563,18 +610,35 @@ Dialog {
                 }
             }
 
-            AccessibleTransportButton {
-                objectName: "lyrics-reader-follow"
+            // The drawer's buttons are Aurora buttons; the M0 reader keeps its frozen transport buttons.
+            Loader {
                 Layout.alignment: Qt.AlignRight
-                contract: root.contract
-                text: lyricsText.followCurrentVerse
                 visible: root.synchronizedLyrics
-                enabled: !root.followingPlayback && root.activeVerse >= 0
-                onClicked: {
-                    if (!enabled)
-                        return;
-                    root.resumeFollowing();
-                    verseList.forceActiveFocus(Qt.TabFocusReason);
+                sourceComponent: root.editorial ? auroraFollowButton : frozenFollowButton
+            }
+            Component {
+                id: auroraFollowButton
+                AuroraButton {
+                    contract: root.contract
+                    controlId: "lyrics-reader-follow"
+                    kind: AuroraButton.Tonal
+                    compact: true
+                    text: lyricsText.followCurrentVerse
+                    enabled: !root.followingPlayback && root.activeVerse >= 0
+                    onClicked: root.followCurrentVerse()
+                }
+            }
+            Component {
+                id: frozenFollowButton
+                AccessibleTransportButton {
+                    objectName: "lyrics-reader-follow"
+                    contract: root.contract
+                    text: lyricsText.followCurrentVerse
+                    enabled: !root.followingPlayback && root.activeVerse >= 0
+                    onClicked: {
+                        if (enabled)
+                            root.followCurrentVerse();
+                    }
                 }
             }
 
@@ -602,12 +666,30 @@ Dialog {
                         Accessible.name: text
                     }
                 }
-                AccessibleTransportButton {
-                    objectName: "lyrics-reader-lyricfind"
-                    contract: root.contract
-                    text: lyricsText.lyricFind
-                    accessibleName: lyricsText.openLyricFind
-                    onClicked: root.attributionRequested()
+                Loader {
+                    sourceComponent: root.editorial ? auroraLyricFindButton : frozenLyricFindButton
+                }
+                Component {
+                    id: auroraLyricFindButton
+                    AuroraButton {
+                        contract: root.contract
+                        controlId: "lyrics-reader-lyricfind"
+                        kind: AuroraButton.Tonal
+                        compact: true
+                        text: lyricsText.lyricFind
+                        Accessible.name: lyricsText.openLyricFind
+                        onClicked: root.attributionRequested()
+                    }
+                }
+                Component {
+                    id: frozenLyricFindButton
+                    AccessibleTransportButton {
+                        objectName: "lyrics-reader-lyricfind"
+                        contract: root.contract
+                        text: lyricsText.lyricFind
+                        accessibleName: lyricsText.openLyricFind
+                        onClicked: root.attributionRequested()
+                    }
                 }
             }
         }
@@ -626,16 +708,23 @@ Dialog {
             }
         }
 
+        // Gerar romaji opens its window once the menu has closed and given the focus back to ⋯.
         AuroraMenu {
             id: moreMenu
             objectName: "lyrics-drawer-more-menu"
             contract: root.contract
+            onClosed: {
+                const action = root.moreAction;
+                root.moreAction = LyricsReader.NoAction;
+                if (action === LyricsReader.Romaji && root.visible)
+                    root.romajiRequested(moreButton);
+            }
             AuroraMenuItem {
                 contract: root.contract
                 controlId: "lyrics-drawer-romaji"
                 text: lyricsText.generateRomaji
                 Accessible.description: root.romajiDescription
-                onTriggered: root.romajiRequested(moreButton)
+                onTriggered: root.moreAction = LyricsReader.Romaji
             }
         }
     }
