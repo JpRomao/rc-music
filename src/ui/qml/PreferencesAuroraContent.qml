@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import MusicPlayer.M0
 
@@ -543,6 +542,9 @@ ColumnLayout {
                             height: 36
                             radius: root.panel.contract.radiusControl
                             color: root.panel.contract.canvasColor
+                            // In high contrast the canvas is the card's color: the outline keeps the well in sight.
+                            border.width: root.panel.contract.highContrast ? 2 : 0
+                            border.color: root.panel.contract.textPrimaryColor
 
                             Text {
                                 objectName: "preferences-download-directory"

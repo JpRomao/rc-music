@@ -1322,6 +1322,25 @@ TestCase {
         compare(downloads.folderChanges, 1);
         compare(shell.downloads.folderChanges, 0);
     }
+    // In high contrast the canvas and the card are the same color: the folder well keeps a 2 px outline that stands out from the card.
+    function test_downloadFolderWellKeepsItsOutlineInHighContrast() {
+        driver.setHighContrast(true, false);
+        const panel = openSettings(fullShellComponent);
+        const contract = panel.contract;
+        tryCompare(contract, "highContrast", true);
+        chooseTabByKeyboard(panel, "preferences-downloads", 3);
+        const well = findChild(panel, "preferences-download-directory-well");
+        verify(well);
+        tryVerify(() => well.visible);
+        compare(well.border.width, 2);
+        verify(Qt.colorEqual(well.border.color, contract.textPrimaryColor), String(well.border.color));
+        const outline = luminance(well.border.color);
+        const card = luminance(Qt.color(contract.surfaceColor));
+        const ratio = (Math.max(outline, card) + 0.05) / (Math.min(outline, card) + 0.05);
+        verify(ratio >= 3, "the outline contrasts 3:1 with the card, got " + ratio);
+        driver.setHighContrast(false, false);
+        tryCompare(well.border, "width", 0);
+    }
     // Side by side, the audio output keeps the right edge of the row even when the refusal below it is wider.
     function test_audioOutputStaysRightAlignedWithAWideFeedback() {
         const panel = openPlayback();
