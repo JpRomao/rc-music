@@ -800,7 +800,8 @@ AuroraDialog {
         objectName: "download-lyrics-staged"
         width: parent ? parent.width : implicitWidth
         visible: root.pasteMode && root.stagedVersions.length > 0
-        text: lyricsText.stagedVersions.arg(root.stagedVersions.length)
+        // Os nomes das versões do lote: é o que salvar vai gravar.
+        text: lyricsText.stagedVersions.arg(root.stagedVersions.map(version => version.name).join(", "))
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         color: root.contract.textSecondaryColor

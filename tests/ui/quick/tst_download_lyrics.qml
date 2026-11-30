@@ -290,9 +290,13 @@ TestCase {
         const content = field("pasted-content");
         content.text = "Original";
         prepareVersion(0);
+        field("version-name").text = "Original";
         const add = field("stage-version");
         const undo = field("undo-staged-version");
         const staged = field("staged");
+        // The label names what "Salvar versões" will save, wrapping instead of cutting.
+        compare(staged.wrapMode, Text.WordWrap);
+        compare(staged.elide, Text.ElideNone);
         compare(add.kind, AuroraButton.Tonal);
         compare(add.text, "Colar outra versão");
         verify(!staged.visible);
@@ -301,7 +305,7 @@ TestCase {
         compare(content.text, "");
         compare(backend.batchCalls, 0);
         verify(staged.visible);
-        compare(staged.text, "Prontas para salvar: 1");
+        compare(staged.text, "Prontas para salvar: Original");
         verify(undo.visible);
         compare(undo.kind, AuroraButton.Quiet);
         compare(undo.text, "Editar a última adicionada");
@@ -314,13 +318,17 @@ TestCase {
         compare(shell.panel.stagedVersions.length, 1);
         content.text = "Tradução";
         prepareVersion(2);
+        field("version-name").text = "Tradução";
         field("language").text = "pt";
         press(add);
-        compare(staged.text, "Prontas para salvar: 2");
+        compare(staged.text, "Prontas para salvar: Original, Tradução");
+        verify(waitForPolish(shell));
+        verify(!staged.truncated, "Both names stay readable");
+        verify(staged.width <= staged.parent.width + 0.5);
         compare(backend.batchCalls, 0);
         // Taking the last one back keeps it in the draft, which is saved with the batch.
         press(undo);
-        compare(staged.text, "Prontas para salvar: 1");
+        compare(staged.text, "Prontas para salvar: Original");
         compare(content.text, "Tradução");
         compare(field("language").text, "pt");
         shell.panel.saveVersion();
@@ -1119,11 +1127,19 @@ TestCase {
         backend.hasLyricsPage = true;
         shell.panel.togglePaste();
         shell.panel.pasteFromLetras = true;
-        field("pasted-content").text = "Original";
-        prepareVersion(0);
-        press(field("stage-version"));
-        compare(field("staged").text, "Prontas para salvar: 1");
+        // Two long names wrap the batch label over several lines, all of them in view.
+        const longName = "Versão japonesa original revisada com os versos do encarte da edição especial";
+        for (const suffix of ["first", "second"]) {
+            field("pasted-content").text = "Original " + suffix;
+            prepareVersion(0);
+            field("version-name").text = longName + " " + suffix;
+            press(field("stage-version"));
+        }
+        const staged = field("staged");
+        compare(staged.text, "Prontas para salvar: " + longName + " first, " + longName + " second");
         verifyFitsTheWindow();
+        verify(staged.lineCount > 1, "The names wrap");
+        verify(!staged.truncated, "The names are not cut");
         for (const suffix of ["pasted-content", "pasted-letras-source", "version-name", "kind", "staged", "stage-version", "undo-staged-version"]) {
             const item = field(suffix);
             verify(item.visible, suffix + " is shown");
