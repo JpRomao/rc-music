@@ -61,9 +61,12 @@ AuroraDialog {
     }
 
     function copyText(editor, feedback) {
+        // Selecting all moves the cursor to the end and scrolls the box; putting it back keeps the first lines in view.
+        const cursor = editor.cursorPosition;
         editor.selectAll();
         editor.copy();
         editor.deselect();
+        editor.cursorPosition = cursor;
         pathCopied = feedback === pathFeedback;
         diagnosticsCopied = feedback === diagnosticsFeedback;
         feedback.Accessible.announce(feedback.text, Accessible.Polite);

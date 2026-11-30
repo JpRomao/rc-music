@@ -766,6 +766,93 @@ TestCase {
         testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
     }
 
+    // The flickable that scrolls a text box: the nearest ancestor with a vertical content position.
+    function scrollerOf(item) {
+        let parent = item.parent;
+        while (parent && !(parent.flickableDirection !== undefined && parent.contentY !== undefined))
+            parent = parent.parent;
+        verify(parent, "missing the flickable of " + item.objectName);
+        return parent;
+    }
+    // The details of a track with a path longer than two lines at the minimum window, opened from the playing track.
+    function openLongPathDetails(shell, path) {
+        shell.width = 720;
+        shell.height = 520;
+        openLocalDetails(shell, path);
+        testScenarioDriver.publishArtworkLocalMetadata(); // qmllint disable unqualified
+        tryVerify(function () {
+            return testLocalPlayerPresenter.hasDetailsDiagnostics; // qmllint disable unqualified
+        });
+        const panel = openDetailsPanel(shell);
+        verify(waitForPolish(shell));
+        return panel;
+    }
+    // Copying selects the whole text for a moment; the box goes back to its start, so the first lines stay in view.
+    function test_copyingThePathKeepsItsStartInView() {
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+        const shell = createTemporaryObject(localShellComponent, null);
+        verify(shell);
+        const path = "C:/Música/Lia Campos/Depois da Chuva (edição especial de aniversário, remasterizada)/Disco 1 — Gravações ao vivo no Teatro Municipal/01 Maré de Vidro (versão estendida).mp3";
+        const panel = openLongPathDetails(shell, path);
+
+        const pathBox = child(panel, "details-file-path-value");
+        compare(pathBox.text, path);
+        const scroller = scrollerOf(pathBox);
+        verify(scroller.contentHeight > scroller.height, "the path is longer than its two lines");
+        compare(scroller.contentY, 0);
+        const copyPath = child(panel, "details-copy-path");
+        copyPath.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(function () {
+            return copyPath.activeFocus;
+        });
+        keyClick(Qt.Key_Space);
+        tryVerify(function () {
+            return child(panel, "details-path-copied").visible;
+        });
+        compare(testScenarioDriver.clipboardText(), path, "the whole path is copied"); // qmllint disable unqualified
+        compare(pathBox.selectedText, "");
+        compare(scroller.contentY, 0, "the first lines of the path stay in view");
+        compare(pathBox.cursorPosition, 0, "the cursor goes back to where it was");
+
+        keyClick(Qt.Key_Escape);
+        tryVerify(function () {
+            return !panel.visible;
+        });
+        shell.destroy();
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+    }
+    // The same for the diagnostics. No scenario of the driver fills more than their four lines, so the cursor shows the
+    // restore here, and the path above shows the scroll.
+    function test_copyingTheDiagnosticsKeepsTheirStartInView() {
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+        const shell = createTemporaryObject(localShellComponent, null);
+        verify(shell);
+        const panel = openLongPathDetails(shell, "C:/Música/Diagnóstico copiado.mp3");
+
+        child(panel, "details-diagnostics-toggle").Accessible.pressAction();
+        const diagnosticsBox = child(panel, "details-diagnostics-value");
+        tryVerify(function () {
+            return diagnosticsBox.visible;
+        });
+        verify(waitForPolish(shell));
+        verify(diagnosticsBox.text.length > 0);
+        const scroller = scrollerOf(diagnosticsBox);
+        compare(scroller.contentY, 0);
+        compare(diagnosticsBox.cursorPosition, 0);
+        child(panel, "details-copy-diagnostics").Accessible.pressAction();
+        compare(testScenarioDriver.clipboardText(), diagnosticsBox.text, "the whole diagnostics are copied"); // qmllint disable unqualified
+        compare(diagnosticsBox.selectedText, "");
+        compare(scroller.contentY, 0, "the first lines of the diagnostics stay in view");
+        compare(diagnosticsBox.cursorPosition, 0, "the cursor goes back to where it was");
+
+        keyClick(Qt.Key_Escape);
+        tryVerify(function () {
+            return !panel.visible;
+        });
+        shell.destroy();
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+    }
+
     function test_detailsFitTheMinimumWindow() {
         testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
         const shell = createTemporaryObject(localShellComponent, null);
