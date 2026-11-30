@@ -470,6 +470,11 @@ class LyricsBindingTests final : public QObject {
         QVERIFY(!manager.isEmpty());
         QVERIFY(!manager.contains(target));
         QTRY_COMPARE(binding.property("queuedManagerVariants").toList().size(), 2);
+        {
+            const auto rows = binding.property("queuedManagerVariants").toList();
+            QCOMPARE(rows[0].toMap().value("synchronized"), QVariant(true));
+            QCOMPARE(rows[1].toMap().value("synchronized"), QVariant(false));
+        }
         QVariantMap draft;
         QVERIFY(QMetaObject::invokeMethod(&binding, "prepareQueuedVariantEdit", qReturnArg(draft), manager,
                                           QStringLiteral("12")));
@@ -582,7 +587,12 @@ class LyricsBindingTests final : public QObject {
         QTRY_VERIFY(binding.variantsCanEdit());
         QCOMPARE(binding.selectedVariantId(), "42");
         binding.setPosition(2000);
-        const auto token = prepare();
+        QCOMPARE(binding.variants().front().toMap().value("synchronized"), QVariant(true));
+        QVariantMap snapshot;
+        QMetaObject::invokeMethod(&binding, "prepareVariantEdit", Q_RETURN_ARG(QVariantMap, snapshot),
+                                  Q_ARG(QString, "42"));
+        QCOMPARE(snapshot.value("synchronized"), QVariant(true));
+        const auto token = snapshot.value("token").toString();
         QVERIFY(!token.isEmpty());
         QVERIFY(!submit(token, "[00:02.000]Unapproved new time\n[00:04.000]Two", false, false));
         QCOMPARE(store->save_calls.load(), 0);
@@ -599,6 +609,7 @@ class LyricsBindingTests final : public QObject {
         QVERIFY(submit(copy, "[00:02.000]Fixed\n[00:04.000]Two", true, true));
         QTRY_COMPARE(binding.variants().size(), 2);
         QCOMPARE(store->read(nativePath(path)).back().source, "LRCLIB");
+        QCOMPARE(binding.variants().back().toMap().value("synchronized"), QVariant(true));
         const auto stale = prepare();
         binding.setTrack(other, "Other", "Artist", {}, 5000, "next");
         QTRY_VERIFY(binding.variantsCanEdit());

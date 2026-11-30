@@ -345,7 +345,8 @@ QVariantList DownloadLyricsBinding::recordings() const {
         QVariantList formats;
         for (const auto& document : candidate.formats)
             formats.push_back(
-                QVariantMap{{"label", document.lines.empty() ? tr("Texto simples") : tr("Sincronizada")}});
+                QVariantMap{{"label", document.lines.empty() ? tr("Texto simples") : tr("Sincronizada")},
+                            {"synchronized", !document.lines.empty()}});
         result.push_back(QVariantMap{{"id", QString::number(candidate.id)},
                                      {"title", candidate.recording.title},
                                      {"artist", candidate.recording.artist},

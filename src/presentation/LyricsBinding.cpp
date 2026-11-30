@@ -90,13 +90,12 @@ QVariantMap variantFields(const LyricsVariant& item) {
     return {{"id", QString::number(item.id)},  {"name", text(item.name)},
             {"language", text(item.language)}, {"script", text(item.script)},
             {"source", text(item.source)},     {"kind", QString::fromUtf8(lyricsVariantKindName(item.kind))},
-            {"generated", item.generated}};
+            {"generated", item.generated},     {"synchronized", !parseLrc(item.content).document.lines.empty()}};
 }
 QVariantMap variantEditFields(const QString& token, const LyricsVariant& item) {
     auto result = variantFields(item);
     result.insert("token", token);
     result.insert("content", text(item.content));
-    result.insert("synchronized", !parseLrc(item.content).document.lines.empty());
     return result;
 }
 QVariantList variantRows(const LyricsVariants& library) {

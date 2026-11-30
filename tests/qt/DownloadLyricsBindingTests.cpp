@@ -240,6 +240,9 @@ class DownloadLyricsBindingTests final : public QObject {
         QCOMPARE(second.value("album"), "Album");
         QCOMPARE(second.value("durationMs"), 120'000);
         QCOMPARE(second.value("formats").toList().size(), 2);
+        const auto formats = second.value("formats").toList();
+        QCOMPARE(formats[0].toMap().value("synchronized"), QVariant(true));
+        QCOMPARE(formats[1].toMap().value("synchronized"), QVariant(false));
         const auto result_token = h.binding.property("recordingResultToken").toString();
         QVERIFY(!result_token.isEmpty());
         const auto save = [&](const QString& token, const QString& id, int format) {
