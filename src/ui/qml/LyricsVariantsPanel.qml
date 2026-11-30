@@ -567,6 +567,18 @@ AuroraDialog {
             lrcImportRejected = false;
         }
     }
+    // O texto da recusa: a do arquivo LRC, ou a do backend para o modo do formulário.
+    function formErrorText() {
+        if (lrcImportRejected)
+            return lyricsText.lrcImportRejected;
+        if (editing)
+            return lyricsText.editRejected;
+        if (formMode === "romaji")
+            return lyricsText.romajiRejected;
+        if (formMode === "queued")
+            return lyricsText.queuedRejected;
+        return lyricsText.addRejected;
+    }
     function requestRomaji() {
         if (!canGenerateRomaji || childDialogOpen)
             return;
@@ -643,34 +655,15 @@ AuroraDialog {
         if (accepted)
             confirmation.close();
     }
+    // O rótulo visível acima de um campo; o campo já o leva como nome acessível.
     component FieldLabel: Text {
         Layout.fillWidth: true
         textFormat: Text.PlainText
         color: root.contract.textSecondaryColor
+        font.family: root.contract.bodyFontFamily
+        font.pixelSize: root.contract.typeBody
         wrapMode: Text.WordWrap
         Accessible.ignored: true
-    }
-    component VersionInput: TextField {
-        id: input
-        Layout.fillWidth: true
-        implicitHeight: root.contract.controlTargetPreferred
-        enabled: root.formCurrent
-        activeFocusOnTab: true
-        selectByMouse: true
-        maximumLength: 128
-        color: root.contract.textPrimaryColor
-        selectionColor: root.contract.accentColor
-        selectedTextColor: root.contract.accentTextColor
-        Accessible.role: Accessible.EditableText
-        Accessible.id: objectName
-        Accessible.focusable: enabled
-        Accessible.focused: activeFocus
-        background: Rectangle {
-            color: root.contract.surfaceColor
-            radius: root.contract.radiusSmall
-            border.width: input.activeFocus ? 3 : 1
-            border.color: input.activeFocus ? root.contract.focusColor : root.contract.borderColor
-        }
     }
     // 1. A recuperação de uma gravação pendente: o aviso leva o status e as ações; o status abaixo some.
     AuroraNotice {
@@ -876,19 +869,24 @@ AuroraDialog {
         font.pixelSize: root.contract.typeCaption
         wrapMode: Text.WordWrap
     }
-    Dialog {
+    // O formulário de versão, com as peças de campo do Aurora e o rótulo acima de cada campo. O × e o Esc cancelam
+    // o formulário; a ordem de Tab é a visual.
+    AuroraDialog {
         id: formDialog
-        objectName: "lyrics-variant-form"
+        contract: root.contract
+        controlId: "lyrics-variant-form"
         parent: root.parent
-        anchors.centerIn: parent
-        width: Math.min(600, parent ? parent.width - root.contract.spacingUnit * 8 : 600)
-        height: Math.min(620, parent ? parent.height - root.contract.spacingUnit * 8 : 620)
-        padding: root.contract.spacingUnit * 3
-        modal: true
-        focus: true
-        popupType: Popup.Item
-        closePolicy: Popup.CloseOnEscape
-        onOpened: nameField.forceActiveFocus(Qt.TabFocusReason)
+        preferredWidth: 600
+        maximumHeight: 680
+        eyebrow: lyricsText.lyricsEyebrow
+        title: root.editing ? lyricsText.editVersionTitle : root.formMode === "romaji" ? lyricsText.reviewRomaji : root.formMode === "current" ? lyricsText.saveCurrent : lyricsText.addVersionTitle
+        subtitle: root.formMode === "queued" ? root.queuedTitle : ""
+        subtitleObjectName: "lyrics-variant-queued-target"
+        closeObjectName: "lyrics-variant-cancel"
+        scrollObjectName: "lyrics-variant-form-scroll"
+        // O foco volta a quem abriu o formulário, pelas regras do onClosed.
+        restoresFocus: false
+        initialFocusItem: nameField.input
         onAboutToHide: root.cancelLrcImport()
         onClosed: {
             const mode = root.formMode;
@@ -924,247 +922,189 @@ AuroraDialog {
                     addButton.forceActiveFocus(Qt.TabFocusReason);
             }
         }
-        background: Rectangle {
-            color: root.contract.surfaceRaisedColor
-            radius: root.contract.radiusMedium
-            border.width: 1
-            border.color: root.contract.borderColor
+        // 1. Importar um arquivo LRC, só ao adicionar.
+        AuroraButton {
+            id: importLrcButton
+            contract: root.contract
+            controlId: "lyrics-variant-import-lrc"
+            kind: AuroraButton.Tonal
+            compact: true
+            text: root.lrcImportToken.length > 0 ? lyricsText.readingLrc : lyricsText.importLrc
+            visible: root.lrcImportAvailable
+            enabled: visible && root.formCurrent && !root.lrcPickerArmed && root.lrcImportToken.length === 0
+            onClicked: root.chooseLrcFile()
         }
-        contentItem: ColumnLayout {
-            spacing: root.contract.spacingUnit * 2
-            Accessible.role: Accessible.Dialog
-            Accessible.name: formHeading.text
-            RowLayout {
+        // 2. O nome.
+        ColumnLayout {
+            width: parent ? parent.width : implicitWidth
+            spacing: 4
+            FieldLabel {
+                text: lyricsText.versionName
+            }
+            AuroraTextField {
+                id: nameField
                 Layout.fillWidth: true
-                Text {
-                    id: formHeading
+                contract: root.contract
+                controlId: "lyrics-variant-name-input"
+                label: lyricsText.versionName
+                placeholderText: lyricsText.versionNameHint
+                maximumLength: 128
+                enabled: root.formCurrent
+            }
+        }
+        // 3. Idioma e escrita lado a lado; numa coluna quando o corpo é estreito.
+        GridLayout {
+            width: parent ? parent.width : implicitWidth
+            columns: width < 480 ? 1 : 2
+            columnSpacing: 16
+            rowSpacing: 12
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                spacing: 4
+                FieldLabel {
+                    text: lyricsText.optionalLanguage
+                }
+                AuroraTextField {
+                    id: languageField
                     Layout.fillWidth: true
-                    text: root.editing ? lyricsText.editVersionTitle : root.formMode === "romaji" ? lyricsText.reviewRomaji : root.formMode === "current" ? lyricsText.saveCurrent : lyricsText.addVersionTitle
-                    textFormat: Text.PlainText
-                    color: root.contract.textPrimaryColor
-                    font.bold: true
-                    font.pixelSize: root.contract.typeTitle
-                    wrapMode: Text.Wrap
-                    Accessible.ignored: true
-                }
-                AccessibleTransportButton {
-                    id: importLrcButton
-                    objectName: "lyrics-variant-import-lrc"
                     contract: root.contract
-                    text: root.lrcImportToken.length > 0 ? lyricsText.readingLrc : lyricsText.importLrc
-                    visible: root.lrcImportAvailable
-                    enabled: visible && root.formCurrent && !root.lrcPickerArmed && root.lrcImportToken.length === 0
-                    onClicked: root.chooseLrcFile()
+                    controlId: "lyrics-variant-language-input"
+                    label: lyricsText.optionalLanguage
+                    placeholderText: lyricsText.languageHint
+                    maximumLength: 64
+                    readOnly: root.formMode === "romaji"
+                    enabled: root.formCurrent
                 }
             }
-            Text {
-                objectName: "lyrics-variant-queued-target"
+            ColumnLayout {
                 Layout.fillWidth: true
-                visible: root.formMode === "queued"
-                text: root.queuedTitle
-                textFormat: Text.PlainText
-                color: root.contract.textSecondaryColor
-                elide: Text.ElideRight
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
-            }
-            ScrollView {
-                id: formScroll
-                objectName: "lyrics-variant-form-scroll"
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                ScrollBar.vertical: AccessibleScrollBar {
-                    contract: root.contract
+                Layout.preferredWidth: 1
+                spacing: 4
+                FieldLabel {
+                    text: lyricsText.optionalScript
                 }
-                ColumnLayout {
-                    width: formScroll.availableWidth
-                    spacing: root.contract.spacingUnit * 2
-                    FieldLabel {
-                        text: lyricsText.versionName
-                    }
-                    VersionInput {
-                        id: nameField
-                        objectName: "lyrics-variant-name-input"
-                        Accessible.name: lyricsText.versionName
-                        placeholderText: lyricsText.versionNameHint
-                        KeyNavigation.tab: root.formMode === "romaji" ? contentField : languageField
-                    }
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: 2
-                        columnSpacing: root.contract.spacingUnit * 2
-                        FieldLabel {
-                            text: lyricsText.optionalLanguage
-                        }
-                        FieldLabel {
-                            text: lyricsText.optionalScript
-                        }
-                        VersionInput {
-                            id: languageField
-                            objectName: "lyrics-variant-language-input"
-                            maximumLength: 64
-                            Accessible.name: lyricsText.language
-                            placeholderText: lyricsText.languageHint
-                            readOnly: root.formMode === "romaji"
-                            KeyNavigation.tab: scriptField
-                        }
-                        VersionInput {
-                            id: scriptField
-                            objectName: "lyrics-variant-script-input"
-                            maximumLength: 64
-                            Accessible.name: lyricsText.script
-                            placeholderText: lyricsText.scriptHint
-                            readOnly: root.formMode === "romaji"
-                            KeyNavigation.tab: kindField
-                        }
-                    }
-                    FieldLabel {
-                        text: lyricsText.versionType
-                    }
-                    ComboBox {
-                        id: kindField
-                        objectName: "lyrics-variant-kind-input"
-                        Layout.fillWidth: true
-                        implicitHeight: root.contract.controlTargetPreferred
-                        enabled: root.formCurrent && root.formMode !== "romaji"
-                        textRole: "label"
-                        valueRole: "value"
-                        model: root.versionKinds
-                        Accessible.name: lyricsText.versionType
-                        KeyNavigation.tab: root.textEntryMode ? sourceField : formSubmit
-                        contentItem: Text {
-                            text: kindField.displayText
-                            textFormat: Text.PlainText
-                            color: root.contract.textPrimaryColor
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                        background: Rectangle {
-                            color: root.contract.surfaceColor
-                            radius: root.contract.radiusSmall
-                            border.width: kindField.activeFocus ? 3 : 1
-                            border.color: kindField.activeFocus ? root.contract.focusColor : root.contract.borderColor
-                        }
-                    }
-                    FieldLabel {
-                        visible: root.textEntryMode
-                        text: lyricsText.optionalOrigin
-                    }
-                    VersionInput {
-                        id: sourceField
-                        objectName: "lyrics-variant-source-input"
-                        visible: root.textEntryMode
-                        maximumLength: 2048
-                        readOnly: root.formMode === "romaji" || root.editing
-                        Accessible.name: lyricsText.origin
-                        KeyNavigation.tab: contentField
-                    }
-                    FieldLabel {
-                        visible: root.textEntryMode
-                        text: root.editing ? lyricsText.editingAdvice : root.formMode === "romaji" ? lyricsText.romajiAdvice : lyricsText.pasteAdvice
-                    }
-                    TextArea {
-                        id: contentField
-                        objectName: "lyrics-variant-content-input"
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 180
-                        visible: root.textEntryMode
-                        enabled: root.formCurrent
-                        textFormat: TextEdit.PlainText
-                        wrapMode: TextEdit.Wrap
-                        selectByMouse: true
-                        activeFocusOnTab: true
-                        color: root.contract.textPrimaryColor
-                        selectionColor: root.contract.accentColor
-                        selectedTextColor: root.contract.accentTextColor
-                        Accessible.role: Accessible.EditableText
-                        Accessible.name: lyricsText.lyricsOrLrc
-                        KeyNavigation.tab: root.editing ? timingField : (root.formMode === "romaji" ? formSubmit : generatedField)
-                        background: Rectangle {
-                            color: root.contract.surfaceColor
-                            radius: root.contract.radiusSmall
-                            border.width: contentField.activeFocus ? 3 : 1
-                            border.color: contentField.activeFocus ? root.contract.focusColor : root.contract.borderColor
-                        }
-                    }
-                    CheckBox {
-                        id: generatedField
-                        objectName: "lyrics-variant-generated-input"
-                        Layout.fillWidth: true
-                        visible: root.textEntryMode
-                        enabled: root.formCurrent && root.formMode !== "romaji" && !root.editing
-                        text: lyricsText.generatedText
-                        Accessible.name: text
-                        KeyNavigation.tab: formSubmit
-                        contentItem: Text {
-                            text: generatedField.text
-                            textFormat: Text.PlainText
-                            color: root.contract.textPrimaryColor
-                            leftPadding: generatedField.indicator.width + generatedField.spacing
-                            verticalAlignment: Text.AlignVCenter
-                            wrapMode: Text.WordWrap
-                        }
-                    }
-                    CheckBox {
-                        id: timingField
-                        objectName: "lyrics-variant-timing-input"
-                        Layout.fillWidth: true
-                        visible: root.editing
-                        enabled: root.formCurrent
-                        text: lyricsText.allowTimingChanges
-                        Accessible.name: text
-                        KeyNavigation.tab: formSubmit
-                        contentItem: Text {
-                            text: timingField.text
-                            textFormat: Text.PlainText
-                            color: root.contract.textPrimaryColor
-                            leftPadding: timingField.indicator.width + timingField.spacing
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
-                }
-            }
-            Text {
-                Layout.fillWidth: true
-                visible: root.formRejected
-                text: root.lrcImportRejected ? lyricsText.lrcImportRejected : root.editing ? lyricsText.editRejected : root.formMode === "romaji" ? lyricsText.romajiRejected : root.formMode === "queued" ? lyricsText.queuedRejected : lyricsText.addRejected
-                textFormat: Text.PlainText
-                color: root.contract.textSecondaryColor
-                wrapMode: Text.WordWrap
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Item {
+                AuroraTextField {
+                    id: scriptField
                     Layout.fillWidth: true
-                }
-                AccessibleTransportButton {
                     contract: root.contract
-                    text: lyricsText.cancel
-                    onClicked: formDialog.reject()
-                }
-                AccessibleTransportButton {
-                    objectName: "lyrics-variant-save-copy"
-                    contract: root.contract
-                    text: lyricsText.saveAsNew
-                    visible: root.editing
-                    enabled: visible && formSubmit.enabled
-                    onClicked: if (enabled)
-                        root.submitForm(true)
-                }
-                AccessibleActionButton {
-                    id: formSubmit
-                    controlId: "lyrics-variant-submit"
-                    contract: root.contract
-                    text: root.editing ? lyricsText.saveChanges : lyricsText.save
-                    enabled: root.formCurrent && !root.lrcPickerArmed && root.lrcImportToken.length === 0 && (root.formMode !== "queued" || root.queuedFormAvailable) && nameField.text.trim().length > 0 && (root.formMode === "current" || contentField.text.trim().length > 0)
-                    KeyNavigation.tab: nameField
-                    onClicked: root.submitForm(false)
+                    controlId: "lyrics-variant-script-input"
+                    label: lyricsText.optionalScript
+                    placeholderText: lyricsText.scriptHint
+                    maximumLength: 64
+                    readOnly: root.formMode === "romaji"
+                    enabled: root.formCurrent
                 }
             }
         }
+        // 4. O tipo.
+        ColumnLayout {
+            width: parent ? parent.width : implicitWidth
+            spacing: 4
+            FieldLabel {
+                text: lyricsText.versionType
+            }
+            AuroraSelect {
+                id: kindField
+                Layout.fillWidth: true
+                contract: root.contract
+                controlId: "lyrics-variant-kind-input"
+                label: lyricsText.versionType
+                enabled: root.formCurrent && root.formMode !== "romaji"
+                model: root.versionKinds
+                textRole: "label"
+                valueRole: "value"
+            }
+        }
+        // 5. A origem, que o app não abre.
+        ColumnLayout {
+            width: parent ? parent.width : implicitWidth
+            visible: root.textEntryMode
+            spacing: 4
+            FieldLabel {
+                text: lyricsText.optionalOrigin
+            }
+            AuroraTextField {
+                id: sourceField
+                Layout.fillWidth: true
+                contract: root.contract
+                controlId: "lyrics-variant-source-input"
+                label: lyricsText.optionalOrigin
+                maximumLength: 2048
+                readOnly: root.formMode === "romaji" || root.editing
+                enabled: root.formCurrent
+            }
+        }
+        // 6. O texto; o conselho do modo aparece com o campo vazio.
+        ColumnLayout {
+            width: parent ? parent.width : implicitWidth
+            visible: root.textEntryMode
+            spacing: 4
+            FieldLabel {
+                text: lyricsText.lyricsOrLrc
+            }
+            AuroraTextArea {
+                id: contentField
+                Layout.fillWidth: true
+                contract: root.contract
+                controlId: "lyrics-variant-content-input"
+                label: lyricsText.lyricsOrLrc
+                placeholderText: root.editing ? lyricsText.editingAdvice : root.formMode === "romaji" ? lyricsText.romajiAdvice : lyricsText.pasteAdvice
+                visibleLines: 8
+                wraps: true
+                enabled: root.formCurrent
+            }
+        }
+        // 7. Texto gerado automaticamente e 8. permitir alterar os tempos, só ao editar.
+        AuroraCheckBox {
+            id: generatedField
+            width: parent ? parent.width : implicitWidth
+            contract: root.contract
+            controlId: "lyrics-variant-generated-input"
+            visible: root.textEntryMode
+            enabled: root.formCurrent && root.formMode !== "romaji" && !root.editing
+            text: lyricsText.generatedText
+        }
+        AuroraCheckBox {
+            id: timingField
+            width: parent ? parent.width : implicitWidth
+            contract: root.contract
+            controlId: "lyrics-variant-timing-input"
+            visible: root.editing
+            enabled: root.formCurrent
+            text: lyricsText.allowTimingChanges
+        }
+        // 9. A recusa do backend ou do arquivo LRC, com o texto do modo.
+        AuroraFeedback {
+            objectName: "lyrics-variant-form-error"
+            contract: root.contract
+            tone: AuroraFeedback.Error
+            text: root.formRejected ? root.formErrorText() : ""
+            maximumWidth: parent ? parent.width : -1
+        }
+        actions: [
+            AuroraButton {
+                contract: root.contract
+                controlId: "lyrics-variant-save-copy"
+                kind: AuroraButton.Tonal
+                text: lyricsText.saveAsNew
+                visible: root.editing
+                enabled: visible && formSubmit.enabled
+                onClicked: {
+                    if (enabled)
+                        root.submitForm(true);
+                }
+            },
+            AuroraButton {
+                id: formSubmit
+                contract: root.contract
+                controlId: "lyrics-variant-submit"
+                kind: AuroraButton.Primary
+                text: root.editing ? lyricsText.saveChanges : lyricsText.save
+                enabled: root.formCurrent && !root.lrcPickerArmed && root.lrcImportToken.length === 0 && (root.formMode !== "queued" || root.queuedFormAvailable) && nameField.text.trim().length > 0 && (root.formMode === "current" || contentField.text.trim().length > 0)
+                onClicked: root.submitForm(false)
+            }
+        ]
     }
     NativeDialogs.FileDialog {
         id: lrcPicker

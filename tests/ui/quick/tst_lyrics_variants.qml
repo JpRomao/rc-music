@@ -63,6 +63,8 @@ TestCase {
         property bool canSaveRecording: true
         property string pendingRecordingSaveRevision: ""
         property bool failRecordingSave: false
+        // The backend refuses the next saves of the version form, without recording them.
+        property bool rejectSaves: false
         property var calls: []
         signal importedVariantLrc(string token, string name, string content)
         function record(action, args) {
@@ -128,6 +130,8 @@ TestCase {
             return record("selectOnline", [index]);
         }
         function addVariant(name, language, script, source, kind, content, generated) {
+            if (rejectSaves)
+                return false;
             return record("add", [name, language, script, source, kind, content, generated]);
         }
         function prepareQueuedVariant(occurrenceId) {
@@ -136,7 +140,7 @@ TestCase {
             return queuedToken;
         }
         function addQueuedVariant(token, name, language, script, source, kind, content, generated) {
-            if (token.length === 0 || token !== queuedToken)
+            if (rejectSaves || token.length === 0 || token !== queuedToken)
                 return false;
             queuedToken = "";
             variantsHasPendingChange = true;
@@ -158,6 +162,8 @@ TestCase {
             return "romaji-token";
         }
         function saveRomaji(token, name, content) {
+            if (rejectSaves)
+                return false;
             return record("saveRomaji", [token, name, content]);
         }
         function discardRomaji(token) {
@@ -176,6 +182,8 @@ TestCase {
             }) : {};
         }
         function saveVariantEdit(token, name, language, script, kind, content, asNew, editTiming) {
+            if (rejectSaves)
+                return false;
             return record("saveEdit", [token, name, language, script, kind, content, asNew, editTiming]);
         }
         function cancelVariantEdit(token) {
@@ -232,6 +240,7 @@ TestCase {
         backend.recordingCandidates = [];
         backend.pendingRecordingSaveRevision = "";
         backend.failRecordingSave = false;
+        backend.rejectSaves = false;
         backend.canSaveCurrentLyrics = true;
         backend.canGenerateRomaji = false;
         backend.romajiSourceRevision = "";
@@ -732,7 +741,14 @@ TestCase {
     function test_addingLaterKeepsLanguageScriptSourceAndPlainTextSeparate() {
         openAddForm();
         const form = findChild(shell, "lyrics-variant-form");
-        compare(form.contentItem.Accessible.role, Accessible.Dialog);
+        // The Aurora dialog is a Dialog in the native accessibility tree, named by its heading.
+        const dialogAccessible = driver.accessibleSnapshot(form.contentItem.parent);
+        verify(dialogAccessible.valid);
+        compare(dialogAccessible.role, Accessible.Dialog);
+        const heading = findChild(form.contentItem, "dialog-title");
+        verify(heading, "the form has the Aurora heading");
+        compare(heading.Accessible.role, Accessible.Heading);
+        compare(heading.text, "Adicionar versão da letra");
         findChild(shell, "lyrics-variant-name-input").text = "Romanizada 日本";
         findChild(shell, "lyrics-variant-language-input").text = "ja";
         findChild(shell, "lyrics-variant-script-input").text = "Latn";
@@ -751,6 +767,8 @@ TestCase {
         const picker = findChild(shell, "lyrics-variant-lrc-picker");
         const choose = findChild(shell, "lyrics-variant-import-lrc");
         verify(picker && choose && choose.enabled);
+        compare(choose.text, "Importar arquivo LRC…");
+        compare(picker.title, "Escolher arquivo LRC");
         choose.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Return);
         tryCompare(picker, "visible", true);
@@ -767,6 +785,9 @@ TestCase {
         compare(request.args[0], file.toString());
         compare(request.args[1], findChild(shell, "lyrics-panel").trackIdentity);
         verify(request.args[2].length > 0);
+        // While the file is read, the button says so and cannot start a second read.
+        compare(choose.text, "Lendo arquivo LRC…");
+        verify(!choose.enabled);
         const save = findChild(shell, "lyrics-variant-submit");
         verify(!save.enabled);
         const lrc = "[00:01.000]日本語";
@@ -922,6 +943,15 @@ TestCase {
         findChild(shell, "lyrics-variant-source-input").text = "Origem local";
         findChild(shell, "lyrics-variant-kind-input").currentIndex = 1;
         findChild(shell, "lyrics-variant-generated-input").checked = true;
+        // A refusal keeps the form open with the text of the queue.
+        backend.rejectSaves = true;
+        mouseClick(submit);
+        const error = findChild(form.contentItem, "lyrics-variant-form-error");
+        verify(error, "the form has its error line");
+        tryCompare(error, "visible", true);
+        compare(error.text, "Não foi possível salvar. Confira o texto; se a faixa mudou na fila, abra esta janela novamente.");
+        verify(form.visible);
+        backend.rejectSaves = false;
         mouseClick(submit);
         tryCompare(form, "visible", false);
         compare(lastCall("addQueued").args.join("|"), "opaque-variant-token|Romaji 日本|ja|Latn|Origem local|romanized|[00:01.000]<b>Romaji</b>|true");
@@ -1047,6 +1077,15 @@ TestCase {
         compare(findChild(shell, "lyrics-variant-source-input").text, "pykakasi");
         verify(findChild(shell, "lyrics-variant-generated-input").checked);
         content.text = "[00:01.000]Nihon-go";
+        // A refusal keeps the review open with the text of the romaji.
+        backend.rejectSaves = true;
+        mouseClick(findChild(shell, "lyrics-variant-submit"));
+        const error = findChild(form.contentItem, "lyrics-variant-form-error");
+        verify(error, "the form has its error line");
+        tryCompare(error, "visible", true);
+        compare(error.text, "Não foi possível salvar. Confira o texto e mantenha os tempos da letra original.");
+        verify(form.visible);
+        backend.rejectSaves = false;
         mouseClick(findChild(shell, "lyrics-variant-submit"));
         compare(lastCall("saveRomaji").args.join("|"), "romaji-token|Romaji|[00:01.000]Nihon-go");
         // Gerar romaji came from the top ⋯: the focus goes back there.
@@ -1746,5 +1785,180 @@ TestCase {
         keyClick(Qt.Key_Up);
         tryCompare(list, "currentIndex", 0);
         compare(presenter.playbackState, PlayerPresenter.Playing);
+    }
+    function formPart(form, name) {
+        const found = findChild(form.contentItem, name);
+        verify(found, name);
+        return found;
+    }
+    // A visible label sits right above its field, aligned with it, and is the field's accessible name.
+    function labelAbove(form, text, field) {
+        const label = findByText(form.contentItem, text);
+        verify(label, "the label " + text + " is shown");
+        const box = field.revealItem ? field.revealItem : field;
+        const labelBottom = label.mapToItem(form.contentItem, 0, label.height).y;
+        const fieldTop = box.mapToItem(form.contentItem, 0, 0).y;
+        verify(labelBottom <= fieldTop + 0.5 && fieldTop - labelBottom < 16, text + " right above its field");
+        compare(Math.round(label.mapToItem(form.contentItem, 0, 0).x), Math.round(box.mapToItem(form.contentItem, 0, 0).x));
+        compare(field.Accessible.name, text);
+    }
+    function test_formUsesAuroraFieldsAndShowsItsError() {
+        openAddForm();
+        const form = findChild(shell, "lyrics-variant-form");
+        tryCompare(form, "opened", true);
+        compare(formPart(form, "dialog-eyebrow").text, "Letra");
+        compare(formPart(form, "dialog-title").text, "Adicionar versão da letra");
+        const name = formPart(form, "lyrics-variant-name-input");
+        const language = formPart(form, "lyrics-variant-language-input");
+        const script = formPart(form, "lyrics-variant-script-input");
+        const kind = formPart(form, "lyrics-variant-kind-input");
+        const source = formPart(form, "lyrics-variant-source-input");
+        const content = formPart(form, "lyrics-variant-content-input");
+        const generated = formPart(form, "lyrics-variant-generated-input");
+        // The Aurora pieces: filled fields with the state line, the select, the text area and the check box.
+        for (const field of [name, language, script, source])
+            compare(field.background.objectName, "field-background");
+        compare(kind.controlId, "lyrics-variant-kind-input");
+        compare(kind.background.objectName, "select-background");
+        compare(kind.count, 3);
+        compare(kind.currentText, "Original");
+        compare(kind.currentValue, "original");
+        compare(content.revealItem.objectName, "textarea-frame");
+        compare(content.placeholderText, "Cole a letra em texto ou no formato LRC. Os tempos do LRC são mantidos; texto sem tempos não fica sincronizado.");
+        compare(generated.controlId, "lyrics-variant-generated-input");
+        compare(generated.text, "Texto gerado automaticamente");
+        labelAbove(form, "Nome da versão", name);
+        labelAbove(form, "Idioma (opcional)", language);
+        labelAbove(form, "Escrita (opcional)", script);
+        labelAbove(form, "Tipo de versão", kind);
+        labelAbove(form, "Origem (opcional; o RC Music não abre este endereço)", source);
+        labelAbove(form, "Letra em texto ou LRC", content);
+        const importLrc = formPart(form, "lyrics-variant-import-lrc");
+        compare(importLrc.text, "Importar arquivo LRC…");
+        compare(importLrc.kind, AuroraButton.Tonal);
+        verify(importLrc.compact);
+        // Salvar is the primary action of the footer; there is no Cancelar: the × of the header rejects.
+        const submit = formPart(form, "lyrics-variant-submit");
+        compare(submit.kind, AuroraButton.Primary);
+        compare(submit.text, "Salvar");
+        verify(!findByText(formPart(form, "dialog-footer"), "Cancelar"), "no Cancelar in the footer");
+        // The backend refuses: the error shows in Error under the fields and the form stays open.
+        const error = formPart(form, "lyrics-variant-form-error");
+        verify(!error.visible);
+        name.text = "Recusada";
+        content.text = "Texto";
+        backend.rejectSaves = true;
+        mouseClick(submit);
+        tryCompare(error, "visible", true);
+        compare(error.tone, AuroraFeedback.Error);
+        compare(error.text, "Não foi possível adicionar a versão. Confira o nome e o texto; o texto pode ter passado do tamanho permitido.");
+        // The body lays the line out on its next polish.
+        tryVerify(() => error.mapToItem(form.contentItem, 0, 0).y > content.revealItem.mapToItem(form.contentItem, 0, 0).y, 5000, "the error comes after the fields");
+        verify(form.visible);
+        compare(backend.calls.length, 0);
+        const cancel = formPart(form, "lyrics-variant-cancel");
+        compare(cancel.iconName, "close");
+        mouseClick(cancel);
+        tryCompare(form, "visible", false);
+        compare(backend.calls.length, 0);
+
+        // Editar versão: its own title, Salvar como nova versão in Tonal and its own refusal; the × cancels the prepared edit.
+        chooseRowAction(2, "lyrics-variant-edit");
+        tryCompare(form, "opened", true);
+        compare(formPart(form, "dialog-title").text, "Editar versão da letra");
+        const copy = formPart(form, "lyrics-variant-save-copy");
+        compare(copy.kind, AuroraButton.Tonal);
+        compare(copy.text, "Salvar como nova versão");
+        compare(submit.text, "Salvar alterações");
+        verify(!error.visible, "a new form starts without the error");
+        mouseClick(submit);
+        tryCompare(error, "visible", true);
+        compare(error.text, "Não foi possível salvar. Confira o texto e os tempos, ou reabra a versão se ela mudou.");
+        mouseClick(cancel);
+        tryCompare(form, "visible", false);
+        compare(lastCall("cancelEdit").args[0], "edit-9007199254740993");
+        verify(!backend.calls.some(call => call.action === "saveEdit"));
+    }
+    // The Tab walk of the form from its ×: every stop inside the window and, in the body, inside its view.
+    function formTabStops(form) {
+        const cancel = formPart(form, "lyrics-variant-cancel");
+        const view = formPart(form, "lyrics-variant-form-scroll").contentItem;
+        cancel.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(cancel, "activeFocus", true);
+        const stops = [];
+        for (let step = 0; step < 16; ++step) {
+            const item = shell.activeFocusItem;
+            verify(item, "a stop holds the focus");
+            if (step > 0 && item === cancel)
+                return stops;
+            stops.push(item.objectName);
+            verify(waitForPolish(shell));
+            const shown = item.revealItem ? item.revealItem : item;
+            const corner = shown.mapToItem(shell.contentItem, 0, 0);
+            verify(corner.x >= 0 && corner.y >= 0 && corner.x + shown.width <= shell.width && corner.y + shown.height <= shell.height, item.objectName + " inside the window");
+            let inBody = false;
+            for (let node = item; node; node = node.parent)
+                inBody = inBody || node === view;
+            if (inBody) {
+                const top = shown.mapToItem(view, 0, 0).y;
+                verify(top >= -0.5 && top + shown.height <= view.height + 0.5, item.objectName + " in the body's view");
+            }
+            keyClick(Qt.Key_Tab);
+        }
+        fail("Tab never came back to the ×");
+        return stops;
+    }
+    function test_formTabFollowsTheVisualOrder() {
+        openAddForm();
+        const form = findChild(shell, "lyrics-variant-form");
+        tryCompare(form, "opened", true);
+        formPart(form, "lyrics-variant-name-input").text = "Nova";
+        formPart(form, "lyrics-variant-content-input").text = "Texto";
+        compare(formTabStops(form).join(","), "lyrics-variant-cancel,lyrics-variant-import-lrc,lyrics-variant-name-input,lyrics-variant-language-input,lyrics-variant-script-input,lyrics-variant-kind-input,lyrics-variant-source-input,lyrics-variant-content-input,lyrics-variant-generated-input,lyrics-variant-submit");
+        keyClick(Qt.Key_Escape);
+        tryCompare(form, "visible", false);
+
+        chooseRowAction(2, "lyrics-variant-edit");
+        tryCompare(form, "opened", true);
+        compare(formTabStops(form).join(","), "lyrics-variant-cancel,lyrics-variant-name-input,lyrics-variant-language-input,lyrics-variant-script-input,lyrics-variant-kind-input,lyrics-variant-source-input,lyrics-variant-content-input,lyrics-variant-timing-input,lyrics-variant-save-copy,lyrics-variant-submit");
+        keyClick(Qt.Key_Escape);
+        tryCompare(form, "visible", false);
+
+        // Romaji: the read-only fields stay stops; the disabled type and generated mark are skipped.
+        backend.canGenerateRomaji = true;
+        backend.romajiSourceRevision = "jp-1";
+        chooseMoreAction("lyrics-variant-generate-romaji");
+        backend.romajiDraftReady("romaji-token", "[00:01.000]Nihongo");
+        tryCompare(form, "opened", true);
+        compare(formTabStops(form).join(","), "lyrics-variant-cancel,lyrics-variant-name-input,lyrics-variant-language-input,lyrics-variant-script-input,lyrics-variant-source-input,lyrics-variant-content-input,lyrics-variant-submit");
+    }
+    // The form gives the focus back to what opened it. The queue form keeps today's return to the queue list
+    // (test_queueVariantEscapeCancelsOnlyThePreparedTargetAndRestoresFocus); romaji goes back to the ⋯
+    // (test_reviewsGeneratedRomajiBeforeSavingIt).
+    function test_formFocusReturnsToItsOpener() {
+        openPanel();
+        const form = findChild(shell, "lyrics-variant-form");
+        const add = findChild(shell, "lyrics-variant-add");
+        mouseClick(add);
+        tryCompare(form, "opened", true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(form, "visible", false);
+        tryCompare(add, "activeFocus", true);
+
+        chooseMoreAction("lyrics-variant-save-current");
+        tryCompare(form, "opened", true);
+        keyClick(Qt.Key_Escape);
+        tryCompare(form, "visible", false);
+        tryCompare(findChild(shell, "lyrics-variant-more"), "activeFocus", true);
+
+        // Editing a version that is not the one in use: the × gives the focus to the list, on the edited version.
+        chooseRowAction(2, "lyrics-variant-edit");
+        tryCompare(form, "opened", true);
+        mouseClick(formPart(form, "lyrics-variant-cancel"));
+        tryCompare(form, "visible", false);
+        const list = findChild(shell, "lyrics-variants-list");
+        tryCompare(list, "activeFocus", true);
+        compare(list.currentIndex, 2);
+        compare(backend.selectedVariantId, "");
     }
 }

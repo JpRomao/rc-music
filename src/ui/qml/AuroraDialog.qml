@@ -21,6 +21,8 @@ Dialog {
     // Linha curta acima do título e frase abaixo dele, ambas do catálogo de quem usa; vazias, somem.
     property string eyebrow: ""
     property string subtitle: ""
+    // Nome do subtítulo, para quem o fixa com o id de hoje.
+    property string subtitleObjectName: "dialog-subtitle"
     property int titleSize: contract.typeSection
     // Item à esquerda do bloco de título, como um avatar; vazio, não ocupa espaço.
     property alias headerLeading: leadingSlot.data
@@ -207,7 +209,7 @@ Dialog {
                     Layout.fillWidth: true
                 }
                 Text {
-                    objectName: "dialog-subtitle"
+                    objectName: dialog.subtitleObjectName
                     visible: text.length > 0
                     text: dialog.subtitle
                     textFormat: Text.PlainText
