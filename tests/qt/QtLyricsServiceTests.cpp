@@ -381,9 +381,86 @@ class QtLyricsServiceTests final : public QObject {
         network.replies.back()->finish(200, R"({"response":{"code":204},"track":{
             "viewable":true,"lyrics":"Protected verse","copyright":"Publisher","writer":"Writer"}})");
         QCOMPARE(service.status(), Service::Status::Error);
+        QCOMPARE(service.message(), QStringLiteral("A licença do LyricFind não permite exibir esta letra."));
         QVERIFY(service.document().plain_text.empty());
         QVERIFY(service.onlineAttribution().isEmpty());
         QCOMPARE(network.requests.size(), 1);
+    }
+    void lyricFindRefusalsSayWhyTheLyricIsNotShown_data() {
+        QTest::addColumn<QByteArray>("body");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("key refused") << QByteArray{R"({"response":{"code":200}})"}
+                                     << QStringLiteral("O LyricFind não autorizou a chave configurada.");
+        QTest::newRow("other code") << QByteArray{R"({"response":{"code":999}})"}
+                                    << QStringLiteral("O LyricFind não conseguiu concluir a consulta.");
+        QTest::newRow("not viewable")
+            << QByteArray{R"({"response":{"code":101},"track":{"viewable":false,"lyrics":"Hidden"}})"}
+            << QStringLiteral("O LyricFind retornou uma letra sem permissão ou créditos válidos.");
+    }
+    void lyricFindRefusalsSayWhyTheLyricIsNotShown() {
+        QFETCH(QByteArray, body);
+        QFETCH(QString, expected);
+        Network network;
+        Service service(&network);
+        service.configureLyricFind({"test-display", {}, "BR", true});
+        service.setLookupTrack("C:/music/private.mp3", "Title", "Artist", {}, 0);
+        QVERIFY(service.searchOnline());
+        network.replies.back()->finish(200, body);
+        QCOMPARE(service.status(), Service::Status::Error);
+        QCOMPARE(service.message(), expected);
+    }
+    void lookupMessagesAreShortAndSayWhatToDo_data() {
+        QTest::addColumn<int>("http");
+        QTest::addColumn<QByteArray>("body");
+        QTest::addColumn<int>("status");
+        QTest::addColumn<QString>("expected");
+        const auto error = int(Service::Status::Error);
+        QTest::newRow("not found") << 404 << QByteArray{"{}"} << int(Service::Status::NotFound)
+                                   << QStringLiteral("Letra não encontrada para esta gravação.");
+        QTest::newRow("instrumental") << 200 << payload({}, {}, true) << int(Service::Status::Instrumental)
+                                      << QStringLiteral("Esta faixa foi identificada como instrumental.");
+        QTest::newRow("rate limited") << 429 << QByteArray{"{}"} << error
+                                      << QStringLiteral("Muitas buscas seguidas. Espere um pouco e tente novamente.");
+        QTest::newRow("server error") << 500 << QByteArray{"{}"} << error
+                                      << QStringLiteral("Não foi possível buscar a letra agora.");
+        QTest::newRow("invalid text") << 200 << QByteArray{"\xff\xfe"} << error
+                                      << QStringLiteral("O serviço retornou uma letra inválida.");
+        QTest::newRow("invalid plain lyrics") << 200 << payload({}, QStringLiteral("a") + QChar(1) + QLatin1Char('b'))
+                                              << error << QStringLiteral("O serviço retornou uma letra inválida.");
+        QTest::newRow("not an object") << 200 << QByteArray{"[]"} << error
+                                       << QStringLiteral("O serviço retornou uma resposta inválida.");
+        QTest::newRow("oversized") << 200 << QByteArray(Service::maximum_response_bytes + 1, 'x') << error
+                                   << QStringLiteral("A resposta de letras excedeu o limite permitido.");
+    }
+    void lookupMessagesAreShortAndSayWhatToDo() {
+        QFETCH(int, http);
+        QFETCH(QByteArray, body);
+        QFETCH(int, status);
+        QFETCH(QString, expected);
+        Network network;
+        Service service(&network);
+        setTrack(service);
+        QVERIFY(service.searchOnline());
+        network.replies.back()->finish(http, body);
+        QCOMPARE(int(service.status()), status);
+        QCOMPARE(service.message(), expected);
+    }
+    void aSlowRequestAndMissingTagsExplainThemselves() {
+        {
+            Network network;
+            Service service(&network, nullptr, "RCMusic/test", 20);
+            setTrack(service);
+            QVERIFY(service.searchOnline());
+            QTRY_COMPARE_WITH_TIMEOUT(service.status(), Service::Status::Error, 1000);
+            QCOMPARE(service.message(), QStringLiteral("A busca da letra excedeu o tempo limite."));
+        }
+        {
+            Network network;
+            Service service(&network);
+            service.setTrack("C:/music/untagged.mp3", {}, {}, {}, 0);
+            QVERIFY(!service.searchOnline());
+            QCOMPARE(service.message(), QStringLiteral("Informe o título e o artista para buscar a letra."));
+        }
     }
 
     void lyricFindReadsPrivateConfigurationAndDefersToLrclibOnMissingLyrics() {

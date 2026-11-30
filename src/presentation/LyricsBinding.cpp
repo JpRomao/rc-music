@@ -52,17 +52,17 @@ QString recordingSearchError(const LyricsSearchError error) {
     case LyricsSearchError::Unavailable:
         return LyricsBinding::tr("A busca de letras está indisponível agora.");
     case LyricsSearchError::RateLimited:
-        return LyricsBinding::tr("Aguarde antes de buscar novamente no LRCLIB.");
+        return LyricsBinding::tr("Muitas buscas seguidas no LRCLIB. Espere um pouco e tente novamente.");
     case LyricsSearchError::Timeout:
-        return LyricsBinding::tr("A busca no LRCLIB excedeu o tempo limite.");
+        return LyricsBinding::tr("O LRCLIB demorou demais para responder. Tente novamente.");
     case LyricsSearchError::Network:
-        return LyricsBinding::tr("Falha de conexão com o LRCLIB. Confira sua conexão e tente novamente.");
+        return LyricsBinding::tr("Não foi possível conectar ao LRCLIB. Confira a internet e tente novamente.");
     case LyricsSearchError::AccessDenied:
-        return LyricsBinding::tr("O LRCLIB não permitiu a consulta.");
+        return LyricsBinding::tr("O LRCLIB recusou a busca. Tente novamente mais tarde.");
     case LyricsSearchError::InvalidResponse:
-        return LyricsBinding::tr("O LRCLIB enviou uma resposta inválida.");
+        return LyricsBinding::tr("O LRCLIB respondeu de um jeito inesperado. Tente novamente.");
     case LyricsSearchError::ResponseTooLarge:
-        return LyricsBinding::tr("A resposta do LRCLIB excedeu os limites. Tente uma busca mais específica.");
+        return LyricsBinding::tr("A resposta do LRCLIB veio grande demais. Tente uma busca mais específica.");
     }
     return {};
 }
@@ -350,7 +350,9 @@ struct LyricsBinding::VariantsState final {
     bool queueMutation(LyricsVariants candidate, const std::uint64_t following_id, QString recording_revision = {}) {
         auto& manager = *queue_manager;
         if (!isValidLyricsVariants(candidate)) {
-            manager.notice = LyricsBinding::tr("Confira o nome, o texto e os limites da versão da letra.");
+            manager.notice =
+                LyricsBinding::tr("Não foi possível salvar. Confira o nome e o texto da versão; ela pode ter passado "
+                                  "do tamanho permitido.");
             emit owner.changed();
             return false;
         }
@@ -427,7 +429,7 @@ struct LyricsBinding::VariantsState final {
         const auto path = nativePath(pending_path);
         job_path = pending_path;
         busy = true;
-        notice = LyricsBinding::tr("Salvando a escolha de letra…");
+        notice = LyricsBinding::tr("Salvando a letra escolhida…");
         try {
             watcher.setFuture(QtConcurrent::run([retained_store, selection, path] {
                 VariantsJob result;
@@ -439,7 +441,7 @@ struct LyricsBinding::VariantsState final {
             }));
         } catch (...) {
             busy = false;
-            notice = LyricsBinding::tr("Não foi possível salvar a escolha de letra. Tente novamente.");
+            notice = LyricsBinding::tr("Não foi possível salvar a letra escolhida. Tente novamente.");
         }
         emit owner.changed();
         return true;
@@ -463,7 +465,8 @@ struct LyricsBinding::VariantsState final {
     }
     std::uint64_t allocateId() const { return allocateVariantId(library, next_id); }
     bool invalid() {
-        notice = LyricsBinding::tr("Confira o nome, o texto e os limites da versão da letra.");
+        notice = LyricsBinding::tr("Não foi possível salvar. Confira o nome e o texto da versão; ela pode ter passado "
+                                   "do tamanho permitido.");
         emit owner.changed();
         return false;
     }
@@ -520,7 +523,7 @@ struct LyricsBinding::VariantsState final {
         acquired_loading = true;
         loading = false;
         acquired.state = AcquiredLyricsSaveState::Loading;
-        notice = LyricsBinding::tr("Preparando versões da letra para guardar…");
+        notice = LyricsBinding::tr("Preparando as versões para salvar…");
         try {
             watcher.setFuture(QtConcurrent::run([retained_store, path, drafts, keep] {
                 VariantsJob result;
@@ -548,7 +551,7 @@ struct LyricsBinding::VariantsState final {
             acquired_loading = false;
             acquired.state = AcquiredLyricsSaveState::LoadFailed;
             notice =
-                LyricsBinding::tr("Não foi possível preparar as versões. Tente novamente ou abandone a alteração.");
+                LyricsBinding::tr("Não foi possível preparar as versões. Tente novamente ou descarte as alterações.");
         }
         emit owner.changed();
         return true;
@@ -590,7 +593,7 @@ struct LyricsBinding::VariantsState final {
             busy = false;
             if (acquired_pending)
                 acquired.state = AcquiredLyricsSaveState::SaveFailed;
-            notice = LyricsBinding::tr("Não foi possível confirmar o salvamento. Tente salvar novamente ou "
+            notice = LyricsBinding::tr("Não foi possível confirmar se a versão foi salva. Tente salvar novamente ou "
                                        "recarregue as versões do disco.");
         }
         emit owner.changed();
@@ -614,7 +617,7 @@ struct LyricsBinding::VariantsState final {
                         manager.library.empty() ? LyricsBinding::tr("Esta faixa não tem versões salvas.") : QString{};
                 } else {
                     manager.notice = LyricsBinding::tr(
-                        "Não foi possível carregar as versões da faixa. Os arquivos foram preservados.");
+                        "Não foi possível carregar as versões da faixa. Nenhum arquivo foi alterado.");
                 }
             }
             if (!ready && allowed() && !hasPending() && !owner.path_.isEmpty())
@@ -631,7 +634,7 @@ struct LyricsBinding::VariantsState final {
                 pending_path.clear();
                 notice.clear();
             } else {
-                notice = LyricsBinding::tr("Não foi possível salvar a escolha de letra. Tente novamente.");
+                notice = LyricsBinding::tr("Não foi possível salvar a letra escolhida. Tente novamente.");
             }
             if (!ready && !hasPending() && allowed())
                 static_cast<void>(load());
@@ -651,11 +654,12 @@ struct LyricsBinding::VariantsState final {
                 acquired.state = status == LyricsVariantsLoadStatus::FutureVersion
                                      ? AcquiredLyricsSaveState::BlockedByFutureVersion
                                      : AcquiredLyricsSaveState::LoadFailed;
-                notice = LyricsBinding::tr(
-                    "Não foi possível carregar as versões existentes. Os arquivos foram preservados.");
+                notice =
+                    LyricsBinding::tr("Não foi possível carregar as versões existentes. Nenhum arquivo foi alterado.");
             } else if (result.merged.status == AcquiredLyricsMergeStatus::Conflict) {
                 acquired.state = AcquiredLyricsSaveState::Conflict;
-                notice = LyricsBinding::tr("Há outra versão desta forma. Confira o conteúdo antes de guardar ambas.");
+                notice =
+                    LyricsBinding::tr("Já existe outra versão deste tipo. Confira o conteúdo antes de salvar as duas.");
             } else if (result.merged.status == AcquiredLyricsMergeStatus::Unchanged) {
                 if (same_track) {
                     library = std::move(result.merged.variants);
@@ -670,7 +674,7 @@ struct LyricsBinding::VariantsState final {
                 acquired_pending = false;
                 acquired_drafts.reset();
                 pending_path.clear();
-                notice = LyricsBinding::tr("Estas versões já estavam guardadas.");
+                notice = LyricsBinding::tr("Estas versões já estavam salvas.");
                 if (!same_track && !ready && allowed() && !owner.path_.isEmpty())
                     static_cast<void>(load());
             } else if (result.merged.status == AcquiredLyricsMergeStatus::Added) {
@@ -683,7 +687,7 @@ struct LyricsBinding::VariantsState final {
             } else {
                 acquired.state = AcquiredLyricsSaveState::Invalid;
                 notice = LyricsBinding::tr(
-                    "As versões excedem os limites ou contêm dados inválidos. Os arquivos foram preservados.");
+                    "As versões são grandes demais ou têm dados inválidos. Nenhum arquivo foi alterado.");
             }
             emit owner.changed();
             return;
@@ -702,14 +706,15 @@ struct LyricsBinding::VariantsState final {
                     applyRememberedSelection();
                     resetAllocator();
                     notice = status == LyricsVariantsLoadStatus::RecoveredFromBackup
-                                 ? LyricsBinding::tr("Versões da letra recuperadas do backup.")
+                                 ? LyricsBinding::tr("Versões da letra recuperadas da cópia de segurança.")
                                  : LyricsBinding::tr("Versões da letra prontas.");
                 } else {
-                    notice = status == LyricsVariantsLoadStatus::FutureVersion
-                                 ? LyricsBinding::tr("Uma versão mais recente das letras foi encontrada. Os arquivos "
-                                                     "foram preservados.")
-                                 : LyricsBinding::tr("Não foi possível carregar as versões da letra. Os arquivos "
-                                                     "foram preservados; tente recarregar.");
+                    notice =
+                        status == LyricsVariantsLoadStatus::FutureVersion
+                            ? LyricsBinding::tr("As letras foram salvas por uma versão mais nova do RC Music. Nada foi "
+                                                "alterado.")
+                            : LyricsBinding::tr("Não foi possível carregar as versões da letra. Nada foi alterado; "
+                                                "tente recarregar.");
                 }
             }
         } else if (result.saved == LyricsVariantsSaveStatus::Saved && pending) {
@@ -749,11 +754,12 @@ struct LyricsBinding::VariantsState final {
                 acquired.state = result.saved == LyricsVariantsSaveStatus::BlockedByFutureVersion
                                      ? AcquiredLyricsSaveState::BlockedByFutureVersion
                                      : AcquiredLyricsSaveState::SaveFailed;
-            notice = result.saved == LyricsVariantsSaveStatus::BlockedByFutureVersion
-                         ? LyricsBinding::tr("Uma versão mais recente das letras foi encontrada. Os arquivos foram "
-                                             "preservados; recarregue do disco.")
-                         : LyricsBinding::tr("Não foi possível confirmar o salvamento. Tente salvar novamente ou "
-                                             "recarregue as versões do disco.");
+            notice =
+                result.saved == LyricsVariantsSaveStatus::BlockedByFutureVersion
+                    ? LyricsBinding::tr("As letras no disco são de uma versão mais nova do RC Music. Nada foi "
+                                        "gravado. Recarregue do disco.")
+                    : LyricsBinding::tr("Não foi possível confirmar se a versão foi salva. Tente salvar novamente ou "
+                                        "recarregue as versões do disco.");
             if (result.stale_catalog)
                 notice =
                     LyricsBinding::tr("As versões da faixa mudaram no disco. Recarregue antes de editar novamente.");
@@ -787,7 +793,7 @@ struct LyricsBinding::RomajiState final {
                 return;
             }
             draft = watcher.result();
-            notice = draft ? QString{} : LyricsBinding::tr("Não foi possível gerar romaji com o pykakasi.");
+            notice = draft ? QString{} : LyricsBinding::tr("Não foi possível gerar o romaji. Tente novamente.");
             const auto completed_token = token;
             const QPointer<LyricsBinding> guard{&owner};
             emit owner.changed();
@@ -821,7 +827,8 @@ struct LyricsBinding::RomajiState final {
         if (source_revision.isEmpty())
             return {};
         if (!romanizer)
-            return LyricsBinding::tr("Prepare o componente local de romaji e reinicie o RC Music.");
+            return LyricsBinding::tr(
+                "O gerador de romaji não está pronto neste computador. Prepare-o e abra o RC Music novamente.");
         if (source_revision != revision)
             return {};
         return busy ? LyricsBinding::tr("Gerando romaji…") : notice;
@@ -845,7 +852,7 @@ struct LyricsBinding::RomajiState final {
             }));
         } catch (...) {
             busy = false;
-            notice = LyricsBinding::tr("Não foi possível iniciar o pykakasi.");
+            notice = LyricsBinding::tr("Não foi possível iniciar o gerador de romaji.");
             emit owner.changed();
             return {};
         }
@@ -923,13 +930,13 @@ QString LyricsBinding::queuedVariantStatusText() const {
         return {};
     switch (variants_->acquired.state) {
     case AcquiredLyricsSaveState::Loading:
-        return tr("Preparando versões da letra para guardar…");
+        return tr("Preparando as versões para salvar…");
     case AcquiredLyricsSaveState::Saving:
         return tr("Salvando versão da letra…");
     case AcquiredLyricsSaveState::Saved:
         return tr("Versão da letra salva.");
     case AcquiredLyricsSaveState::Unchanged:
-        return tr("Estas versões já estavam guardadas.");
+        return tr("Estas versões já estavam salvas.");
     default:
         return variants_->hasPending() ? variantsStatusText() : QString{};
     }
@@ -1082,7 +1089,7 @@ bool LyricsBinding::discardInvalidAcquiredLyrics(const std::string& ticket, cons
     value.acquired_pending = false;
     value.acquired_drafts.reset();
     value.pending_path.clear();
-    value.notice = tr("Tentativa de guardar a letra descartada.");
+    value.notice = tr("Alterações da letra descartadas.");
     if (!value.ready && !path_.isEmpty())
         static_cast<void>(value.load());
     else
@@ -1099,8 +1106,7 @@ bool LyricsBinding::variantsBusy() const { return variants_->busy; }
 bool LyricsBinding::variantsReady() const { return variants_->ready; }
 QString LyricsBinding::variantsStatusText() const {
     if (!variants_->busy && variants_->hasPending() && variants_->pending_path != path_)
-        return tr(
-            "Há um salvamento pendente de outra faixa. Tente salvar novamente ou recarregue as versões do disco.");
+        return tr("Outra faixa tem alterações não salvas. Tente salvar novamente ou recarregue as versões do disco.");
     return variants_->notice;
 }
 bool LyricsBinding::variantsCanEdit() const { return variants_->editable(); }
@@ -1430,8 +1436,8 @@ bool LyricsBinding::reloadVariants() {
     variants_->clearView();
     updateReaderDocument();
     if (path_.isEmpty()) {
-        variants_->notice = tr("Alteração em memória abandonada. Não há faixa selecionada; os arquivos existentes "
-                               "foram preservados.");
+        variants_->notice = tr("Alterações descartadas. Nenhuma faixa estava selecionada; os arquivos existentes não "
+                               "mudaram.");
         emit changed();
         return true;
     }

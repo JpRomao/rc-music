@@ -73,17 +73,17 @@ QString recordingNotice(const LyricsSearchError error, const bool found) {
     case LyricsSearchError::Unavailable:
         return DownloadLyricsBinding::tr("A busca de letras está indisponível agora.");
     case LyricsSearchError::RateLimited:
-        return DownloadLyricsBinding::tr("Aguarde antes de buscar novamente no LRCLIB.");
+        return DownloadLyricsBinding::tr("Muitas buscas seguidas no LRCLIB. Espere um pouco e tente novamente.");
     case LyricsSearchError::Timeout:
-        return DownloadLyricsBinding::tr("A busca no LRCLIB excedeu o tempo limite.");
+        return DownloadLyricsBinding::tr("O LRCLIB demorou demais para responder. Tente novamente.");
     case LyricsSearchError::Network:
-        return DownloadLyricsBinding::tr("Não foi possível conectar ao LRCLIB.");
+        return DownloadLyricsBinding::tr("Não foi possível conectar ao LRCLIB. Confira a internet e tente novamente.");
     case LyricsSearchError::AccessDenied:
-        return DownloadLyricsBinding::tr("O LRCLIB não permitiu a consulta.");
+        return DownloadLyricsBinding::tr("O LRCLIB recusou a busca. Tente novamente mais tarde.");
     case LyricsSearchError::InvalidResponse:
-        return DownloadLyricsBinding::tr("O LRCLIB enviou uma resposta inválida.");
+        return DownloadLyricsBinding::tr("O LRCLIB respondeu de um jeito inesperado. Tente novamente.");
     case LyricsSearchError::ResponseTooLarge:
-        return DownloadLyricsBinding::tr("A resposta do LRCLIB excedeu os limites. Tente uma busca mais específica.");
+        return DownloadLyricsBinding::tr("A resposta do LRCLIB veio grande demais. Tente uma busca mais específica.");
     }
     return {};
 }
@@ -184,13 +184,14 @@ struct DownloadLyricsBinding::Impl final {
         emit owner.changed();
     }
     bool invalidSave() {
-        notice = DownloadLyricsBinding::tr("Confira o texto, o nome, a forma e os limites da versão antes de guardar.");
+        notice = DownloadLyricsBinding::tr(
+            "Não foi possível salvar. Confira o texto, o nome e o tipo da versão; ela pode ter passado do tamanho "
+            "permitido.");
         emit owner.changed();
         return false;
     }
     bool invalidBatchVersion(const qsizetype index) {
-        notice =
-            DownloadLyricsBinding::tr("Confira o texto, o nome e a forma da versão %1 do conjunto.").arg(index + 1);
+        notice = DownloadLyricsBinding::tr("Confira o texto, o nome e o tipo da versão %1.").arg(index + 1);
         emit owner.changed();
         return false;
     }
@@ -225,26 +226,26 @@ struct DownloadLyricsBinding::Impl final {
             switch (snapshot.state) {
             case AcquiredLyricsSaveState::Loading:
             case AcquiredLyricsSaveState::Saving:
-                action = DownloadLyricsBinding::tr("Guardando letras…");
+                action = DownloadLyricsBinding::tr("Salvando letras…");
                 break;
             case AcquiredLyricsSaveState::Saved:
-                action = DownloadLyricsBinding::tr("Letras guardadas.");
+                action = DownloadLyricsBinding::tr("Letras salvas.");
                 break;
             case AcquiredLyricsSaveState::Unchanged:
-                action = DownloadLyricsBinding::tr("O conteúdo já estava guardado.");
+                action = DownloadLyricsBinding::tr("Estas letras já estavam salvas.");
                 break;
             case AcquiredLyricsSaveState::LoadFailed:
             case AcquiredLyricsSaveState::SaveFailed:
             case AcquiredLyricsSaveState::BlockedByFutureVersion:
             case AcquiredLyricsSaveState::Conflict:
                 action = DownloadLyricsBinding::tr(
-                    "O salvamento está pendente. Tente guardar novamente; o áudio foi preservado.");
+                    "As letras ainda não foram salvas. Tente salvar novamente; o áudio não foi alterado.");
                 break;
             case AcquiredLyricsSaveState::Invalid:
-                action = DownloadLyricsBinding::tr("A versão excede os limites do catálogo ou contém dados inválidos.");
+                action = DownloadLyricsBinding::tr("A versão é grande demais ou tem dados inválidos.");
                 break;
             case AcquiredLyricsSaveState::Abandoned:
-                action = DownloadLyricsBinding::tr("Tentativa de guardar a letra descartada.");
+                action = DownloadLyricsBinding::tr("Alterações da letra descartadas.");
                 break;
             case AcquiredLyricsSaveState::Idle:
                 break;
@@ -327,12 +328,13 @@ QVariantList DownloadLyricsBinding::candidates() const {
         return result;
     for (std::size_t index = 0; index < snapshot->candidates.size(); ++index) {
         const auto& document = snapshot->candidates[index];
-        result.push_back(QVariantMap{
-            {"index", static_cast<int>(index)},
-            {"label",
-             tr("Versão %1 · %2").arg(index + 1).arg(document.lines.empty() ? tr("texto") : tr("sincronizada"))},
-            {"text", QString::fromStdString(document.plain_text)},
-            {"synced", !document.lines.empty()}});
+        result.push_back(
+            QVariantMap{{"index", static_cast<int>(index)},
+                        {"label", tr("Versão %1 · %2")
+                                      .arg(index + 1)
+                                      .arg(document.lines.empty() ? tr("texto simples") : tr("sincronizada"))},
+                        {"text", QString::fromStdString(document.plain_text)},
+                        {"synced", !document.lines.empty()}});
     }
     return result;
 }

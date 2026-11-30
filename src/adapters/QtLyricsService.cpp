@@ -1,6 +1,7 @@
 #include "QtLyricsService.hpp"
 #include "StrictJson.hpp"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -239,7 +240,9 @@ struct OnlineResult final {
 OnlineResult availableLyrics(LyricsDocument synced, const QByteArray& plain) {
     const auto plain_result = plainDocument(plain);
     if (!plain_result)
-        return {Status::Error, {}, QStringLiteral("O serviço retornou uma letra inválida.")};
+        return {Status::Error,
+                {},
+                QCoreApplication::translate("QtLyricsService", "O serviço retornou uma letra inválida.")};
     OnlineResult result{Status::Ready};
     if (!synced.lines.empty())
         result.candidates.push_back(std::move(synced));
@@ -256,7 +259,9 @@ OnlineResult parseLrclib(const QJsonObject& object) {
     const auto plain = lyricsField(object, QStringLiteral("plainLyrics"));
     const auto instrumental = object.value(QStringLiteral("instrumental"));
     if (!synced || !plain || !instrumental.isBool())
-        return {Status::Error, {}, QStringLiteral("O serviço retornou uma resposta inválida.")};
+        return {Status::Error,
+                {},
+                QCoreApplication::translate("QtLyricsService", "O serviço retornou uma resposta inválida.")};
     if (instrumental.toBool())
         return {Status::Instrumental};
     auto parsed = parseLrc({synced->constData(), static_cast<std::size_t>(synced->size())});
@@ -338,11 +343,18 @@ OnlineResult parseLyricFind(const QJsonObject& object, const bool synced_request
     if (code == 102)
         return {Status::Instrumental};
     if (code == 200)
-        return {Status::Error, {}, QStringLiteral("O LyricFind não autorizou a chave configurada.")};
+        return {Status::Error,
+                {},
+                QCoreApplication::translate("QtLyricsService", "O LyricFind não autorizou a chave configurada.")};
     if (code >= 204 && code <= 206)
-        return {Status::Error, {}, QStringLiteral("A licença do LyricFind não permite exibir esta letra.")};
+        return {
+            Status::Error,
+            {},
+            QCoreApplication::translate("QtLyricsService", "A licença do LyricFind não permite exibir esta letra.")};
     if (code != 101 && code != 111)
-        return {Status::Error, {}, QStringLiteral("O LyricFind não conseguiu concluir a consulta.")};
+        return {Status::Error,
+                {},
+                QCoreApplication::translate("QtLyricsService", "O LyricFind não conseguiu concluir a consulta.")};
 
     const auto track = object.value(QStringLiteral("track")).toObject();
     const auto copyright = track.value(QStringLiteral("copyright")).toString().simplified();
@@ -351,7 +363,10 @@ OnlineResult parseLyricFind(const QJsonObject& object, const bool synced_request
                                                                 : std::optional<QByteArray>{QByteArray{}};
     if (!track.value(QStringLiteral("viewable")).toBool() || !validMetadata(copyright) || !validMetadata(writer) ||
         !plain)
-        return {Status::Error, {}, QStringLiteral("O LyricFind retornou uma letra sem permissão ou créditos válidos.")};
+        return {Status::Error,
+                {},
+                QCoreApplication::translate("QtLyricsService",
+                                            "O LyricFind retornou uma letra sem permissão ou créditos válidos.")};
     auto result = availableLyrics(
         synced_requested ? lyricFindSynced(track.value(QStringLiteral("lrc"))) : LyricsDocument{}, *plain);
     if (result.status == Status::Ready)
@@ -399,7 +414,9 @@ struct QtLyricsService::Impl final {
         });
         QObject::connect(&timeout, &QTimer::timeout, &owner, [this] {
             if (recording_completion || status == Status::Searching)
-                networkFailure(QStringLiteral("A busca da letra excedeu o tempo limite."), SearchError::Timeout);
+                networkFailure(
+                    QCoreApplication::translate("QtLyricsService", "A busca da letra excedeu o tempo limite."),
+                    SearchError::Timeout);
         });
         QObject::connect(&watcher, &QFutureWatcher<LocalResult>::finished, &owner, [this] {
             auto result = watcher.future().takeResult();
@@ -408,7 +425,9 @@ struct QtLyricsService::Impl final {
                 document = std::move(result.document);
                 status = result.status;
                 source = status == Status::Ready ? Source::Local : Source::None;
-                message = status == Status::Error ? QStringLiteral("Não foi possível ler a letra local.") : QString{};
+                message = status == Status::Error
+                              ? QCoreApplication::translate("QtLyricsService", "Não foi possível ler a letra local.")
+                              : QString{};
                 emit owner.changed();
             }
             // At most one running read and one replacement are retained.
@@ -535,8 +554,9 @@ struct QtLyricsService::Impl final {
         const auto chunk = reply->read(remaining + 1);
         if (chunk.size() > remaining || reply->bytesAvailable() > 0) {
             if (!handleRateLimit(reply))
-                networkFailure(QStringLiteral("A resposta de letras excedeu o limite permitido."),
-                               SearchError::ResponseTooLarge);
+                networkFailure(
+                    QCoreApplication::translate("QtLyricsService", "A resposta de letras excedeu o limite permitido."),
+                    SearchError::ResponseTooLarge);
             return false;
         }
         response.append(chunk);
@@ -576,7 +596,8 @@ struct QtLyricsService::Impl final {
             return false;
         }
         if (!next) {
-            networkFailure(QStringLiteral("O serviço de letras está indisponível."), SearchError::Unavailable);
+            networkFailure(QCoreApplication::translate("QtLyricsService", "O serviço de letras está indisponível."),
+                           SearchError::Unavailable);
             return false;
         }
         reply = next;
@@ -604,13 +625,13 @@ struct QtLyricsService::Impl final {
         status = result.status;
         message = std::move(result.message);
         if (status == Status::NotFound && message.isEmpty())
-            message = QStringLiteral("Letra não encontrada para esta versão da música.");
+            message = QCoreApplication::translate("QtLyricsService", "Letra não encontrada para esta gravação.");
         if (status == Status::Error || status == Status::NotFound) {
             emit owner.changed();
             return;
         }
         if (status == Status::Instrumental)
-            message = QStringLiteral("Esta faixa foi identificada como instrumental.");
+            message = QCoreApplication::translate("QtLyricsService", "Esta faixa foi identificada como instrumental.");
         online_documents = std::move(result.candidates);
         document = online_documents.empty() ? LyricsDocument{} : online_documents.front();
         source = Source::Online;
@@ -623,7 +644,8 @@ struct QtLyricsService::Impl final {
         if (http_status != 429 && !(recording_completion && http_status == 503 && request->hasRawHeader("Retry-After")))
             return false;
         rateLimit(request->rawHeader("Retry-After"));
-        networkFailure(QStringLiteral("O serviço limitou as consultas. Aguarde antes de buscar novamente."),
+        networkFailure(QCoreApplication::translate("QtLyricsService",
+                                                   "Muitas buscas seguidas. Espere um pouco e tente novamente."),
                        SearchError::RateLimited);
         return true;
     }
@@ -652,18 +674,18 @@ struct QtLyricsService::Impl final {
             return;
         }
         if (http_status != 200 || expected_reply->error() != QNetworkReply::NoError) {
-            networkFailure(QStringLiteral("Não foi possível buscar a letra agora."));
+            networkFailure(QCoreApplication::translate("QtLyricsService", "Não foi possível buscar a letra agora."));
             return;
         }
         QStringDecoder decoder(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
         const QString decoded = decoder(response);
         if (decoder.hasError()) {
-            networkFailure(QStringLiteral("O serviço retornou uma letra inválida."));
+            networkFailure(QCoreApplication::translate("QtLyricsService", "O serviço retornou uma letra inválida."));
             return;
         }
         const auto json = QJsonDocument::fromJson(decoded.toUtf8());
         if (!json.isObject() || (active_provider == Provider::LyricFind && !detail::strictJsonPreflight(response, 8))) {
-            networkFailure(QStringLiteral("O serviço retornou uma resposta inválida."));
+            networkFailure(QCoreApplication::translate("QtLyricsService", "O serviço retornou uma resposta inválida."));
             return;
         }
         auto result = active_provider == Provider::LyricFind
@@ -802,7 +824,8 @@ bool QtLyricsService::searchOnline(QString title_override, QString artist_overri
     const auto title = title_override.trimmed().isEmpty() ? value.title.trimmed() : title_override.trimmed();
     const auto artist = artist_override.trimmed().isEmpty() ? value.artist.trimmed() : artist_override.trimmed();
     if (!validMetadata(title) || !validMetadata(artist)) {
-        value.message = QStringLiteral("Informe o título e o artista para buscar a letra.");
+        value.message =
+            QCoreApplication::translate("QtLyricsService", "Informe o título e o artista para buscar a letra.");
         emit changed();
         return false;
     }

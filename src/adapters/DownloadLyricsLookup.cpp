@@ -159,7 +159,8 @@ struct DownloadLyricsLookup::Impl final {
         if (generation != expected || preparing || stopping)
             return false;
         if (!current) {
-            message = DownloadLyricsLookup::tr("Confira a faixa publicada e os limites dos metadados da letra.");
+            message =
+                DownloadLyricsLookup::tr("Não foi possível buscar a letra. Confira as informações da faixa baixada.");
             notify(expected);
             return false;
         }
@@ -176,7 +177,8 @@ struct DownloadLyricsLookup::Impl final {
         }
         if (!service.canSearch()) {
             state = State::Error;
-            message += QStringLiteral(" ") + DownloadLyricsLookup::tr("Aguarde antes de tentar buscar novamente.");
+            message += QStringLiteral(" ") +
+                       DownloadLyricsLookup::tr("Muitas buscas seguidas. Espere um pouco e tente novamente.");
             notify(expected);
             return matches(expected);
         }
@@ -268,8 +270,8 @@ DownloadLyricsLookup::State DownloadLyricsLookup::state() const { return impl_->
 QString DownloadLyricsLookup::message() const { return impl_->message; }
 QString DownloadLyricsLookup::providerNotice() const {
     return impl_->service.lyricFindConfigured()
-               ? tr("Consulta automática do Letras indisponível. Busca no LRCLIB e no LyricFind.")
-               : tr("Consulta automática do Letras indisponível. Busca no LRCLIB.");
+               ? tr("A busca automática no Letras não está disponível. Buscando no LRCLIB e no LyricFind.")
+               : tr("A busca automática no Letras não está disponível. Buscando no LRCLIB.");
 }
 const std::optional<DownloadLyricsLookup::Result>& DownloadLyricsLookup::result() const { return impl_->result; }
 } // namespace music_player::m0

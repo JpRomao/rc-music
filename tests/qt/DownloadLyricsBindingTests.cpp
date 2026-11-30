@@ -170,14 +170,17 @@ bool discardPendingSave(DownloadLyricsBinding& binding, const QString& request_t
                                      Q_ARG(QString, request_token), Q_ARG(QString, discard_token)) &&
            accepted;
 }
+const QString provider_notice = QStringLiteral("A busca automática no Letras não está disponível. Buscando no LRCLIB.");
 struct Harness final {
     QTemporaryDir directory;
     Network network, playback_network;
-    QtLyricsService service{&network}, playback{&playback_network};
+    QtLyricsService service, playback{&playback_network};
     DownloadLyricsLookup lookup{service};
     std::shared_ptr<Store> store{std::make_shared<Store>()};
     LyricsBinding writer{playback, store};
     DownloadLyricsBinding binding{lookup, writer};
+    explicit Harness(const int timeout_ms = 10'000)
+        : service{&network, nullptr, QByteArray{"RCMusic/0.1 (+https://github.com/JpRomao/rc-music)"}, timeout_ms} {}
     ~Harness() { store->release_save.release(); }
     PublishedLyricsRequest request(const std::string& id = "published_1") const {
         return {id,
@@ -324,8 +327,7 @@ class DownloadLyricsBindingTests final : public QObject {
         QVERIFY(h.binding.canDismiss());
         QCOMPARE(h.binding.title(), request.title);
         QCOMPARE(h.binding.artist(), request.artist);
-        QVERIFY(h.binding.statusText().contains("Letras", Qt::CaseInsensitive));
-        QVERIFY(h.binding.statusText().contains("LRCLIB", Qt::CaseInsensitive));
+        QCOMPARE(h.binding.statusText(), provider_notice);
         QCOMPARE(h.network.requests.size(), 1);
         QCOMPARE(h.network.requests.front().url().host(), QStringLiteral("lrclib.net"));
         h.network.replies.back()->finish(200, payload());
@@ -345,6 +347,8 @@ class DownloadLyricsBindingTests final : public QObject {
         }
         QVERIFY(rows[0].toMap().value("synced").toBool());
         QVERIFY(!rows[1].toMap().value("synced").toBool());
+        QCOMPARE(rows[0].toMap().value("label").toString(), QStringLiteral("Versão 1 · sincronizada"));
+        QCOMPARE(rows[1].toMap().value("label").toString(), QStringLiteral("Versão 2 · texto simples"));
         QCOMPARE(rows[0].toMap().value("text").toString(), QStringLiteral("日本語\n次の行"));
         QCOMPARE(rows[1].toMap().value("text").toString(), QStringLiteral("Nihongo\nTsugi no gyou"));
         QCOMPARE(h.store->loads.load(), 0);
@@ -598,11 +602,13 @@ class DownloadLyricsBindingTests final : public QObject {
         wrong["content"] = "[00:99.00]Invalid timestamp";
         invalid.last() = wrong;
         QVERIFY(!save(token, invalid));
-        QVERIFY(h.binding.statusText().contains("3"));
+        QCOMPARE(h.binding.statusText(),
+                 provider_notice + QStringLiteral(" Confira o texto, o nome e o tipo da versão 3."));
         QCOMPARE(h.store->saves.load(), 0);
 
         QVERIFY(save(token, versions));
         QTRY_COMPARE(h.writer.acquiredLyricsSave().state, AcquiredLyricsSaveState::Saved);
+        QCOMPARE(h.binding.statusText(), provider_notice + QStringLiteral(" Letras salvas."));
         const auto saved = h.store->read(request.final_mp3);
         QCOMPARE(saved.size(), std::size_t{3});
         for (const auto& item : saved)
@@ -612,6 +618,7 @@ class DownloadLyricsBindingTests final : public QObject {
         QCOMPARE(h.store->saves.load(), 1);
         QVERIFY(save(token, versions));
         QTRY_COMPARE(h.writer.acquiredLyricsSave().state, AcquiredLyricsSaveState::Unchanged);
+        QCOMPARE(h.binding.statusText(), provider_notice + QStringLiteral(" Estas letras já estavam salvas."));
         QCOMPARE(h.store->saves.load(), 1);
         QCOMPARE(h.network.requests.size(), 1);
     }
@@ -633,18 +640,24 @@ class DownloadLyricsBindingTests final : public QObject {
 
         h.store->save_status = LyricsVariantsSaveStatus::Failed;
         bool notified{}, nested_save{}, nested_dismiss{};
+        QString loading_status;
         connect(&h.writer, &LyricsBinding::changed, &h.binding, [&] {
             if (notified || h.writer.acquiredLyricsSave().state != AcquiredLyricsSaveState::Loading)
                 return;
             notified = true;
+            loading_status = h.binding.statusText();
             nested_save = savePasted(h.binding, token, "Different", "Other");
             nested_dismiss = h.binding.dismiss();
         });
         QVERIFY(savePasted(h.binding, token, "Original text", "Name"));
         QVERIFY(notified);
+        QCOMPARE(loading_status, provider_notice + QStringLiteral(" Salvando letras…"));
         QVERIFY(!nested_save);
         QVERIFY(!nested_dismiss);
         QTRY_COMPARE(h.writer.acquiredLyricsSave().state, AcquiredLyricsSaveState::SaveFailed);
+        QCOMPARE(h.binding.statusText(),
+                 provider_notice + QStringLiteral(" As letras ainda não foram salvas. Tente salvar novamente; o "
+                                                  "áudio não foi alterado."));
         QVERIFY(!h.binding.property("canSavePasted").toBool());
         QVERIFY(!savePasted(h.binding, token, "Different", "Other"));
         QVERIFY(h.binding.canRetrySave());
@@ -718,10 +731,55 @@ class DownloadLyricsBindingTests final : public QObject {
             break;
         }
         QVERIFY(!h.binding.saveCandidate(index, name, language, script, kind));
+        if (scenario >= 2)
+            QCOMPARE(h.binding.statusText(),
+                     provider_notice + QStringLiteral(" Não foi possível salvar. Confira o texto, o nome e o tipo "
+                                                      "da versão; ela pode ter passado do tamanho permitido."));
         QCOMPARE(h.store->loads.load(), 0);
         QCOMPARE(h.store->saves.load(), 0);
         QCOMPARE(h.binding.candidates().size(), 2);
         QCOMPARE(h.network.requests.size(), 1);
+    }
+    void recordingSearchFailuresNameTheProblemAndWhatToDo_data() {
+        QTest::addColumn<int>("status");
+        QTest::addColumn<QByteArray>("body");
+        QTest::addColumn<bool>("hangs");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("rate limited") << 429 << QByteArray{"{}"} << false
+                                      << QStringLiteral("Muitas buscas seguidas no LRCLIB. Espere um pouco e tente "
+                                                        "novamente.");
+        QTest::newRow("timeout") << 0 << QByteArray{} << true
+                                 << QStringLiteral("O LRCLIB demorou demais para responder. Tente novamente.");
+        QTest::newRow("network") << 500 << QByteArray{"{}"} << false
+                                 << QStringLiteral("Não foi possível conectar ao LRCLIB. Confira a internet e tente "
+                                                   "novamente.");
+        QTest::newRow("access denied") << 403 << QByteArray{"{}"} << false
+                                       << QStringLiteral("O LRCLIB recusou a busca. Tente novamente mais tarde.");
+        QTest::newRow("invalid response") << 200 << QByteArray{"{}"} << false
+                                          << QStringLiteral("O LRCLIB respondeu de um jeito inesperado. Tente "
+                                                            "novamente.");
+        QTest::newRow("too large") << 200 << QByteArray(QtLyricsService::maximum_response_bytes + 1, 'x') << false
+                                   << QStringLiteral("A resposta do LRCLIB veio grande demais. Tente uma busca mais "
+                                                     "específica.");
+    }
+    void recordingSearchFailuresNameTheProblemAndWhatToDo() {
+        QFETCH(int, status);
+        QFETCH(QByteArray, body);
+        QFETCH(bool, hangs);
+        QFETCH(QString, expected);
+        Harness h(hangs ? 20 : 10'000);
+        QVERIFY(h.ready());
+        QTRY_VERIFY_WITH_TIMEOUT(h.service.canSearch(), 1500);
+        bool accepted{};
+        QVERIFY(QMetaObject::invokeMethod(&h.binding, "searchRecordings", Qt::DirectConnection,
+                                          Q_RETURN_ARG(bool, accepted), Q_ARG(QString, h.binding.requestToken()),
+                                          Q_ARG(QString, QStringLiteral("Corrected title")),
+                                          Q_ARG(QString, QString{})));
+        QVERIFY(accepted);
+        if (!hangs)
+            h.network.replies.back()->finish(status, body);
+        QTRY_VERIFY_WITH_TIMEOUT(!h.binding.property("recordingSearchBusy").toBool(), 2000);
+        QCOMPARE(h.binding.statusText(), expected);
     }
     void aFailedSaveRetainsItsExactTicketAndCandidateForRetryWithoutHttpOrDismissal() {
         Harness h;
@@ -797,6 +855,8 @@ class DownloadLyricsBindingTests final : public QObject {
 
         QVERIFY(savePasted(h.binding, request_token, "New lyrics", "Another version"));
         QTRY_COMPARE(h.writer.acquiredLyricsSave().state, AcquiredLyricsSaveState::Invalid);
+        QCOMPARE(h.binding.statusText(),
+                 provider_notice + QStringLiteral(" A versão é grande demais ou tem dados inválidos."));
         QVERIFY(!h.binding.canDismiss());
         const auto first_discard_token = h.binding.property("pendingDiscardToken").toString();
         QVERIFY(!first_discard_token.isEmpty());
@@ -805,6 +865,7 @@ class DownloadLyricsBindingTests final : public QObject {
         QVERIFY(h.writer.variantsHasPendingChange());
         QVERIFY(discardPendingSave(h.binding, request_token, first_discard_token));
         QCOMPARE(h.writer.acquiredLyricsSave().state, AcquiredLyricsSaveState::Abandoned);
+        QCOMPARE(h.binding.statusText(), provider_notice + QStringLiteral(" Alterações da letra descartadas."));
         QCOMPARE(h.binding.requestToken(), request_token);
         QVERIFY(h.binding.hasRequest());
         QVERIFY(h.binding.canSavePasted());

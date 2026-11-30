@@ -67,7 +67,7 @@ class Network final : public QNetworkAccessManager {
 
   protected:
     QNetworkReply* createRequest(const Operation operation, const QNetworkRequest& request, QIODevice*) override {
-        if (operation != GetOperation)
+        if (operation != GetOperation && operation != PostOperation)
             return nullptr;
         requests.push_back(request);
         auto* reply = new Reply(request, this);
@@ -106,9 +106,8 @@ class DownloadLyricsLookupTests final : public QObject {
         QCOMPARE(lookup.state(), State::Searching);
         QVERIFY(!lookup.result());
         QVERIFY(!lookup.drained());
-        QVERIFY(lookup.message().contains("Letras", Qt::CaseInsensitive));
-        QVERIFY(lookup.message().contains("indispon", Qt::CaseInsensitive));
-        QVERIFY(lookup.message().contains("LRCLIB", Qt::CaseInsensitive));
+        QCOMPARE(lookup.message(),
+                 QStringLiteral("A busca automática no Letras não está disponível. Buscando no LRCLIB."));
         QCOMPARE(network.requests.size(), 1);
         const auto http = network.requests.front();
         QCOMPARE(http.url().scheme(), QStringLiteral("https"));
@@ -214,9 +213,20 @@ class DownloadLyricsLookupTests final : public QObject {
         }
         QVERIFY(!lookup.request(request));
         QCOMPARE(lookup.state(), State::Error);
+        QCOMPARE(lookup.message(),
+                 QStringLiteral("Não foi possível buscar a letra. Confira as informações da faixa baixada."));
         QVERIFY(!lookup.result());
         QVERIFY(network.requests.isEmpty());
         QVERIFY(lookup.drained());
+    }
+    void theProviderNoticeNamesTheFallbacksThatWillBeSearched() {
+        Network network;
+        QtLyricsService service(&network);
+        service.configureLyricFind({"test-display-key", {}, "BR", true});
+        DownloadLyricsLookup lookup(service);
+        QVERIFY(lookup.request(selected()));
+        QCOMPARE(lookup.message(), QStringLiteral("A busca automática no Letras não está disponível. Buscando no "
+                                                  "LRCLIB e no LyricFind."));
     }
     void notFoundInstrumentalAndFailureAreIndependentTerminalResults_data() {
         QTest::addColumn<int>("http");
@@ -294,6 +304,9 @@ class DownloadLyricsLookupTests final : public QObject {
         lookup.clear();
         QVERIFY(lookup.request(selected("second")));
         QVERIFY(!lookup.retry("Song", "Artist"));
+        QCOMPARE(lookup.message(), QStringLiteral("A busca automática no Letras não está disponível. Buscando no "
+                                                  "LRCLIB. Muitas buscas seguidas. Espere um pouco e tente "
+                                                  "novamente."));
         QCOMPARE(network.requests.size(), 1);
         QVERIFY(!lookup.result());
         QTRY_VERIFY_WITH_TIMEOUT(service.canSearch(), 2000);

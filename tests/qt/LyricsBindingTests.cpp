@@ -43,6 +43,7 @@ class MemoryVariantsStore final : public LyricsVariantsStore {
     std::atomic_bool block_load{}, block_save{}, throw_load{}, throw_save{}, commit_before_failure{};
     std::atomic<LyricsVariantsLoadStatus> load_status{LyricsVariantsLoadStatus::Missing};
     std::atomic<LyricsVariantsSaveStatus> save_status{LyricsVariantsSaveStatus::Saved};
+    std::atomic<LyricsVariantsSaveStatus> selection_status{LyricsVariantsSaveStatus::Saved};
     QSemaphore load_entered, load_release, save_entered, save_release;
     std::mutex mutex;
     std::map<std::filesystem::path, LyricsVariants> disk;
@@ -66,7 +67,7 @@ class MemoryVariantsStore final : public LyricsVariantsStore {
     LyricsVariantsSaveStatus saveSelection(const std::filesystem::path& path, LyricsSelection selection) override {
         std::lock_guard lock(mutex);
         selections[path] = selection;
-        return LyricsVariantsSaveStatus::Saved;
+        return selection_status;
     }
     LyricsVariantsSaveStatus save(const std::filesystem::path& path, const LyricsVariants& variants) override {
         ++save_calls;
@@ -102,14 +103,16 @@ struct ReleaseBlockedStore final {
 };
 class OnlineReply final : public QNetworkReply {
   public:
-    OnlineReply(const QNetworkRequest& request, QByteArray bytes, QObject* parent)
+    OnlineReply(const QNetworkRequest& request, QByteArray bytes, const int status, const bool hangs, QObject* parent)
         : QNetworkReply(parent), bytes_(std::move(bytes)) {
         setRequest(request);
         setUrl(request.url());
         setOperation(QNetworkAccessManager::GetOperation);
         open(QIODevice::ReadOnly | QIODevice::Unbuffered);
-        QTimer::singleShot(0, this, [this] {
-            setAttribute(QNetworkRequest::HttpStatusCodeAttribute, 200);
+        if (hangs)
+            return;
+        QTimer::singleShot(0, this, [this, status] {
+            setAttribute(QNetworkRequest::HttpStatusCodeAttribute, status);
             setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
             setFinished(true);
             emit readyRead();
@@ -142,6 +145,8 @@ class OnlineReply final : public QNetworkReply {
 class OnlineNetwork final : public QNetworkAccessManager {
   public:
     int requests{};
+    int status{200};
+    bool hangs{};
     QUrl last_url;
     QByteArray body{
         R"({"syncedLyrics":"[00:01.000]Online original\n[00:04.000]Online next","plainLyrics":"Online original\nOnline next","instrumental":false})"};
@@ -152,7 +157,7 @@ class OnlineNetwork final : public QNetworkAccessManager {
             return nullptr;
         ++requests;
         last_url = request.url();
-        return new OnlineReply(request, body, this);
+        return new OnlineReply(request, body, status, hangs, this);
     }
 };
 class QueueTagExtractor final : public MetadataExtractor {
@@ -202,6 +207,257 @@ class LyricsBindingTests final : public QObject {
         binding.setRoomLyrics({});
         QCOMPARE(binding.plainText(), QStringLiteral("Local lyrics"));
         QVERIFY(!binding.hasSyncedLyrics());
+    }
+    void recordingSearchFailuresNameTheProblemAndWhatToDo_data() {
+        QTest::addColumn<int>("status");
+        QTest::addColumn<QByteArray>("body");
+        QTest::addColumn<bool>("hangs");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("rate limited") << 429 << QByteArray{"{}"} << false
+                                      << QStringLiteral("Muitas buscas seguidas no LRCLIB. Espere um pouco e tente "
+                                                        "novamente.");
+        QTest::newRow("timeout") << 0 << QByteArray{} << true
+                                 << QStringLiteral("O LRCLIB demorou demais para responder. Tente novamente.");
+        QTest::newRow("network") << 500 << QByteArray{"{}"} << false
+                                 << QStringLiteral("Não foi possível conectar ao LRCLIB. Confira a internet e tente "
+                                                   "novamente.");
+        QTest::newRow("access denied") << 403 << QByteArray{"{}"} << false
+                                       << QStringLiteral("O LRCLIB recusou a busca. Tente novamente mais tarde.");
+        QTest::newRow("invalid response") << 200 << QByteArray{"{}"} << false
+                                          << QStringLiteral("O LRCLIB respondeu de um jeito inesperado. Tente "
+                                                            "novamente.");
+        QTest::newRow("too large") << 200 << QByteArray(QtLyricsService::maximum_response_bytes + 1, 'x') << false
+                                   << QStringLiteral("A resposta do LRCLIB veio grande demais. Tente uma busca mais "
+                                                     "específica.");
+    }
+    void recordingSearchFailuresNameTheProblemAndWhatToDo() {
+        QFETCH(int, status);
+        QFETCH(QByteArray, body);
+        QFETCH(bool, hangs);
+        QFETCH(QString, expected);
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto path = temp.filePath("playing.mp3");
+        auto store = std::make_shared<MemoryVariantsStore>();
+        store->disk[nativePath(path)] = {{12, "Playing", {}, {}, "Manual", "Playing lyric"}};
+        OnlineNetwork network;
+        network.status = status;
+        network.body = body;
+        network.hangs = hangs;
+        QtLyricsService service(&network, nullptr, QByteArray{"RCMusic/test"}, hangs ? 20 : 10'000);
+        LyricsBinding binding(service, store);
+        binding.setTrack(path, "Played", "Artist", {}, 82'000, "first");
+        QTRY_VERIFY(binding.variantsCanEdit());
+        QVERIFY(binding.searchRecordings("Played", "Artist", {}, 82'000));
+        QTRY_VERIFY(!binding.recordingSearchBusy());
+        QCOMPARE(binding.recordingSearchStatus(), expected);
+    }
+    void acquiredReviewsSayWhatHappenedToTheTrackTheyBelongTo() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto target = temp.filePath("downloaded.mp3");
+        const auto open = [&](const std::shared_ptr<MemoryVariantsStore>& store, QtLyricsService& service,
+                              LyricsBinding& binding) {
+            Q_UNUSED(service);
+            binding.setTrack(target, "Downloaded", {}, {}, 9000);
+            QTRY_VERIFY(binding.variantsReady());
+            Q_UNUSED(store);
+        };
+        {
+            auto store = std::make_shared<MemoryVariantsStore>();
+            ReleaseBlockedStore cleanup{store};
+            QtLyricsService service;
+            LyricsBinding binding(service, store);
+            open(store, service, binding);
+            store->block_load = true;
+            QVERIFY(binding.appendAcquiredLyrics("job_a", target, acquiredDrafts()));
+            bool load_observed{};
+            QTRY_VERIFY(load_observed || (load_observed = store->load_entered.tryAcquire()));
+            QCOMPARE(binding.variantsStatusText(), QStringLiteral("Preparando as versões para salvar…"));
+            store->load_release.release();
+            QTRY_COMPARE(binding.acquiredLyricsSave().state, AcquiredLyricsSaveState::Saved);
+            QVERIFY(binding.appendAcquiredLyrics("job_b", target, acquiredDrafts()));
+            QTRY_COMPARE(binding.acquiredLyricsSave().state, AcquiredLyricsSaveState::Unchanged);
+            QCOMPARE(binding.variantsStatusText(), QStringLiteral("Estas versões já estavam salvas."));
+        }
+        {
+            auto store = std::make_shared<MemoryVariantsStore>();
+            auto base = acquiredDrafts();
+            base.resize(1);
+            base[0].id = 5;
+            store->disk[nativePath(target)] = base;
+            auto changed = base;
+            changed[0].id = 0;
+            changed[0].content = "Different content";
+            QtLyricsService service;
+            LyricsBinding binding(service, store);
+            open(store, service, binding);
+            QVERIFY(binding.appendAcquiredLyrics("job_c", target, changed));
+            QTRY_COMPARE(binding.acquiredLyricsSave().state, AcquiredLyricsSaveState::Conflict);
+            QCOMPARE(binding.variantsStatusText(),
+                     QStringLiteral("Já existe outra versão deste tipo. Confira o conteúdo antes de salvar as "
+                                    "duas."));
+        }
+        {
+            auto store = std::make_shared<MemoryVariantsStore>();
+            QtLyricsService service;
+            LyricsBinding binding(service, store);
+            open(store, service, binding);
+            store->load_status = LyricsVariantsLoadStatus::Unavailable;
+            QVERIFY(binding.appendAcquiredLyrics("job_d", target, acquiredDrafts()));
+            QTRY_COMPARE(binding.acquiredLyricsSave().state, AcquiredLyricsSaveState::LoadFailed);
+            QCOMPARE(binding.variantsStatusText(),
+                     QStringLiteral("Não foi possível carregar as versões existentes. Nenhum arquivo foi "
+                                    "alterado."));
+        }
+        {
+            auto store = std::make_shared<MemoryVariantsStore>();
+            QtLyricsService service;
+            LyricsBinding binding(service, store);
+            open(store, service, binding);
+            store->save_status = LyricsVariantsSaveStatus::BlockedByFutureVersion;
+            QVERIFY(binding.appendAcquiredLyrics("job_e", target, acquiredDrafts()));
+            QTRY_COMPARE(binding.acquiredLyricsSave().state, AcquiredLyricsSaveState::BlockedByFutureVersion);
+            QCOMPARE(binding.variantsStatusText(),
+                     QStringLiteral("As letras no disco são de uma versão mais nova do RC Music. Nada foi gravado. "
+                                    "Recarregue do disco."));
+        }
+        {
+            auto store = std::make_shared<MemoryVariantsStore>();
+            LyricsVariants existing;
+            for (std::size_t i = 0; i < maximum_lyrics_variants; ++i)
+                existing.push_back({i + 1, "Existing " + std::to_string(i + 1), "", "", "manual", "Saved verse",
+                                    LyricsVariantKind::Original, false});
+            store->disk[nativePath(target)] = existing;
+            QtLyricsService service;
+            LyricsBinding binding(service, store);
+            open(store, service, binding);
+            QVERIFY(binding.appendAcquiredLyrics("job_f", target, acquiredDrafts()));
+            QTRY_COMPARE(binding.acquiredLyricsSave().state, AcquiredLyricsSaveState::Invalid);
+            QCOMPARE(binding.variantsStatusText(),
+                     QStringLiteral("As versões são grandes demais ou têm dados inválidos. Nenhum arquivo foi "
+                                    "alterado."));
+            QVERIFY(binding.discardInvalidAcquiredLyrics("job_f", target));
+            QCOMPARE(binding.variantsStatusText(), QStringLiteral("Alterações da letra descartadas."));
+        }
+    }
+    void queuedVariantFeedbackSaysItIsPreparingAndThatARepeatWasAlreadySaved() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto target = temp.filePath("queued.ogg");
+        auto store = std::make_shared<MemoryVariantsStore>();
+        ReleaseBlockedStore release{store};
+        QtLyricsService service;
+        LyricsBinding binding(service, store);
+        binding.setQueueLyricsSource([&](const QString&) { return target; });
+        binding.setTrack(temp.filePath("first.mp3"), "First", {}, {}, 9000);
+        QTRY_VERIFY(binding.variantsReady());
+        const auto add = [&] {
+            const auto token = binding.prepareQueuedVariant("queued");
+            return binding.addQueuedVariant(token, "Original", {}, {}, {}, "original", "Queued text", false);
+        };
+        store->block_load = true;
+        QVERIFY(add());
+        bool load_observed{};
+        QTRY_VERIFY(load_observed || (load_observed = store->load_entered.tryAcquire()));
+        QCOMPARE(binding.property("queuedVariantStatusText").toString(),
+                 QStringLiteral("Preparando as versões para salvar…"));
+        store->load_release.release();
+        QTRY_VERIFY(!binding.variantsBusy());
+        QCOMPARE(binding.property("queuedVariantStatusText").toString(), QStringLiteral("Versão da letra salva."));
+        QVERIFY(add());
+        QTRY_VERIFY(!binding.variantsBusy());
+        QCOMPARE(binding.property("queuedVariantStatusText").toString(),
+                 QStringLiteral("Estas versões já estavam salvas."));
+    }
+    void invalidVersionsSayWhatToCheck() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto path = temp.filePath("song.mp3");
+        const auto target = temp.filePath("queued.ogg");
+        auto store = std::make_shared<MemoryVariantsStore>();
+        LyricsVariants full;
+        for (std::size_t i = 0; i < maximum_lyrics_variants; ++i)
+            full.push_back({i + 1, "Existing " + std::to_string(i + 1), "", "", "manual", "Saved verse",
+                            LyricsVariantKind::Original, false});
+        store->disk[nativePath(target)] = full;
+        QtLyricsService service;
+        LyricsBinding binding(service, store);
+        binding.setQueueLyricsSource([&](const QString&) { return target; });
+        binding.setTrack(path, "Song", "Artist", {}, 9000);
+        QTRY_VERIFY(binding.variantsReady());
+        const QString too_long(129, QLatin1Char('a'));
+        QVERIFY(!binding.addVariant(too_long, {}, {}, "Manual", "original", "Text", false));
+        QCOMPARE(binding.variantsStatusText(),
+                 QStringLiteral("Não foi possível salvar. Confira o nome e o texto da versão; ela pode ter passado "
+                                "do tamanho permitido."));
+        QString manager;
+        QVERIFY(
+            QMetaObject::invokeMethod(&binding, "openQueuedManager", qReturnArg(manager), QStringLiteral("queued")));
+        QTRY_COMPARE(binding.property("queuedManagerVariants").toList().size(), int(maximum_lyrics_variants));
+        QVERIFY(!binding.addQueuedManagerVariant(manager, "Extra", {}, {}, "Manual", "original", "Text", false));
+        QCOMPARE(binding.queuedManagerStatus(),
+                 QStringLiteral("Não foi possível salvar. Confira o nome e o texto da versão; ela pode ter passado "
+                                "do tamanho permitido."));
+    }
+    void aManagerThatCannotReadTheVersionsSaysNothingWasChanged() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto target = temp.filePath("queued.ogg");
+        auto store = std::make_shared<MemoryVariantsStore>();
+        store->load_status = LyricsVariantsLoadStatus::Unavailable;
+        QtLyricsService service;
+        LyricsBinding binding(service, store);
+        binding.setQueueLyricsSource([&](const QString&) { return target; });
+        QString manager;
+        QVERIFY(
+            QMetaObject::invokeMethod(&binding, "openQueuedManager", qReturnArg(manager), QStringLiteral("queued")));
+        QTRY_VERIFY(!binding.property("queuedManagerBusy").toBool());
+        QCOMPARE(binding.queuedManagerStatus(),
+                 QStringLiteral("Não foi possível carregar as versões da faixa. Nenhum arquivo foi alterado."));
+    }
+    void aSavedCatalogueRestoredFromItsSafetyCopyIsSaidSo() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        auto store = std::make_shared<MemoryVariantsStore>();
+        store->load_status = LyricsVariantsLoadStatus::RecoveredFromBackup;
+        QtLyricsService service;
+        LyricsBinding binding(service, store);
+        binding.setTrack(temp.filePath("song.mp3"), "Song", "Artist", {}, 9000);
+        QTRY_VERIFY(binding.variantsReady());
+        QCOMPARE(binding.variantsStatusText(), QStringLiteral("Versões da letra recuperadas da cópia de segurança."));
+    }
+    void theChosenLyricIsSavedWithItsOwnFeedback() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto path = temp.filePath("song.mp3");
+        auto store = std::make_shared<MemoryVariantsStore>();
+        store->disk[nativePath(path)] = {{4, "Original", {}, {}, "Manual", "First"},
+                                         {8, "Second", {}, {}, "Manual", "Second text"}};
+        QtLyricsService service;
+        LyricsBinding binding(service, store);
+        binding.setTrack(path, "Song", "Artist", {}, 9000);
+        QTRY_VERIFY(binding.variantsReady());
+        store->selection_status = LyricsVariantsSaveStatus::Failed;
+        QVERIFY(binding.selectVariant("8"));
+        QCOMPARE(binding.variantsStatusText(), QStringLiteral("Salvando a letra escolhida…"));
+        QTRY_VERIFY(!binding.variantsBusy());
+        QCOMPARE(binding.variantsStatusText(),
+                 QStringLiteral("Não foi possível salvar a letra escolhida. Tente novamente."));
+    }
+    void aRomajiThatCannotBeGeneratedSaysSo() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        save(temp.filePath("song.lrc"), QStringLiteral("[00:01.000]にほんご\n").toUtf8());
+        auto store = std::make_shared<MemoryVariantsStore>();
+        QtLyricsService service;
+        LyricsBinding binding(service, store);
+        binding.setJapaneseRomanizer(
+            [](const std::vector<std::string>&) -> std::optional<std::vector<std::string>> { return std::nullopt; });
+        binding.setTrack(temp.filePath("song.mp3"), "Song", "Artist", {}, 9000);
+        QTRY_VERIFY(binding.canGenerateRomaji());
+        QVERIFY(!binding.generateRomaji().isEmpty());
+        QTRY_COMPARE(binding.romajiStatusText(), QStringLiteral("Não foi possível gerar o romaji. Tente novamente."));
     }
     void defaultsToFirstAvailableLyricsAndRemembersIndependentTrackChoices() {
         QTemporaryDir temp;
@@ -1484,7 +1740,9 @@ class LyricsBindingTests final : public QObject {
         binding.setTrack(temp.filePath("japanese.mp3"), "Japanese", {}, {}, 9000);
         QTRY_VERIFY(binding.canSaveCurrentLyrics());
         QVERIFY(!binding.canGenerateRomaji());
-        QVERIFY(!binding.romajiStatusText().isEmpty());
+        QCOMPARE(binding.romajiStatusText(),
+                 QStringLiteral("O gerador de romaji não está pronto neste computador. Prepare-o e abra o RC Music "
+                                "novamente."));
         QVERIFY(binding.generateRomaji().isEmpty());
         binding.setTrack(temp.filePath("chinese.mp3"), "Chinese", {}, {}, 9000);
         QTRY_VERIFY(binding.canSaveCurrentLyrics());
@@ -1540,6 +1798,9 @@ class LyricsBindingTests final : public QObject {
         QTRY_VERIFY(binding.variantsReady());
         QVERIFY(binding.addVariant("Romanized", "ja", "Latn", "Manual", "romanized", "Original text", false));
         QTRY_VERIFY(binding.variantsCanRetrySave());
+        QCOMPARE(binding.variantsStatusText(),
+                 QStringLiteral("Não foi possível confirmar se a versão foi salva. Tente salvar novamente ou "
+                                "recarregue as versões do disco."));
         QVERIFY(binding.variants().isEmpty());
         QVERIFY(!binding.variantsCanEdit());
         QVERIFY(!binding.prepareExit());
@@ -1597,7 +1858,9 @@ class LyricsBindingTests final : public QObject {
         QTRY_VERIFY(binding.variantsCanRetrySave());
         QVERIFY(binding.variants().isEmpty());
         QVERIFY(!binding.variantsCanEdit());
-        QVERIFY(binding.variantsStatusText().contains("outra faixa"));
+        QCOMPARE(binding.variantsStatusText(),
+                 QStringLiteral("Outra faixa tem alterações não salvas. Tente salvar novamente ou recarregue as "
+                                "versões do disco."));
         store->save_status = LyricsVariantsSaveStatus::Saved;
         QVERIFY(binding.retryVariantsSave());
         QTRY_VERIFY(binding.variantsReady() && !binding.variantsHasPendingChange());
@@ -1641,10 +1904,14 @@ class LyricsBindingTests final : public QObject {
         QVERIFY(!binding.variantsCanEdit());
         QVERIFY(!binding.addVariant("New", "ja", "Latn", "Manual", "original", "New text", false));
         QCOMPARE(store->save_calls.load(), 0);
-        QVERIFY(!binding.variantsStatusText().isEmpty());
+        QCOMPARE(binding.variantsStatusText(),
+                 QStringLiteral("As letras foram salvas por uma versão mais nova do RC Music. Nada foi alterado."));
         store->throw_load = true;
         QVERIFY(binding.reloadVariants());
         QTRY_VERIFY(!binding.variantsBusy());
+        QCOMPARE(binding.variantsStatusText(),
+                 QStringLiteral("Não foi possível carregar as versões da letra. Nada foi alterado; tente "
+                                "recarregar."));
         QVERIFY(!binding.variantsReady());
         QCOMPARE(binding.currentLine(), "Still available");
     }
@@ -1718,9 +1985,13 @@ class LyricsBindingTests final : public QObject {
         QVERIFY(binding.variantsCanRetrySave());
         const auto loads_before = store->load_calls.load(), saves_before = store->save_calls.load();
         const bool abandoned = binding.reloadVariants(); // No selected track exists to reload.
-        QVERIFY2(
-            pending_notice.contains("pendente") && abandoned,
-            qPrintable(QStringLiteral("pending notice='%1'; abandon accepted=%2").arg(pending_notice).arg(abandoned)));
+        QCOMPARE(pending_notice,
+                 QStringLiteral("Outra faixa tem alterações não salvas. Tente salvar novamente ou recarregue as "
+                                "versões do disco."));
+        QVERIFY(abandoned);
+        QCOMPARE(binding.variantsStatusText(),
+                 QStringLiteral("Alterações descartadas. Nenhuma faixa estava selecionada; os arquivos existentes "
+                                "não mudaram."));
         QVERIFY(!binding.variantsHasPendingChange());
         QVERIFY(!binding.variantsReady());
         QVERIFY(!binding.variantsBusy());
