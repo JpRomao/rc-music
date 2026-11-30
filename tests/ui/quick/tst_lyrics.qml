@@ -198,6 +198,7 @@ TestCase {
         lyrics.plainText = "";
         lyrics.lyricsCopyProtected = false;
         lyrics.lyricFindConfigured = false;
+        lyrics.canSaveRecording = false;
         lyrics.lyricsAttribution = "";
         lyrics.romajiSourceRevision = "";
         lyrics.romajiStatusText = "";
@@ -457,6 +458,14 @@ TestCase {
         compare(lyrics.submittedArtist, "");
         compare(lyrics.submittedAlbum, "Corrected album");
         compare(lyrics.submittedDuration, 123000);
+        // After the search the focus waits on Editar busca, which leads back to the title.
+        const edit = findChild(shell, "lyrics-query-edit");
+        tryCompare(edit, "activeFocus", true);
+        compare(edit.text, "Editar busca");
+        mouseClick(edit);
+        tryCompare(title, "activeFocus", true);
+        verify(submit.visible);
+        compare(lyrics.cancels, 1);
     }
     function test_lateTrackTagsRefreshOnlyUntouchedFieldsUntilSearch() {
         lyrics.title = "";
@@ -536,12 +545,15 @@ TestCase {
         const recordings = findChild(shell, "lyrics-recording-choice");
         const choice = findChild(shell, "lyrics-recording-use");
         verify(recordings && choice);
-        compare(recordings.count, 3);
-        verify(recordings.textAt(1).includes("First artist"));
-        verify(recordings.textAt(2).includes("Other artist"));
-        compare(recordings.currentIndex, 0);
+        tryCompare(recordings, "count", 2);
+        compare(recordings.rows.length, 2);
+        verify(recordings.rows[0].title.includes("First artist"));
+        verify(recordings.rows[1].title.includes("Other artist"));
+        compare(recordings.indexOfKey(recordings.selectedKey), -1);
         compare(choice.enabled, false);
-        recordings.activated(2);
+        compare(choice.text, "Usar sem salvar");
+        recordings.chosen(1, recordings.rows[1].key);
+        compare(recordings.selectedKey, recordings.rows[1].key);
         const preview = findChild(shell, "lyrics-recording-preview");
         compare(preview.textFormat, Text.PlainText);
         compare(preview.text, "<b>Other recording</b>");
@@ -1136,5 +1148,351 @@ TestCase {
         clickDrawer("lyrics-drawer-close");
         tryCompare(reader, "visible", false);
         tryCompare(player, "activeFocus", true);
+    }
+
+    // The LRCLIB search: the same entry points as the drawer and the Versões dialog.
+    function openSearch() {
+        openDrawer();
+        clickDrawer("lyrics-drawer-search");
+        const dialog = findChild(shell, "lyrics-query-dialog");
+        tryCompare(dialog, "opened", true);
+        return dialog;
+    }
+    function openManagedSearch() {
+        openDrawer();
+        clickDrawer("lyrics-drawer-versions");
+        tryCompare(findChild(shell, "lyrics-variants-panel"), "opened", true);
+        verify(waitForPolish(shell));
+        clickDrawer("lyrics-variant-search-lrclib");
+        const dialog = findChild(shell, "lyrics-query-dialog");
+        tryCompare(dialog, "opened", true);
+        return dialog;
+    }
+    function closeSearch(dialog) {
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+    }
+    function resizeShell(width, height) {
+        shell.width = width;
+        shell.height = height;
+        tryCompare(shell.contentItem, "width", width);
+        tryCompare(shell.contentItem, "height", height);
+    }
+    function showResults(candidates) {
+        const submit = findChild(shell, "lyrics-query-submit");
+        tryVerify(() => submit.visible && submit.enabled);
+        mouseClick(submit);
+        lyrics.recordingCandidates = candidates;
+        const list = findChild(shell, "lyrics-recording-choice");
+        tryVerify(() => list.visible && list.rows.length === candidates.length);
+        verify(waitForPolish(shell));
+        tryVerify(() => list.rowAt(0) !== null);
+        return list;
+    }
+    // Clicks once the dialog has laid out what the last change showed.
+    function clickWhenPlaced(item) {
+        verify(item);
+        verify(waitForPolish(shell));
+        mouseClick(item);
+    }
+    function clickRow(list, index) {
+        verify(waitForPolish(shell));
+        tryVerify(() => list.rowAt(index) !== null);
+        clickWhenPlaced(list.rowAt(index));
+    }
+    function recording(id, title, album, durationMs, formats, instrumental = false) {
+        return {
+            id: id,
+            title: title,
+            artist: "Lia",
+            album: album,
+            durationMs: durationMs,
+            instrumental: instrumental,
+            formats: formats
+        };
+    }
+    function synced() {
+        return {
+            label: "Sincronizada",
+            synchronized: true
+        };
+    }
+    function plain() {
+        return {
+            label: "Texto simples",
+            synchronized: false
+        };
+    }
+    // Every visible Aurora button of the dialog, with its kind.
+    function visibleButtons(item, found) {
+        for (const child of item.children) {
+            if (!child.visible)
+                continue;
+            if (child.kind !== undefined && child.controlId !== undefined && child.iconOnly !== undefined)
+                found.push(child);
+            visibleButtons(child, found);
+        }
+        return found;
+    }
+    function primaryButtons(dialog) {
+        return visibleButtons(dialog.contentItem, []).filter(button => button.kind === AuroraButton.Primary).map(button => button.controlId);
+    }
+    // The options of the format switch, found inside it.
+    function formatOption(index) {
+        return findChild(findChild(shell, "lyrics-recording-format"), "lyrics-recording-format-" + index);
+    }
+    function scenePoint(item, x, y) {
+        return item.mapToItem(shell.contentItem, x, y);
+    }
+    function test_searchFormHasGridPrivacyLockAndOnePrimary() {
+        resizeShell(1440, 900);
+        let dialog = openSearch();
+        compare(dialog.width, 700);
+        compare(findChild(dialog, "dialog-eyebrow").text, "Buscar letra online");
+        compare(findChild(dialog, "dialog-title").text, "Buscar no LRCLIB");
+        verify(!findChild(dialog, "dialog-subtitle").visible, "outside the managed mode the subtitle is empty");
+        const title = findChild(shell, "lyrics-query-title");
+        const artist = findChild(shell, "lyrics-query-artist");
+        const album = findChild(shell, "lyrics-query-album");
+        const duration = findChild(shell, "lyrics-query-duration");
+        compare(title.Accessible.name, "Título");
+        compare(title.placeholderText, "Digite o título");
+        compare(artist.Accessible.name, "Artista");
+        compare(artist.placeholderText, "Digite o artista");
+        compare(album.Accessible.name, "Álbum");
+        compare(duration.Accessible.name, "Duração em segundos");
+        for (const field of [title, artist, album, duration])
+            verify(findChild(field, "field-background"), "Aurora field");
+        // Wide: title beside artist, album beside duration.
+        verify(waitForPolish(shell));
+        tryVerify(() => scenePoint(artist, 0, 0).x > scenePoint(title, title.width, 0).x);
+        compare(scenePoint(artist, 0, 0).y, scenePoint(title, 0, 0).y);
+        compare(scenePoint(album, 0, 0).x, scenePoint(title, 0, 0).x);
+        compare(scenePoint(duration, 0, 0).x, scenePoint(artist, 0, 0).x);
+        compare(scenePoint(duration, 0, 0).y, scenePoint(album, 0, 0).y);
+        verify(scenePoint(album, 0, 0).y > scenePoint(title, 0, title.height).y);
+        // The privacy notice with its lock; the exact search is offered only with LyricFind configured.
+        const notice = findChild(shell, "lyrics-query-notice");
+        verify(notice.visible);
+        const lock = findChild(notice, "lyrics-query-notice-icon");
+        verify(lock && lock.visible);
+        compare(lock.iconName, "lock");
+        compare(lock.size, 14);
+        compare(String(lock.color), String(findChild(shell, "lyrics-panel").contract.textSecondaryColor));
+        compare(notice.text, "O LRCLIB recebe título, artista e álbum. A duração ajuda a ordenar os resultados no RC Music.");
+        compare(notice.Accessible.name, notice.text);
+        verify(!findChild(shell, "lyrics-query-exact").visible);
+        const submit = findChild(shell, "lyrics-query-submit");
+        compare(submit.text, "Buscar");
+        compare(submit.iconName, "search");
+        compare(primaryButtons(dialog), ["lyrics-query-submit"]);
+        closeSearch(dialog);
+        lyrics.lyricFindConfigured = true;
+        dialog = openSearch();
+        const exact = findChild(shell, "lyrics-query-exact");
+        tryVerify(() => exact.visible);
+        compare(exact.text, "Busca exata");
+        compare(exact.kind, AuroraButton.Quiet);
+        verify(notice.text.endsWith("A busca exata envia o título e o artista deste formulário, mais o álbum e a duração da faixa atual. Ela também pode consultar o LyricFind."));
+        compare(primaryButtons(dialog), ["lyrics-query-submit"]);
+        closeSearch(dialog);
+        // The minimum window: one column.
+        resizeShell(720, 520);
+        dialog = openSearch();
+        verify(waitForPolish(shell));
+        tryVerify(() => scenePoint(artist, 0, 0).y > scenePoint(title, 0, title.height).y);
+        compare(scenePoint(artist, 0, 0).x, scenePoint(title, 0, 0).x);
+        verify(scenePoint(album, 0, 0).y > scenePoint(artist, 0, artist.height).y);
+        verify(scenePoint(duration, 0, 0).y > scenePoint(album, 0, album.height).y);
+        compare(scenePoint(duration, 0, 0).x, scenePoint(title, 0, 0).x);
+        closeSearch(dialog);
+        // From Versões, the search saves into the track: the subtitle names it.
+        lyrics.lyricFindConfigured = false;
+        dialog = openManagedSearch();
+        compare(findChild(dialog, "dialog-eyebrow").text, "Buscar letra online");
+        compare(findChild(dialog, "dialog-title").text, "Buscar no LRCLIB");
+        const subtitle = findChild(dialog, "dialog-subtitle");
+        verify(subtitle.visible);
+        compare(subtitle.text, "Salvar letra em “Original song”");
+        compare(primaryButtons(dialog), ["lyrics-query-submit"]);
+    }
+    function test_recordingsAreAChoiceListWithChips() {
+        lyrics.canSaveRecording = true;
+        const dialog = openSearch();
+        // The query keeps the track duration, 246 s.
+        compare(dialog.queryDuration, 246);
+        const list = showResults([recording("1", "Maré", "Depois", 246000, [synced(), plain()]), recording("2", "Maré (ao vivo)", "", 261000, [plain()]), recording("3", "Maré", "Singles", 245000, [], true)]);
+        compare(list.Accessible.name, "Gravações do LRCLIB");
+        verify(list.compact);
+        compare(list.rows.map(row => row.title), ["Maré · Lia · Depois", "Maré (ao vivo) · Lia", "Maré · Lia · Singles"]);
+        compare(list.rows.map(row => row.trailingText), ["4:06", "4:21", "4:05"]);
+        compare(list.rows[0].chips.map(chip => chip.text), ["Sincronizada"]);
+        compare(list.rows[1].chips.map(chip => chip.text), ["duração diferente"]);
+        compare(list.rows[1].chips[0].tone, AuroraChip.Warning);
+        compare(list.rows[2].chips.map(chip => chip.text), ["Instrumental"]);
+        compare(list.rows[0].chips[0].tone, AuroraChip.Neutral);
+        compare(list.rows[2].chips[0].tone, AuroraChip.Neutral);
+        // The rows draw it: the time on the right, the chips beside the title.
+        const second = list.rowAt(1);
+        verify(second);
+        compare(findChild(second, "choice-row-trailing").text, "4:21");
+        compare(findChild(second, "lyrics-recording-choice-title").text, "Maré (ao vivo) · Lia");
+        compare(second.Accessible.description, "duração diferente");
+        verify(scenePoint(findChild(second, "choice-row-trailing"), 0, 0).x > scenePoint(findChild(second, "lyrics-recording-choice-title"), 0, 0).x);
+        compare(list.selectedKey, "");
+        compare(lyrics.uses, 0);
+        // Choosing row 2 does what activated(2) did: one format is chosen, the name is suggested and the preview shows.
+        clickWhenPlaced(second);
+        compare(list.selectedKey, list.rows[1].key);
+        verify(second.Accessible.selected);
+        compare(dialog.recordingIndex, 1);
+        compare(dialog.formatIndex, 0);
+        verify(!findChild(shell, "lyrics-recording-format").visible);
+        const preview = findChild(shell, "lyrics-recording-preview");
+        tryCompare(preview, "text", "<b>Other recording</b>");
+        compare(preview.textFormat, Text.PlainText);
+        verify(preview.readOnly);
+        const name = findChild(shell, "lyrics-recording-name");
+        verify(name.visible);
+        compare(name.text, "Maré (ao vivo)");
+        compare(name.Accessible.name, "Nome da versão");
+        compare(lyrics.uses, 0);
+        compare(lyrics.currentLine, "<b>Original verse</b>");
+        const use = findChild(shell, "lyrics-recording-use");
+        verify(use.enabled);
+        clickWhenPlaced(use);
+        compare(lyrics.uses, 1);
+        tryCompare(dialog, "visible", false);
+    }
+    function test_formatIsASegmentedChoiceWithoutDefault() {
+        lyrics.canSaveRecording = true;
+        const dialog = openSearch();
+        const list = showResults([recording("1", "Maré", "Depois", 246000, [plain()]), recording("2", "Maré", "Outro", 246000, [synced(), plain()])]);
+        const hint = findChild(shell, "lyrics-recording-hint");
+        const use = findChild(shell, "lyrics-recording-use");
+        const save = findChild(shell, "lyrics-recording-save");
+        verify(hint.visible);
+        compare(hint.text, "Escolha a gravação");
+        compare(use.description, "Escolha a gravação");
+        verify(!use.enabled);
+        // Two formats: the switch starts with no choice, and nothing can be used or saved yet.
+        clickRow(list, 1);
+        const format = findChild(shell, "lyrics-recording-format");
+        tryVerify(() => format.visible);
+        compare(format.Accessible.name, "Formato da letra");
+        compare(format.options, ["Sincronizada", "Texto simples"]);
+        compare(format.currentIndex, -1);
+        verify(!format.hasChoice);
+        compare(dialog.formatIndex, -1);
+        compare(hint.text, "Escolha o formato");
+        compare(use.description, "Escolha o formato");
+        verify(!use.enabled);
+        verify(!save.enabled);
+        verify(!findChild(shell, "lyrics-recording-preview").visible);
+        // Choosing the first format: the preview shows and both actions are allowed.
+        clickWhenPlaced(formatOption(0));
+        compare(format.currentIndex, 0);
+        compare(dialog.formatIndex, 0);
+        verify(!hint.visible);
+        verify(use.enabled);
+        tryVerify(() => save.visible && save.enabled);
+        compare(findChild(shell, "lyrics-recording-preview").text, "<b>Other recording</b>");
+        // One format: the switch is gone and the format is chosen.
+        clickRow(list, 0);
+        compare(dialog.recordingIndex, 0);
+        verify(!format.visible);
+        compare(dialog.formatIndex, 0);
+        verify(use.enabled);
+        // A new choice of the two-format row starts without a format again.
+        clickRow(list, 1);
+        tryVerify(() => format.visible);
+        compare(format.currentIndex, -1);
+        verify(!use.enabled);
+    }
+    function test_onlyOnePrimaryActionAtATime() {
+        lyrics.canSaveRecording = true;
+        let dialog = openSearch();
+        compare(primaryButtons(dialog), ["lyrics-query-submit"]);
+        const list = showResults([recording("1", "Maré", "Depois", 246000, [plain()]), recording("2", "Maré", "Singles", 246000, [], true)]);
+        compare(primaryButtons(dialog), ["lyrics-recording-use"]);
+        const use = findChild(shell, "lyrics-recording-use");
+        compare(use.text, "Usar sem salvar");
+        compare(use.iconName, "play");
+        compare(findChild(shell, "lyrics-query-edit").kind, AuroraButton.Quiet);
+        clickRow(list, 0);
+        const save = findChild(shell, "lyrics-recording-save");
+        tryVerify(() => save.visible);
+        compare(save.kind, AuroraButton.Tonal);
+        compare(save.iconName, "check");
+        compare(primaryButtons(dialog), ["lyrics-recording-use"]);
+        clickRow(list, 1);
+        compare(use.text, "Marcar como instrumental");
+        compare(primaryButtons(dialog), ["lyrics-recording-use"]);
+        closeSearch(dialog);
+        // The managed mode saves only: no primary action, Salvar versão stays tonal.
+        dialog = openManagedSearch();
+        compare(primaryButtons(dialog), ["lyrics-query-submit"]);
+        const managed = showResults([recording("1", "Maré", "Depois", 246000, [plain()])]);
+        compare(primaryButtons(dialog), []);
+        clickRow(managed, 0);
+        tryVerify(() => save.visible);
+        compare(save.kind, AuroraButton.Tonal);
+        verify(!use.visible);
+        compare(primaryButtons(dialog), []);
+    }
+    function test_searchFitsTheMinimumWindow() {
+        resizeShell(720, 520);
+        lyrics.canSaveRecording = true;
+        const dialog = openSearch();
+        const list = showResults([recording("1", "Maré", "Depois", 246000, [plain()]), recording("2", "Maré", "Outro", 246000, [synced(), plain()])]);
+        clickRow(list, 1);
+        clickWhenPlaced(formatOption(0));
+        const preview = findChild(shell, "lyrics-recording-preview");
+        const name = findChild(shell, "lyrics-recording-name");
+        tryVerify(() => preview.visible && name.visible);
+        verify(waitForPolish(shell));
+        // The dialog stays inside the window.
+        const corner = scenePoint(dialog.contentItem, 0, 0);
+        const far = scenePoint(dialog.contentItem, dialog.contentItem.width, dialog.contentItem.height);
+        verify(corner.x >= 0 && corner.y >= 0, "the dialog starts inside the window");
+        verify(far.x <= 720 && far.y <= 520, "the dialog ends inside the window");
+        const scroll = findChild(dialog, "lyrics-query-scroll");
+        verify(scroll && scroll.visible);
+        const view = scroll.contentItem;
+        // Tab from the close button walks every stop in order; each one is inside the window and, in the body, in view.
+        const close = findChild(shell, "lyrics-query-cancel");
+        close.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(close, "activeFocus", true);
+        const order = ["lyrics-recording-choice", "lyrics-recording-format-0", "lyrics-recording-preview", "lyrics-recording-name", "lyrics-query-edit", "lyrics-recording-save", "lyrics-recording-use", "lyrics-query-cancel"];
+        for (const stop of order) {
+            keyClick(Qt.Key_Tab);
+            const item = stop === "lyrics-recording-format-0" ? formatOption(0) : findChild(shell, stop);
+            verify(item, stop);
+            tryCompare(item, "activeFocus", true, 5000, stop);
+            const shown = item.revealItem ? item.revealItem : item;
+            const top = scenePoint(shown, 0, 0);
+            const bottom = scenePoint(shown, shown.width, shown.height);
+            verify(top.x >= 0 && top.y >= 0 && bottom.x <= 720 && bottom.y <= 520, stop + " is inside the window");
+            if (dialog.contains(scroll, shown)) {
+                tryVerify(() => {
+                    const inView = shown.mapToItem(view, 0, 0);
+                    return inView.y >= 0 && inView.y + shown.height <= view.height + 0.5;
+                }, 5000, stop + " is in view");
+            }
+        }
+        // Many recordings scroll inside the list; the time on the right stays clear of the scroll bar.
+        const many = [];
+        for (let index = 0; index < 8; ++index)
+            many.push(recording(String(index), "Maré " + index, "Depois", 246000, [plain()]));
+        lyrics.recordingCandidates = many;
+        tryVerify(() => list.rows.length === 8);
+        verify(list.contentHeight > list.height, "the list scrolls");
+        const bar = findChild(list, "lyrics-recording-choice-scrollbar");
+        verify(bar);
+        for (let index = 0; index < 5; ++index) {
+            const trailing = findChild(list.rowAt(index), "choice-row-trailing");
+            verify(trailing.visible);
+            verify(trailing.mapToItem(list, trailing.width, 0).x <= list.width - bar.width, "the time stays left of the scroll bar");
+        }
     }
 }

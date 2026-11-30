@@ -325,11 +325,15 @@ TestCase {
             }
         ];
         const recording = findChild(shell, "lyrics-recording-choice");
-        tryCompare(recording, "count", 2);
-        recording.activated(1);
+        tryVerify(() => recording.visible && recording.rows.length === 1);
+        compare(recording.rows[0].title, "Match 1 · Result artist · Result album");
+        recording.chosen(0, recording.rows[0].key);
+        compare(recording.selectedKey, recording.rows[0].key);
         const format = findChild(shell, "lyrics-recording-format");
         tryCompare(format, "visible", true);
-        format.activated(2);
+        compare(format.currentIndex, -1);
+        format.select(1);
+        compare(format.currentIndex, 1);
         const preview = findChild(shell, "lyrics-recording-preview");
         compare(preview.text, "<i>Text preview</i>");
         compare(preview.textFormat, Text.PlainText);
@@ -353,6 +357,45 @@ TestCase {
         tryCompare(dialog, "opened", false);
         tryCompare(manager, "opened", true);
         tryCompare(findChild(shell, "lyrics-variant-search-lrclib"), "activeFocus", true);
+    }
+    // The recordings list lies over the versions list: a click or a right click on a recording stays in the search.
+    function test_clickingARecordingLeavesTheVersionsBelowAlone() {
+        openPanel();
+        const dialog = openManagerSearch();
+        mouseClick(findChild(shell, "lyrics-query-submit"));
+        backend.recordingSearchBusy = false;
+        backend.recordingCandidates = [1, 2, 3].map(number => ({
+                    id: String(number),
+                    title: "Match " + number,
+                    artist: "Result artist",
+                    durationMs: 123000,
+                    album: "",
+                    formats: [
+                        {
+                            label: "Sincronizada",
+                            synchronized: true
+                        }
+                    ]
+                }));
+        const recordings = findChild(shell, "lyrics-recording-choice");
+        tryVerify(() => recordings.visible && recordings.rows.length === 3);
+        verify(waitForPolish(shell));
+        const versions = findChild(shell, "lyrics-variants-list");
+        let overVersions = 0;
+        for (let index = 0; index < 3; ++index) {
+            tryVerify(() => recordings.rowAt(index) !== null);
+            const row = recordings.rowAt(index);
+            if (versions.contains(versions.mapFromItem(row, row.width / 2, row.height / 2)))
+                ++overVersions;
+            mouseClick(row);
+            compare(recordings.selectedKey, recordings.rows[index].key);
+            mouseClick(row, row.width / 2, row.height / 2, Qt.RightButton);
+            verify(!findChild(shell, "lyrics-variant-row-menu").visible, "the right click opens no menu below");
+        }
+        verify(overVersions > 0, "a recording lies over the versions list");
+        compare(backend.calls.filter(call => call.action === "select").length, 0);
+        compare(backend.selectedVariantId, "");
+        verify(dialog.opened);
     }
     function test_queueManagerSearchSurvivesPlaybackAdvanceAndRetryDoesNotQueryAgain() {
         backend.queuedLyricsMetadata = {
