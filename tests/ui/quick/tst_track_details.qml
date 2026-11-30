@@ -266,6 +266,70 @@ TestCase {
         testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
     }
 
+    // The Aurora dialog over a presenter with no file path: the fixture presenter is the one that has none.
+    Component {
+        id: pathlessDialogComponent
+        Item {
+            property alias dialog: pathlessDialog
+            property alias fallback: pathlessFallback
+            width: 1440
+            height: 900
+
+            Item {
+                id: pathlessFallback
+                activeFocusOnTab: true
+            }
+            TrackDetailsDialog {
+                id: pathlessDialog
+                contract: testShellUiContract // qmllint disable unqualified
+                presenter: testDetailsFixturePresenter // qmllint disable unqualified
+                fallbackFocusItem: pathlessFallback
+                focusRestoreAllowed: true
+            }
+        }
+    }
+
+    // Without a path, as in the legacy panel: the box says so, takes no Tab stop, and Copy path is off.
+    function test_auroraDetailsWithoutAPathSayNotInformed() {
+        const presenter = testDetailsFixturePresenter; // qmllint disable unqualified
+        if (!presenter.detailsAvailable)
+            verify(presenter.openAudio());
+        tryVerify(function () {
+            return presenter.detailsAvailable;
+        });
+        verify(!presenter.hasDetailsFilePath);
+        const host = createTemporaryObject(pathlessDialogComponent, testCase);
+        verify(host);
+        const panel = host.dialog;
+        panel.openFrom(host.fallback);
+        tryVerify(function () {
+            return panel.opened;
+        });
+
+        const path = child(panel, "details-file-path-value");
+        compare(path.text, "Não informado");
+        compare(path.Accessible.name, "Caminho completo: Não informado");
+        verify(!path.activeFocusOnTab, "the empty path is not a Tab stop");
+        const copyPath = child(panel, "details-copy-path");
+        verify(copyPath.visible);
+        verify(!copyPath.enabled, "there is nothing to copy");
+        const close = child(panel, "track-details-close");
+        tryVerify(function () {
+            return close.activeFocus;
+        });
+        for (let index = 0; index < 4; ++index) {
+            keyClick(Qt.Key_Tab);
+            verify(!path.activeFocus && !copyPath.activeFocus, "Tab skips the path and its copy");
+            verify(isInside(panel.contentItem.Window.activeFocusItem, panel.contentItem.parent), "the focus stays in the dialog");
+        }
+        verify(!child(panel, "details-path-copied").visible);
+
+        keyClick(Qt.Key_Escape);
+        tryVerify(function () {
+            return !panel.visible;
+        });
+    }
+
     function test_fixtureDetailsAreModalCompleteAndFocusSafe() {
         const shell = createTemporaryObject(shellComponent, null);
         verify(shell);
