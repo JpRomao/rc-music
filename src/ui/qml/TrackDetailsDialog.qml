@@ -231,7 +231,12 @@ AuroraDialog {
     }
 
     component DetailsField: TrackDetailsField {
+        id: field
         labelWidth: 130
+        labelFont.family: field.contract.bodyFontFamily
+        labelFont.pixelSize: field.contract.typeBody
+        valueFont.family: field.contract.bodyFontFamily
+        valueFont.pixelSize: field.contract.typeBody
         Layout.fillWidth: true
     }
 

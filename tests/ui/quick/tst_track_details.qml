@@ -190,6 +190,82 @@ TestCase {
         testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
     }
 
+    Component {
+        id: plainTextComponent
+        Text {}
+    }
+
+    // The label of a details field: the text beside its value in the same row.
+    function fieldLabel(value) {
+        const row = value.parent;
+        for (let index = 0; index < row.children.length; ++index) {
+            const item = row.children[index];
+            if (item !== value && item instanceof Text)
+                return item;
+        }
+        verify(false, "missing the label of " + value.objectName);
+        return null;
+    }
+
+    function test_detailsFieldsUseTheBodyFontOnlyInTheAuroraDialog_data() {
+        return [
+            {
+                tag: "aurora",
+                fixture: false
+            },
+            {
+                tag: "fixture",
+                fixture: true
+            }
+        ];
+    }
+
+    // The Aurora dialog draws its fields with the body tokens; the frozen fixture panel keeps the default font of today.
+    function test_detailsFieldsUseTheBodyFontOnlyInTheAuroraDialog(data) {
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+        const presenter = data.fixture ? testDetailsFixturePresenter : testLocalPlayerPresenter; // qmllint disable unqualified
+        const contract = testShellUiContract; // qmllint disable unqualified
+        const shell = createTemporaryObject(data.fixture ? shellComponent : localShellComponent, null);
+        verify(shell);
+        shell.width = 1440;
+        shell.height = 900;
+        shell.requestActivate();
+        tryVerify(function () {
+            return shell.active;
+        });
+        if (!data.fixture)
+            testScenarioDriver.enqueueLocalSelection(["C:/Música/Fonte dos campos.mp3"]); // qmllint disable unqualified
+        mouseClick(findChild(shell, "open-audio"));
+        tryVerify(function () {
+            return presenter.detailsAvailable;
+        });
+        const panel = openDetailsPanel(shell);
+
+        const value = findChild(shell, "details-title-value");
+        verify(value);
+        const label = fieldLabel(value);
+        compare(label.text, "Título");
+        if (data.fixture) {
+            const plain = createTemporaryObject(plainTextComponent, testCase);
+            for (const text of [label, value]) {
+                compare(text.font.family, plain.font.family, "the fixture keeps the default family");
+                compare(text.font.pixelSize, plain.font.pixelSize, "the fixture keeps the default size");
+            }
+        } else {
+            for (const text of [label, value]) {
+                compare(text.font.family, contract.bodyFontFamily);
+                compare(text.font.pixelSize, contract.typeBody);
+            }
+        }
+
+        keyClick(Qt.Key_Escape);
+        tryVerify(function () {
+            return !panel.visible;
+        });
+        shell.destroy();
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+    }
+
     function test_fixtureDetailsAreModalCompleteAndFocusSafe() {
         const shell = createTemporaryObject(shellComponent, null);
         verify(shell);
