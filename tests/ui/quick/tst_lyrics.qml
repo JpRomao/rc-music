@@ -1705,4 +1705,126 @@ TestCase {
             verify(trailing.mapToItem(list, trailing.width, 0).x <= list.width - bar.width, "the time stays left of the scroll bar");
         }
     }
+    // True when no view of the window or of its popups is moving and no scroll bar is halfway through its fade.
+    function capturesSettled(item) {
+        if (!item)
+            return true;
+        if (item.moving === true)
+            return false;
+        if (item.policy !== undefined && item.size !== undefined && item.contentItem && item.contentItem.opacity !== 0 && item.contentItem.opacity !== 1)
+            return false;
+        for (let index = 0; index < item.children.length; ++index) {
+            if (!capturesSettled(item.children[index]))
+                return false;
+        }
+        return true;
+    }
+    // Captures of the LRCLIB search (slice 12): six recordings, so the list scrolls, with the three chips; the
+    // recording with two formats chosen, the first format picked on the switch, the preview and the name. And the
+    // lyrics drawer, with the pointer over a verse that can be clicked. They are evidence for visual review; the
+    // player stays as it was and no scene plays sound.
+    function test_lyricsCaptures_data() {
+        const rows = [];
+        for (const scene of ["lrclib", "gaveta"]) {
+            for (const size of scene === "gaveta" ? [[1440, 900]] : [[1440, 900], [720, 520]]) {
+                for (const dark of [false, true]) {
+                    rows.push({
+                        tag: scene + "-" + size[0] + "-" + (dark ? "dark" : "light"),
+                        scene: scene,
+                        width: size[0],
+                        height: size[1],
+                        dark: dark
+                    });
+                }
+            }
+        }
+        return rows;
+    }
+    function test_lyricsCaptures(data) {
+        const contract = testProductUiContract; // qmllint disable unqualified
+        const savedTheme = presenter.themePreference;
+        const state = presenter.playbackState;
+        const plays = driver.localPlayCount();
+        try {
+            verify(presenter.setThemePreference(data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme) || presenter.themePreference === (data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme));
+            tryCompare(contract, "darkTheme", data.dark);
+            resizeShell(data.width, data.height);
+            lyrics.title = "Maré de Vidro";
+            lyrics.artist = "Lia Campos";
+            lyrics.album = "Depois da Chuva";
+            lyrics.currentLine = "Maré de vidro, leva o que eu não disse";
+            lyrics.previousLine = "";
+            lyrics.nextLine = "Volta na areia o que ficou";
+            if (data.scene === "lrclib") {
+                lyrics.canSaveRecording = true;
+                const dialog = openSearch();
+                const list = showResults([recording("1", "Maré de Vidro", "Depois da Chuva", 246000, [synced()]), recording("2", "Maré de Vidro (ao vivo)", "Teatro Municipal", 261000, [synced(), plain()]), recording("3", "Maré de Vidro", "Singles", 245000, [], true), recording("4", "Maré de Vidro (versão estendida)", "Depois da Chuva — edição especial", 247000, [plain()]), recording("5", "Maré de Vidro", "", 246000, [plain()]), recording("6", "Maré de Vidro (acústica)", "Sessões", 244000, [synced(), plain()])]);
+                verify(list.contentHeight > list.height, "the recordings scroll inside the list");
+                clickRow(list, 1);
+                const format = findChild(shell, "lyrics-recording-format");
+                tryVerify(() => format.visible);
+                compare(format.currentIndex, -1);
+                clickWhenPlaced(formatOption(0));
+                const preview = findChild(shell, "lyrics-recording-preview");
+                tryCompare(preview, "text", "<b>Other recording</b>");
+                tryVerify(() => findChild(shell, "lyrics-recording-name").visible);
+                compare(primaryButtons(dialog), ["lyrics-recording-use"]);
+                // The pointer leaves the switch, so no option shows its hover.
+                mouseMove(findChild(dialog.contentItem, "dialog-title"), 1, 1);
+                verify(waitForPolish(shell));
+                dialog.reveal(format);
+            } else {
+                lyrics.readerVerses = [
+                    {
+                        text: "Maré de vidro, leva o que eu não disse",
+                        timeMs: 12000
+                    },
+                    {
+                        text: "Volta na areia o que ficou",
+                        timeMs: 18400
+                    },
+                    {
+                        text: "Tudo que a chuva apagou da janela",
+                        timeMs: 24800
+                    },
+                    {
+                        text: "Ainda brilha no fundo do mar",
+                        timeMs: 31200
+                    },
+                    {
+                        text: "Depois da chuva, a cidade respira",
+                        timeMs: 37600
+                    }
+                ];
+                lyrics.activeReaderVerse = 1;
+                const reader = openDrawer();
+                const verses = findChild(reader, "lyrics-reader-verses");
+                tryVerify(() => verses.itemAtIndex(3) !== null);
+                verify(reader.canSeek);
+                const hovered = verses.itemAtIndex(3);
+                mouseMove(hovered, hovered.width / 2, hovered.height / 2);
+                tryVerify(() => hovered.hovered);
+                tryVerify(() => Qt.colorEqual(hovered.background.color, shell.uiContract.hoverColor));
+            }
+            tryVerify(function () {
+                return testCase.capturesSettled(testCase.shell.contentItem.parent);
+            }, 2000, "the views and scroll bars stopped moving");
+            verify(waitForPolish(shell));
+            shell.update();
+            verify(waitForRendering(shell.contentItem));
+            const image = grabImage(shell.contentItem);
+            compare(image.width, data.width);
+            compare(image.height, data.height);
+            const artifact = driver.artifactPath("aurora-letras-" + data.scene + "-" + data.width + "-" + (data.dark ? "dark" : "light") + ".png");
+            if (artifact.length > 0)
+                image.save(artifact);
+            compare(lyrics.uses, 0, "nothing is used from the search");
+            compare(driver.localPlayCount(), plays, "the captures never ask the player to play");
+            compare(presenter.playbackState, state, "the captures never start or stop the audio");
+        } finally {
+            lyrics.previousLine = "Earlier verse";
+            lyrics.nextLine = "Next verse";
+            presenter.setThemePreference(savedTheme);
+        }
+    }
 }

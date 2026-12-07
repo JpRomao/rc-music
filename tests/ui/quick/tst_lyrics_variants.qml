@@ -215,6 +215,15 @@ TestCase {
             lyrics: testCase.backend
         }
     }
+    // The product contract, which follows the theme preference of the local presenter: the captures need the dark theme.
+    Component {
+        id: productShellComponent
+        Main {
+            uiContract: testProductUiContract // qmllint disable unqualified
+            presenter: testCase.presenter
+            lyrics: testCase.backend
+        }
+    }
     function init() {
         driver.resetLocalScenario();
         backend.title = "Test song";
@@ -2197,5 +2206,170 @@ TestCase {
         tryCompare(list, "activeFocus", true);
         compare(list.currentIndex, 2);
         compare(backend.selectedVariantId, "");
+    }
+    // True when no view of the window or of its popups is moving and no scroll bar is halfway through its fade.
+    function capturesSettled(item) {
+        if (!item)
+            return true;
+        if (item.moving === true)
+            return false;
+        if (item.policy !== undefined && item.size !== undefined && item.contentItem && item.contentItem.opacity !== 0 && item.contentItem.opacity !== 1)
+            return false;
+        for (let index = 0; index < item.children.length; ++index) {
+            if (!capturesSettled(item.children[index]))
+                return false;
+        }
+        return true;
+    }
+    function captureVariants(count) {
+        const shapes = [
+            {
+                name: "Original",
+                language: "ja",
+                script: "Jpan",
+                source: "Encarte do disco",
+                kind: "original",
+                generated: false,
+                synchronized: true
+            },
+            {
+                name: "Romaji",
+                language: "ja",
+                script: "Latn",
+                source: "",
+                kind: "romanized",
+                generated: true,
+                synchronized: false
+            },
+            {
+                name: "Tradução",
+                language: "pt",
+                script: "Latn",
+                source: "Minha tradução",
+                kind: "translation",
+                generated: false,
+                synchronized: true
+            }
+        ];
+        const variants = [];
+        for (let index = 0; index < count; ++index) {
+            const shape = shapes[index % shapes.length];
+            variants.push(Object.assign({}, shape, {
+                id: String(index + 1),
+                name: index < shapes.length ? shape.name : shape.name + " " + (Math.floor(index / shapes.length) + 1)
+            }));
+        }
+        return variants;
+    }
+    // Captures of the versions (slice 12): the list with the second row in use and the menu of the third open, the
+    // recovery notice over a list that scrolls, and the add form with its error. They are evidence for visual review;
+    // the player stays as it was and no scene plays sound.
+    function test_versionsCaptures_data() {
+        const rows = [];
+        for (const scene of ["versoes", "versoes-aviso", "formulario"]) {
+            for (const size of [[1440, 900], [720, 520]]) {
+                for (const dark of [false, true]) {
+                    rows.push({
+                        tag: scene + "-" + size[0] + "-" + (dark ? "dark" : "light"),
+                        scene: scene,
+                        width: size[0],
+                        height: size[1],
+                        dark: dark
+                    });
+                }
+            }
+        }
+        return rows;
+    }
+    function test_versionsCaptures(data) {
+        const contract = testProductUiContract; // qmllint disable unqualified
+        const savedTheme = presenter.themePreference;
+        const state = presenter.playbackState;
+        const plays = driver.localPlayCount();
+        // The product contract, as the app paints it, with the theme of the local presenter.
+        shell.destroy();
+        shell = createTemporaryObject(productShellComponent, null);
+        verify(shell);
+        try {
+            shell.width = data.width;
+            shell.height = data.height;
+            shell.requestActivate();
+            tryVerify(function () {
+                return testCase.shell.active;
+            });
+            verify(presenter.setThemePreference(data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme) || presenter.themePreference === (data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme));
+            tryCompare(contract, "darkTheme", data.dark);
+            tryCompare(shell.contentItem, "width", data.width);
+            tryCompare(shell.contentItem, "height", data.height);
+            backend.title = "Maré de Vidro";
+            backend.artist = "Lia Campos";
+            backend.currentLine = "Maré de vidro, leva o que eu não disse";
+            backend.variants = captureVariants(data.scene === "versoes-aviso" ? 8 : 3);
+            backend.selectedVariantId = "1";
+            if (data.scene === "versoes-aviso") {
+                backend.variantsStatusText = "Não foi possível confirmar se a versão foi salva. Tente salvar novamente ou recarregue as versões do disco.";
+                backend.variantsHasPendingChange = true;
+                backend.variantsCanRetrySave = true;
+            }
+            const panel = openPanel();
+            const list = findChild(shell, "lyrics-variants-list");
+            if (data.scene !== "versoes-aviso")
+                tryCompare(list, "activeFocus", true);
+            if (data.scene === "versoes") {
+                compare(list.rows.length, 5);
+                compare(list.selectedKey, "1");
+                compare(list.currentIndex, 1);
+                keyClick(Qt.Key_Down);
+                tryCompare(list, "currentIndex", 2);
+                keyClick(Qt.Key_Menu);
+                const menu = findChild(shell, "lyrics-variant-row-menu");
+                tryCompare(menu, "opened", true);
+                compare(backend.selectedVariantId, "1");
+            } else if (data.scene === "versoes-aviso") {
+                compare(list.rows.length, 10);
+                const notice = findChild(shell, "lyrics-variants-recovery");
+                verify(notice.visible);
+                compare(findChild(shell, "lyrics-variants-recovery-primary").text, "Tentar salvar novamente");
+                verify(findChild(shell, "lyrics-variants-recovery-secondary").visible);
+                // A change waits to be saved: the list cannot choose, and the focus opens on the notice's primary.
+                tryCompare(findChild(shell, "lyrics-variants-recovery-primary"), "activeFocus", true);
+                verify(list.contentHeight > list.height, "the versions scroll inside the list");
+            } else {
+                const add = findChild(shell, "lyrics-variant-add");
+                add.forceActiveFocus(Qt.TabFocusReason);
+                keyClick(Qt.Key_Return);
+                const form = findChild(shell, "lyrics-variant-form");
+                tryCompare(form, "opened", true);
+                formPart(form, "lyrics-variant-name-input").text = "Tradução livre";
+                formPart(form, "lyrics-variant-language-input").text = "pt";
+                formPart(form, "lyrics-variant-content-input").text = "[00:12.00]Maré de vidro, leva o que eu não disse\n[00:18.40]Volta na areia o que ficou";
+                backend.rejectSaves = true;
+                const submit = formPart(form, "lyrics-variant-submit");
+                submit.forceActiveFocus(Qt.TabFocusReason);
+                keyClick(Qt.Key_Return);
+                const error = formPart(form, "lyrics-variant-form-error");
+                tryCompare(error, "visible", true);
+                verify(waitForPolish(shell));
+                form.reveal(error);
+                compare(backend.calls.length, 0);
+            }
+            tryVerify(function () {
+                return testCase.capturesSettled(testCase.shell.contentItem.parent);
+            }, 2000, "the views and scroll bars stopped moving");
+            verify(waitForPolish(shell));
+            shell.update();
+            verify(waitForRendering(shell.contentItem));
+            const image = grabImage(shell.contentItem);
+            compare(image.width, data.width);
+            compare(image.height, data.height);
+            const artifact = driver.artifactPath("aurora-letras-" + data.scene + "-" + data.width + "-" + (data.dark ? "dark" : "light") + ".png");
+            if (artifact.length > 0)
+                image.save(artifact);
+            compare(driver.localPlayCount(), plays, "the versions never ask the player to play");
+            compare(presenter.playbackState, state, "the captures never start or stop the audio");
+            verify(panel.opened);
+        } finally {
+            presenter.setThemePreference(savedTheme);
+        }
     }
 }

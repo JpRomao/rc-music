@@ -3452,6 +3452,118 @@ TestCase {
             image.save(artifact);
         compare(presenter.playbackState, state, "the captures never start or stop the audio");
     }
+    // True when no view of the window or of its popups is moving and no scroll bar is halfway through its fade.
+    function capturesSettled(item) {
+        if (!item)
+            return true;
+        if (item.moving === true)
+            return false;
+        if (item.policy !== undefined && item.size !== undefined && item.contentItem && item.contentItem.opacity !== 0 && item.contentItem.opacity !== 1)
+            return false;
+        for (let index = 0; index < item.children.length; ++index) {
+            if (!capturesSettled(item.children[index]))
+                return false;
+        }
+        return true;
+    }
+    // Captures of the downloaded lyrics (slice 12), opened from the Activity's notice: the direct mode with a found
+    // version chosen by the keyboard, and the paste mode with two Letras versions waiting in the batch. Nothing is
+    // saved, looked up or played.
+    function test_downloadedLyricsCaptures_data() {
+        const rows = [];
+        for (const scene of ["baixada", "baixada-colar"]) {
+            for (const size of [[1440, 900], [720, 520]]) {
+                for (const dark of [false, true]) {
+                    rows.push({
+                        tag: scene + "-" + size[0] + "-" + (dark ? "dark" : "light"),
+                        scene: scene,
+                        width: size[0],
+                        height: size[1],
+                        dark: dark
+                    });
+                }
+            }
+        }
+        return rows;
+    }
+    function test_downloadedLyricsCaptures(data) {
+        const state = presenter.playbackState;
+        shell.destroy();
+        shell = createTemporaryObject(productShellComponent, null);
+        verify(shell);
+        shell.width = data.width;
+        shell.height = data.height;
+        shell.requestActivate();
+        tryVerify(function () {
+            return testCase.shell.active;
+        });
+        themeChanged = true;
+        themePresenter.setThemePreference(data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme);
+        tryCompare(shell.uiContract, "darkTheme", data.dark);
+        tryCompare(shell.contentItem, "width", data.width);
+        tryCompare(shell.contentItem, "height", data.height);
+        addJob("done", "completed", "Concluído", false, false, false, 1);
+        jobs.setProperty(0, "title", "Lia Campos — Maré de Vidro [clipe oficial]");
+        const lyrics = createTemporaryObject(captureLyricsComponent, testCase);
+        downloads.lyrics = lyrics;
+        openDownloads();
+        const primary = findChild(shell, "downloads-attention-primary");
+        compare(primary.text, "Revisar letras");
+        primary.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        const dialog = findChild(shell, "download-lyrics-panel");
+        verify(dialog);
+        tryCompare(dialog, "opened", true);
+        verify(waitForPolish(shell));
+        if (data.scene === "baixada") {
+            const candidates = findChild(dialog.contentItem, "download-lyrics-candidates");
+            tryVerify(() => candidates.visible && candidates.rows.length === 2);
+            candidates.forceActiveFocus(Qt.TabFocusReason);
+            tryCompare(candidates, "activeFocus", true);
+            keyClick(Qt.Key_Home);
+            keyClick(Qt.Key_Space);
+            compare(candidates.selectedKey, candidates.rows[0].key);
+            tryCompare(findChild(dialog.contentItem, "download-lyrics-preview"), "visible", true);
+        } else {
+            mouseClick(findChild(dialog.contentItem, "download-lyrics-paste"));
+            const content = findChild(dialog.contentItem, "download-lyrics-pasted-content");
+            tryVerify(() => content.visible && content.activeFocus);
+            dialog.pasteFromLetras = true;
+            const name = findChild(dialog.contentItem, "download-lyrics-version-name");
+            const language = findChild(dialog.contentItem, "download-lyrics-language");
+            const kind = findChild(dialog.contentItem, "download-lyrics-kind");
+            const stage = findChild(dialog.contentItem, "download-lyrics-stage-version");
+            const versions = [["Original", "ja", 0, "海のガラス、言えなかったことを運んで\n砂に残ったものが戻ってくる"], ["Tradução", "pt", 2, "Maré de vidro, leva o que eu não disse\nVolta na areia o que ficou"]];
+            for (const version of versions) {
+                content.text = version[3];
+                name.text = version[0];
+                language.text = version[1];
+                kind.currentIndex = version[2];
+                tryVerify(() => stage.visible && stage.enabled);
+                stage.clicked();
+            }
+            const staged = findChild(dialog.contentItem, "download-lyrics-staged");
+            tryCompare(staged, "text", "Prontas para salvar: Original, Tradução");
+            compare(findChild(dialog.contentItem, "download-lyrics-save").kind, AuroraButton.Primary);
+            verify(waitForPolish(shell));
+            // The batch row comes after its label: showing the row shows the whole batch.
+            dialog.reveal(findChild(dialog.contentItem, "download-lyrics-undo-staged-version"));
+        }
+        tryVerify(function () {
+            return testCase.capturesSettled(testCase.shell.contentItem.parent);
+        }, 2000, "the views and scroll bars stopped moving");
+        verify(waitForPolish(shell));
+        shell.update();
+        verify(waitForRendering(shell.contentItem));
+        const image = grabImage(shell.contentItem);
+        compare(image.width, data.width);
+        compare(image.height, data.height);
+        const artifact = driver.artifactPath("aurora-letras-" + data.scene + "-" + data.width + "-" + (data.dark ? "dark" : "light") + ".png");
+        if (artifact.length > 0)
+            image.save(artifact);
+        compare(lyrics.calls, [], "the captures neither look up nor save");
+        compare(presenter.playbackState, state, "the captures never start or stop the audio");
+    }
     function verifyTarget(control) {
         verify(control);
         verify(control.width >= 40 && control.height >= 40);
@@ -3728,6 +3840,89 @@ TestCase {
             property var recordings: []
             property string lyricsAttribution: ""
             property string pendingDiscardToken: ""
+        }
+    }
+    // The downloaded lyrics as the captures show them: two found versions, the LRCLIB search and the Letras page. Every
+    // action only records its name, so a capture can tell that nothing was looked up or saved.
+    Component {
+        id: captureLyricsComponent
+
+        QtObject {
+            property bool hasRequest: true
+            property bool busy: false
+            property string title: "Maré de Vidro"
+            property string artist: "Lia Campos"
+            property string album: ""
+            property string requestToken: "request-capture"
+            property string statusText: "Confira as versões encontradas antes de salvar."
+            property var candidates: [
+                {
+                    index: 0,
+                    label: "Original · Letras.mus.br",
+                    text: "[00:12.00]海のガラス、言えなかったことを運んで\n[00:18.40]砂に残ったものが戻ってくる\n[00:24.80]雨が窓から消したもの",
+                    synced: true
+                },
+                {
+                    index: 1,
+                    label: "Tradução · Letras.mus.br",
+                    text: "Maré de vidro, leva o que eu não disse\nVolta na areia o que ficou\nTudo que a chuva apagou da janela",
+                    synced: false
+                }
+            ]
+            property bool canSave: true
+            property bool canSavePasted: true
+            property bool canRetry: true
+            property bool canRetrySave: false
+            property bool canDismiss: true
+            property bool hasLyricsPage: true
+            property bool lyricsCopyProtected: false
+            property bool recordingSearchBusy: false
+            property string recordingResultToken: ""
+            property var recordings: []
+            property string lyricsAttribution: ""
+            property string pendingDiscardToken: ""
+            property var calls: []
+
+            function record(name) {
+                calls = calls.concat([name]);
+                return true;
+            }
+            function retry(title, artist) {
+                return record("retry");
+            }
+            function searchRecordings(token, title, artist) {
+                return record("searchRecordings");
+            }
+            function cancelRecordingSearch() {
+                record("cancelRecordingSearch");
+            }
+            function previewRecordingCandidate(requestToken, resultToken, id, format) {
+                return "";
+            }
+            function saveRecordingCandidate(requestToken, resultToken, id, format) {
+                return record("saveRecordingCandidate");
+            }
+            function saveCandidate(index, name, language, script, kind) {
+                return record("saveCandidate");
+            }
+            function savePasted(token, content, name, language, script, kind, lyricsPageSource) {
+                return record("savePasted");
+            }
+            function saveLetrasVersions(token, versions) {
+                return record("saveLetrasVersions");
+            }
+            function openLyricsPage(token) {
+                return record("openLyricsPage");
+            }
+            function retrySave() {
+                return record("retrySave");
+            }
+            function discardPendingSave(requestToken, discardToken) {
+                return record("discardPendingSave");
+            }
+            function dismiss() {
+                return record("dismiss");
+            }
         }
     }
     Component {
