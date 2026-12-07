@@ -428,6 +428,39 @@ TestCase {
         compare(backend.submittedArtist, "Corrected artist");
         compare(backend.saveCalls, 0);
     }
+    // A new search starts the found versions at their first row, as on opening, whatever row was chosen before.
+    function test_newSearchStartsTheFoundVersionsAtTheFirstRow() {
+        chooseCandidate(1);
+        const candidates = field("candidates");
+        const preview = field("preview");
+        compare(preview.text, backend.candidates[1].text);
+        press(field("search"));
+        compare(backend.retryCalls, 1);
+        backend.candidates = [
+            {
+                index: 3,
+                label: "Nova original",
+                text: "[00:02.000]Nova linha",
+                synced: true
+            },
+            {
+                index: 4,
+                label: "Nova tradução",
+                text: "Outra linha",
+                synced: false
+            }
+        ];
+        tryCompare(candidates, "selectedKey", candidates.rows[0].key);
+        tryCompare(preview, "text", "[00:02.000]Nova linha");
+        // A refused search keeps the chosen row.
+        chooseCandidate(1);
+        backend.retryAccepted = false;
+        press(field("search"));
+        compare(backend.retryCalls, 2);
+        compare(candidates.selectedKey, candidates.rows[1].key);
+        compare(preview.text, "Outra linha");
+        compare(backend.saveCalls, 0);
+    }
     function test_lrcLibSearchRequiresExplicitRecordingAndFormatBeforeSave() {
         const button = field("search-recordings");
         const recordings = field("recordings");
@@ -611,6 +644,9 @@ TestCase {
         compare(primaryButtons(), ["download-lyrics-recovery-primary"]);
         press(secondary);
         const confirmation = field("discard-confirmation");
+        // While it enters, the confirmation cannot confirm yet, and its button says so.
+        verify(confirmation.visible && !confirmation.opened, "the confirmation is still entering");
+        verify(!confirmationButton("confirm").enabled, "the button waits for the confirmation to open");
         tryCompare(confirmation, "opened", true);
         verify(confirmation.destructive);
         compare(findChild(confirmation, "dialog-title").text, "Descartar alterações?");
@@ -984,6 +1020,16 @@ TestCase {
         verify(save.enabled);
         compare(primaryButtons(), ["download-lyrics-save"]);
         compare(search.kind, AuroraButton.Tonal);
+        // The recovery notice takes the primary action, even if the backend still says a version can be saved.
+        backend.canRetrySave = true;
+        backend.changed();
+        tryVerify(() => findChild(shell.panel, "download-lyrics-recovery").visible);
+        verify(save.enabled);
+        compare(save.kind, AuroraButton.Tonal);
+        compare(primaryButtons(), ["download-lyrics-recovery-primary"]);
+        backend.canRetrySave = false;
+        backend.changed();
+        tryCompare(save, "kind", AuroraButton.Primary);
         // Without a name there is nothing to save again.
         field("version-name").text = "";
         compare(primaryButtons(), ["download-lyrics-search"]);

@@ -119,7 +119,13 @@ AuroraDialog {
         const title = titleField.text.trim();
         const artist = artistField.text.trim();
         closeRecordingSearch();
-        if (owner.retry(title, artist) !== true || !actionsCurrent || requestOwner !== owner || previewToken !== token)
+        // Uma busca aceita começa a lista na primeira linha, como ao abrir; uma recusada guarda a escolha.
+        const previous = selectedCandidateIndex;
+        selectedCandidateIndex = -1;
+        const accepted = owner.retry(title, artist) === true;
+        if (selectedCandidateIndex < 0)
+            selectedCandidateIndex = accepted ? (candidateRows.length > 0 ? 0 : -1) : previous;
+        if (!accepted || !actionsCurrent || requestOwner !== owner || previewToken !== token)
             return;
         queryTitle = title;
         queryArtist = artist;
@@ -863,7 +869,7 @@ AuroraDialog {
             id: saveButton
             contract: root.contract
             controlId: "download-lyrics-save"
-            kind: root.saveReady ? AuroraButton.Primary : AuroraButton.Tonal
+            kind: root.saveReady && !root.recoveryShown ? AuroraButton.Primary : AuroraButton.Tonal
             text: root.pasteMode && root.stagedVersions.length > 0 ? lyricsText.keepVersions : lyricsText.keepAsNew
             enabled: root.saveReady
             onClicked: root.saveVersion()
@@ -888,7 +894,7 @@ AuroraDialog {
         question: lyricsText.confirmDiscardAttempt
         consequence: lyricsText.discardAttemptAdvice
         confirmText: lyricsText.abandon
-        confirmEnabled: root.discardTargetCurrent && !root.discardRevoked
+        confirmEnabled: discardConfirmation.opened && root.discardTargetCurrent && !root.discardRevoked
         // A resposta do backend decide se fecha; o foco volta pelo onClosed.
         closesOnConfirm: false
         restoresFocus: false
