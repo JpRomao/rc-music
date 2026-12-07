@@ -731,7 +731,7 @@ AuroraDialog {
             compact: true
             iconName: "plus"
             text: lyricsText.addVersion
-            enabled: root.canEdit
+            enabled: root.canEdit && !root.childDialogOpen
             onClicked: root.openForm("add")
         }
         AuroraIconButton {

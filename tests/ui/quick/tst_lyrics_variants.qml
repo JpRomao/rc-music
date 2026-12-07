@@ -1713,10 +1713,14 @@ TestCase {
         verify(romaji.visible);
         compare(romaji.enabled, panel.canGenerateRomaji);
         verify(romaji.enabled);
+        // With a menu open, the two top actions agree: both are disabled until it closes.
+        verify(!search.enabled, "Buscar no LRCLIB waits for the menu");
+        verify(!add.enabled, "Adicionar versão waits for the menu");
         keyClick(Qt.Key_Escape);
         tryCompare(menu, "visible", false);
         verify(panel.opened);
         tryCompare(more, "activeFocus", true);
+        verify(add.enabled, "Adicionar versão is back with the menu closed");
         // Romaji without a source: its item hides, as the button did.
         backend.romajiSourceRevision = "";
         verify(!romaji.visible);
