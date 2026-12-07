@@ -407,7 +407,9 @@ AuroraDialog {
         menuOwner = lyrics;
         menuTrack = actionTrack;
         rowAction = LyricsVariantsPanel.NoAction;
-        rowMenu.openFrom(opener, variantList, opener.width - rowMenu.implicitWidth, opener.height, keyboard);
+        // O menu pende da lista, no ponto do ⋯: uma linha nova ou trocada não leva o menu com ela.
+        const place = opener.mapToItem(variantList, opener.width - rowMenu.implicitWidth, opener.height);
+        rowMenu.openFrom(variantList, variantList, place.x, place.y, keyboard);
     }
     function openForm(mode) {
         if (!canEdit || (mode === "current" && !canSaveCurrent))

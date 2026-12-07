@@ -30,6 +30,8 @@ ListView {
     readonly property int rowHeight: compact ? 46 : 58
     readonly property int rowCount: rows ? rows.length : 0
     readonly property int visibleRows: Math.min(rowCount, maximumVisibleRows)
+    // A barra só aparece quando a lista rola, e então as linhas acabam onde ela começa.
+    readonly property real rowWidth: width - (verticalBar.visible ? verticalBar.width : 0)
 
     // Chave da linha do cursor, para ele seguir a linha quando as linhas mudam.
     property string cursorKey: ""
@@ -111,7 +113,9 @@ ListView {
     }
 
     objectName: controlId
-    model: rows
+    // O modelo é o número de linhas, e cada linha lê a sua entrada de rows: linhas novas com o mesmo número só
+    // atualizam as que existem, que guardam o cursor, o ⋯ do menu aberto e a rolagem.
+    model: rowCount
     spacing: 2
     implicitHeight: visibleRows > 0 ? visibleRows * rowHeight + (visibleRows - 1) * spacing : 0
     clip: true
@@ -128,6 +132,12 @@ ListView {
     Accessible.focused: activeFocus
 
     onModelChanged: syncCursor(activeFocus)
+    // Com o mesmo número de linhas o modelo não muda; com outro, onModelChanged sincroniza depois da troca. Aqui
+    // rowCount pode ainda ter o número antigo, então a conta vem de rows.
+    onRowsChanged: {
+        if (count === (rows ? rows.length : 0))
+            syncCursor(activeFocus);
+    }
     onActiveFocusChanged: {
         if (activeFocus)
             syncCursor(true);
@@ -177,21 +187,23 @@ ListView {
     }
 
     ScrollBar.vertical: AccessibleScrollBar {
+        id: verticalBar
         objectName: root.controlId + "-scrollbar"
         contract: root.contract
+        visible: root.contentHeight > root.height
     }
 
     delegate: Item {
         id: row
 
         required property int index
-        required property var modelData
-        readonly property string key: String(modelData.key)
-        readonly property string title: modelData.title !== undefined ? String(modelData.title) : ""
-        readonly property string detail: modelData.detail !== undefined ? String(modelData.detail) : ""
-        readonly property string trailingText: modelData.trailingText !== undefined ? String(modelData.trailingText) : ""
-        readonly property var chips: modelData.chips !== undefined ? modelData.chips : []
-        readonly property bool hasMore: modelData.hasMore === true
+        readonly property var entry: (root.rows ?? [])[index] ?? ({})
+        readonly property string key: String(entry.key)
+        readonly property string title: entry.title !== undefined ? String(entry.title) : ""
+        readonly property string detail: entry.detail !== undefined ? String(entry.detail) : ""
+        readonly property string trailingText: entry.trailingText !== undefined ? String(entry.trailingText) : ""
+        readonly property var chips: entry.chips !== undefined ? entry.chips : []
+        readonly property bool hasMore: entry.hasMore === true
         readonly property bool marked: key === root.selectedKey
         // Quando a janela fecha, a lista pode sumir antes das linhas, e o hover, o cursor e o tema que mudam ainda
         // reavaliam o que depende deles. Por isso o que vem da lista fica nestas cópias, que só a lista reavalia, e o
@@ -205,7 +217,7 @@ ListView {
         readonly property bool moreShown: hasMore && listEnabled && (hovered || cursorFocused || menuOpenHere)
         readonly property Item moreButton: moreLoader.item as Item
 
-        width: root.width
+        width: root.rowWidth
         height: root.rowHeight
         Accessible.role: Accessible.ListItem
         Accessible.name: [title, detail, trailingText].filter(part => part.length > 0).join(" · ")

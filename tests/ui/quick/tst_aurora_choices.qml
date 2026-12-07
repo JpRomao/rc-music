@@ -469,6 +469,84 @@ TestCase {
         list.rows = rows;
         compare(list.currentIndex, 4, "o cursor segue a chave da linha");
     }
+    // The lyrics binding has one changed signal, sent at every lyric line: the rows arrive again in a new array, equal
+    // or with one row changed. The rows update in place and keep the cursor, the ⋯ of the open menu and the scroll
+    // position; only a change in the number of rows makes new rows.
+    function test_choiceListUpdatesItsRowsInPlace() {
+        const h = hostChoiceList();
+        const list = h.list;
+        list.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Down);
+        compare(list.currentIndex, 2);
+        keyClick(Qt.Key_Menu);
+        list.moreMenuOpen = true;
+        const row = list.rowAt(2);
+        const more = moreOf(row);
+        verify(more && more.visible);
+        list.rows = choiceRows();
+        verify(list.rowAt(2) === row, "linhas iguais: a linha continua a mesma");
+        verify(moreOf(list.rowAt(2)) === more, "linhas iguais: o ⋯ do menu aberto continua o mesmo");
+        const renamed = choiceRows();
+        renamed[0].title = "Versão renomeada";
+        renamed[0].detail = "Tradução · pt";
+        list.rows = renamed;
+        verify(list.rowAt(2) === row, "outra linha mudou: a linha continua a mesma");
+        verify(moreOf(list.rowAt(2)) === more, "outra linha mudou: o ⋯ do menu aberto continua o mesmo");
+        verify(more.visible, "o ⋯ do menu aberto continua à vista");
+        compare(list.currentIndex, 2, "o cursor fica na linha");
+        compare(child(list.rowAt(0), "versions-title").text, "Versão renomeada", "a linha que mudou mostra o texto novo");
+        compare(list.rowAt(0).Accessible.name, "Versão renomeada · Tradução · pt");
+
+        // Without the focus and scrolled to the end, the list stays where it is.
+        list.moreMenuOpen = false;
+        h.after.forceActiveFocus(Qt.TabFocusReason);
+        list.contentY = list.contentHeight - list.height;
+        const scrolled = list.contentY;
+        verify(scrolled > 0);
+        const retitled = choiceRows();
+        retitled[7].title = "Última renomeada";
+        list.rows = retitled;
+        compare(list.contentY, scrolled, "a lista não volta ao começo");
+        compare(list.currentIndex, 2);
+        compare(child(list.rowAt(7), "versions-title").text, "Última renomeada");
+        // A new number of rows makes new rows, and the cursor still follows its key.
+        list.rows = choiceRows().slice(1);
+        compare(list.count, 7);
+        compare(list.currentIndex, 1, "o cursor segue a chave depois de uma troca do número de linhas");
+        compare(child(list.rowAt(0), "versions-title").text, "Japonês original");
+    }
+    // The scroll bar shows only when the list scrolls, and then the rows end where it begins: the ⋯ and the text on
+    // the right never sit under it.
+    function test_choiceListBarShowsOnlyWhenItScrollsAndRowsClearIt() {
+        for (const highContrast of [false, true]) {
+            driver.setHighContrast(highContrast, false);
+            tryCompare(contract, "highContrast", highContrast);
+            const short = hostChoiceList({
+                rows: choiceRows().slice(0, 3)
+            }).list;
+            const shortBar = child(short, "versions-scrollbar");
+            verify(!shortBar.visible, "sem rolagem, sem barra (alto contraste: " + highContrast + ")");
+            compare(short.rowAt(0).width, short.width, "sem barra, a linha ocupa a lista");
+
+            const rows = choiceRows();
+            rows[0].trailingText = "3:37";
+            const list = hostChoiceList({
+                rows: rows
+            }).list;
+            const bar = child(list, "versions-scrollbar");
+            verify(bar.visible, "a lista rola e mostra a barra (alto contraste: " + highContrast + ")");
+            const barLeft = bar.mapToItem(list, 0, 0).x;
+            verify(barLeft > 0);
+            const row = list.rowAt(0);
+            const more = moreOf(row);
+            verify(more);
+            const trailing = child(row, "choice-row-trailing");
+            verify(trailing.visible);
+            verify(row.mapToItem(list, row.width, 0).x <= barLeft, "a linha acaba antes da barra");
+            verify(more.mapToItem(list, more.width, 0).x <= barLeft, "o ⋯ fica à esquerda da barra");
+            verify(trailing.mapToItem(list, trailing.width, 0).x <= barLeft, "o texto à direita fica à esquerda da barra");
+        }
+    }
     function test_rowMoreAndContextMenuDoNotChoose() {
         const h = hostChoiceList();
         const list = h.list;

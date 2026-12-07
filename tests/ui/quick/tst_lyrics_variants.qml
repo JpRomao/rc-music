@@ -1829,6 +1829,73 @@ TestCase {
         tryCompare(list, "activeFocus", true);
         compare(backend.calls.length, 0);
     }
+    // The real binding sends one changed signal at every lyric line, and the panel reads the versions again: equal
+    // content in a new array. Another version can also change, or arrive, while a row menu is open. The menu stays
+    // open and in place, with the cursor and the ⋯ of its row, and still acts on its own version.
+    function test_rowMenuSurvivesTheVersionsReadAgain() {
+        const versions = backend.variants.slice();
+        versions.push({
+            id: "3",
+            name: "Tradução",
+            language: "pt",
+            script: "Latn",
+            source: "User",
+            kind: "translation",
+            generated: false,
+            synchronized: true
+        });
+        backend.variants = versions;
+        backend.selectedVariantId = "1";
+        openPanel();
+        const list = findChild(shell, "lyrics-variants-list");
+        const menu = openRowMenu(3);
+        compare(list.currentIndex, 3);
+        const row = list.rowAt(3);
+        const more = row.moreButton;
+        verify(more && more.visible);
+        const place = menu.contentItem.mapToItem(null, 0, 0);
+        function stays(what) {
+            verify(menu.opened, what + ": the row menu stays open");
+            compare(list.currentIndex, 3, what + ": the cursor stays on its row");
+            const now = menu.contentItem.mapToItem(null, 0, 0);
+            compare(now.x, place.x, what + ": the menu stays in place");
+            compare(now.y, place.y, what + ": the menu stays in place");
+        }
+
+        backend.variants = JSON.parse(JSON.stringify(backend.variants));
+        verify(waitForPolish(shell));
+        stays("equal versions");
+        verify(list.rowAt(3) === row && row.moreButton === more && more.visible, "equal versions: the row and its ⋯ stay");
+
+        const renamed = JSON.parse(JSON.stringify(backend.variants));
+        renamed[0].source = "Encarte";
+        backend.variants = renamed;
+        verify(waitForPolish(shell));
+        stays("another version changed");
+        verify(list.rowAt(3) === row && row.moreButton === more && more.visible, "another version changed: the row and its ⋯ stay");
+
+        const added = JSON.parse(JSON.stringify(backend.variants));
+        added.push({
+            id: "4",
+            name: "Outra",
+            language: "en",
+            script: "Latn",
+            source: "",
+            kind: "translation",
+            generated: false,
+            synchronized: false
+        });
+        backend.variants = added;
+        verify(waitForPolish(shell));
+        stays("a version arrived");
+        tryVerify(() => list.rowAt(3) !== null && list.rowAt(3).moreButton !== null && list.rowAt(3).moreButton.visible, 5000, "a version arrived: the ⋯ of the open menu shows on its row");
+
+        const item = menuItem(menu, "lyrics-variant-edit");
+        verify(item.enabled);
+        mouseClick(item);
+        tryCompare(menu, "visible", false);
+        compare(lastCall("prepareEdit").args[0], "3", "the menu still acts on its own version");
+    }
     function test_menusAndConfirmationKeepShortcutsOffAndEscapeClosesOnlyTheInnermost() {
         backend.selectedVariantId = "1";
         const panel = openPanel();
