@@ -219,64 +219,78 @@ Dialog {
                 }
             }
 
-            RowLayout {
+            // The toolbar: the actions, then the size controls on the same line when both fit in the drawer, or on a
+            // line of their own when they do not (Revisar alterações and the ⋯ make the actions wider).
+            GridLayout {
+                id: drawerToolbar
+                readonly property bool oneLine: drawerActions.implicitWidth + columnSpacing + sizeControls.implicitWidth <= width
                 visible: root.editorial
-                spacing: root.contract.spacingUnit * 2
+                columns: oneLine ? 2 : 1
+                columnSpacing: root.contract.spacingUnit * 2
+                rowSpacing: root.contract.spacingUnit
                 Layout.fillWidth: true
 
-                AuroraButton {
-                    id: versionsButton
-                    contract: root.contract
-                    controlId: "lyrics-drawer-versions"
-                    kind: AuroraButton.Tonal
-                    compact: true
-                    text: root.reviewAvailable ? lyricsText.reviewChanges : lyricsText.versions
-                    Accessible.name: root.reviewAvailable ? lyricsText.reviewChangesName : lyricsText.versionsTitle
-                    visible: root.versionsAvailable
-                    onClicked: root.versionsRequested(versionsButton)
-                }
-                AuroraButton {
-                    id: searchButton
-                    contract: root.contract
-                    controlId: "lyrics-drawer-search"
-                    kind: AuroraButton.Tonal
-                    compact: true
-                    iconName: "search"
-                    text: lyricsText.search
-                    enabled: root.searchAvailable
-                    onClicked: root.searchRequested(searchButton)
-                }
-                AuroraIconButton {
-                    id: moreButton
-                    // Enter and Space open the menu from the keyboard; a click does not.
-                    property bool pointerPress: false
-                    property bool spacePress: false
-                    contract: root.contract
-                    controlId: "lyrics-drawer-more"
-                    iconName: "more"
-                    tonal: true
-                    text: controlsText.moreActions
-                    visible: root.romajiAvailable
-                    Keys.onPressed: event => {
-                        moreButton.spacePress = event.key === Qt.Key_Space;
-                    }
-                    onPressed: pointerPress = !spacePress
-                    onCanceled: {
-                        pointerPress = false;
-                        spacePress = false;
-                    }
-                    onClicked: {
-                        const keyboard = !pointerPress;
-                        pointerPress = false;
-                        spacePress = false;
-                        root.openMoreMenu(keyboard);
-                    }
-                }
-                Item {
+                RowLayout {
+                    id: drawerActions
+                    spacing: root.contract.spacingUnit * 2
                     Layout.fillWidth: true
+
+                    AuroraButton {
+                        id: versionsButton
+                        contract: root.contract
+                        controlId: "lyrics-drawer-versions"
+                        kind: AuroraButton.Tonal
+                        compact: true
+                        text: root.reviewAvailable ? lyricsText.reviewChanges : lyricsText.versions
+                        Accessible.name: root.reviewAvailable ? lyricsText.reviewChangesName : lyricsText.versionsTitle
+                        visible: root.versionsAvailable
+                        onClicked: root.versionsRequested(versionsButton)
+                    }
+                    AuroraButton {
+                        id: searchButton
+                        contract: root.contract
+                        controlId: "lyrics-drawer-search"
+                        kind: AuroraButton.Tonal
+                        compact: true
+                        iconName: "search"
+                        text: lyricsText.search
+                        enabled: root.searchAvailable
+                        onClicked: root.searchRequested(searchButton)
+                    }
+                    AuroraIconButton {
+                        id: moreButton
+                        // Enter and Space open the menu from the keyboard; a click does not.
+                        property bool pointerPress: false
+                        property bool spacePress: false
+                        contract: root.contract
+                        controlId: "lyrics-drawer-more"
+                        iconName: "more"
+                        tonal: true
+                        text: controlsText.moreActions
+                        visible: root.romajiAvailable
+                        Keys.onPressed: event => {
+                            moreButton.spacePress = event.key === Qt.Key_Space;
+                        }
+                        onPressed: pointerPress = !spacePress
+                        onCanceled: {
+                            pointerPress = false;
+                            spacePress = false;
+                        }
+                        onClicked: {
+                            const keyboard = !pointerPress;
+                            pointerPress = false;
+                            spacePress = false;
+                            root.openMoreMenu(keyboard);
+                        }
+                    }
+                    Item {
+                        Layout.fillWidth: true
+                    }
                 }
                 RowLayout {
+                    id: sizeControls
                     spacing: root.contract.spacingUnit
+                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                     AuroraIconButton {
                         contract: root.contract
                         controlId: "lyrics-drawer-smaller"
@@ -319,6 +333,8 @@ Dialog {
                 font.family: root.contract.bodyFontFamily
                 font.pixelSize: root.contract.typeBody
                 Layout.fillWidth: true
+                // Only the drawer gives the status its width: a long status wraps and never widens the column.
+                Layout.preferredWidth: 0
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
                 property string lastAnnouncement: ""

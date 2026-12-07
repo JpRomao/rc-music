@@ -777,6 +777,70 @@ TestCase {
         verify(search.mapToItem(reader.contentItem, search.width, 0).x <= larger.mapToItem(reader.contentItem, 0, 0).x, "the toolbar groups do not overlap");
         verify(edge.x > 0);
     }
+    // A failed save: the toolbar has "Revisar alterações", the ⋯ and the size controls, and the status is long. The
+    // drawer, its header × and every toolbar control stay inside the window, measured against the window itself.
+    function test_drawerStaysInsideTheWindowWhileASaveIsPending_data() {
+        return [
+            {
+                tag: "1440",
+                width: 1440,
+                height: 900
+            },
+            {
+                tag: "720",
+                width: 720,
+                height: 520
+            }
+        ];
+    }
+    function test_drawerStaysInsideTheWindowWhileASaveIsPending(data) {
+        resizeShell(data.width, data.height);
+        lyrics.readerVerses = [
+            {
+                text: "Maré de vidro, leva o que eu não disse",
+                timeMs: 1000
+            },
+            {
+                text: "Volta na areia o que ficou",
+                timeMs: 5000
+            }
+        ];
+        lyrics.activeReaderVerse = 0;
+        lyrics.variantsHasPendingChange = true;
+        lyrics.variantsStatusText = "Não foi possível salvar as versões da letra. Tente salvar novamente ou recarregue as versões do disco.";
+        lyrics.romajiSourceRevision = "jp-3";
+        lyrics.canGenerateRomaji = true;
+        const reader = openDrawer();
+        const versions = findChild(shell, "lyrics-drawer-versions");
+        tryCompare(versions, "text", "Revisar alterações");
+        const more = findChild(shell, "lyrics-drawer-more");
+        tryVerify(() => more.visible);
+        const status = findChild(shell, "lyrics-drawer-status");
+        tryVerify(() => status.visible && status.text === lyrics.variantsStatusText);
+        verify(waitForPolish(shell));
+        const windowWidth = shell.contentItem.width;
+        compare(windowWidth, data.width);
+        verify(scenePoint(reader.contentItem, reader.contentItem.width, 0).x <= windowWidth + 0.5, "the drawer content ends inside the window");
+        for (const name of ["lyrics-drawer-close", "lyrics-drawer-versions", "lyrics-drawer-search", "lyrics-drawer-more", "lyrics-drawer-smaller", "lyrics-drawer-larger", "lyrics-drawer-status", "lyrics-reader-follow"]) {
+            const control = findChild(shell, name);
+            verify(control, name);
+            if (!control.visible)
+                continue;
+            const left = scenePoint(control, 0, 0).x;
+            const right = scenePoint(control, control.width, 0).x;
+            verify(left >= reader.x - 0.5, name + " starts inside the drawer");
+            verify(right <= reader.x + reader.width + 0.5, name + " ends inside the drawer (" + right + " > " + (reader.x + reader.width) + ")");
+            verify(right <= windowWidth + 0.5, name + " ends inside the window (" + right + " > " + windowWidth + ")");
+        }
+        // The toolbar controls do not overlap one another.
+        const order = ["lyrics-drawer-versions", "lyrics-drawer-search", "lyrics-drawer-more"].map(name => findChild(shell, name));
+        for (let index = 1; index < order.length; ++index)
+            verify(scenePoint(order[index], 0, 0).x >= scenePoint(order[index - 1], order[index - 1].width, 0).x, order[index].objectName + " follows its neighbour");
+        const smaller = findChild(shell, "lyrics-drawer-smaller");
+        const sameLine = Math.abs(scenePoint(smaller, 0, 0).y - scenePoint(more, 0, 0).y) < 1;
+        if (sameLine)
+            verify(scenePoint(smaller, 0, 0).x >= scenePoint(more, more.width, 0).x, "the size controls follow the ⋯");
+    }
     function test_romajiLivesInTheMoreMenu() {
         openDrawer();
         verify(!findChild(shell, "lyrics-drawer-more").visible, "without romaji the more button is not offered");
