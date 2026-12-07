@@ -464,7 +464,7 @@
           "marker": "manualAudioOutputSwitchRestoresPausedAndTopologyAloneNeverResumes"
         },
         {
-          "path": "tests/ui/quick/tst_preferences.qml",
+          "path": "tests/ui/quick/tst_settings.qml",
           "marker": "test_audioOutputChoiceUsesConfirmedIdentityAcrossTopologyChanges"
         }
       ],
