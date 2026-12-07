@@ -6,9 +6,9 @@ O [ADR-0016](architecture/decisions/0016-lyrics-variants.md) registra a evoluç�
 
 ## Usar as versões
 
-Abra **Versões** junto à letra. Adicione texto, use **Importar .lrc** para carregar um rascunho de um arquivo local ou salve a letra atualmente carregada. Ao tocar uma música pela primeira vez, o RC Music usa a primeira versão salva. Se a música ainda não tiver versões salvas, usa a letra do `.lrc` irmão quando disponível. **Arquivo / busca atual** volta à letra do arquivo ou da consulta desta sessão. **Sem letra** oculta a letra. O RC Music lembra a opção escolhida em **Versões** para cada música, inclusive após reiniciar.
+Abra **Versões** junto à letra. Adicione texto, use **Importar arquivo LRC…** para carregar um rascunho de um arquivo local ou salve a letra atualmente carregada. Ao tocar uma música pela primeira vez, o RC Music usa a primeira versão salva. Se a música ainda não tiver versões salvas, usa a letra do `.lrc` irmão quando disponível. **Letra do arquivo ou da busca** volta à letra do arquivo ou da consulta desta sessão. **Sem letra** oculta a letra. O RC Music lembra a opção escolhida em **Versões** para cada música, inclusive após reiniciar.
 
-Selecione uma versão salva e clique em **Editar**. É possível alterar nome, texto, idioma, escrita e forma, e salvar na mesma versão ou como nova. Para alterar o tempo de um verso, marque **Permitir alterar tempos**. Excluir pede confirmação da versão e da faixa. O áudio, as playlists e o `.lrc` irmão são preservados.
+No **⋯** de uma versão salva (ou com o botão direito sobre ela), escolha **Editar versão**. É possível alterar nome, texto, idioma, escrita e forma, e salvar na mesma versão ou como nova. Para alterar o tempo de um verso, marque **Permitir alterar os tempos do LRC**. **Excluir versão…**, no mesmo menu, pede confirmação da versão e da faixa. O áudio, as playlists e o `.lrc` irmão são preservados.
 
 Para buscar, adicionar, editar ou remover versões sem trocar o que está tocando, abra o menu de uma faixa disponível na **Fila** e escolha **Versões da letra…**. O painel identifica a faixa e conserva o alvo quando a reprodução avança. Se a faixa sair da fila ou mudar de arquivo antes de salvar, reabra o painel para escolher o destino.
 
@@ -28,7 +28,7 @@ Com o [componente local pykakasi preparado](../tools/lyrics-romanizer/README.md)
 
 Abra **Buscar letra**, confira título, artista e álbum e clique em **Buscar**. O formulário preenche esses campos com as tags do áudio. Quando faltar uma tag, você pode preencher o campo manualmente. É possível buscar só pelo título. O RC Music envia os campos preenchidos ao LRCLIB e usa a duração para ordenar e sinalizar gravações diferentes. Abrir o formulário e editar os campos são ações locais.
 
-Escolha a gravação pelo título, artista, álbum e duração disponíveis. Quando aparecer mais de um formato, escolha **Sincronizada** ou **Texto simples** para ler a prévia. **Usar nesta sessão** muda a exibição e **Salvar versão** grava a letra com o nome informado e origem LRCLIB. O catálogo registra o resultado como original e permite acrescentar idioma e escrita ao gerenciar a versão. Fechar a busca, cancelar ou receber um erro conserva a letra que estava em uso. Um resultado instrumental exige confirmação própria.
+Escolha a gravação pelo título, artista, álbum e duração disponíveis. Quando aparecer mais de um formato, escolha **Sincronizada** ou **Texto simples** para ler a prévia. **Usar sem salvar** muda a exibição e **Salvar versão** grava a letra com o nome informado e origem LRCLIB. O catálogo registra o resultado como original e permite acrescentar idioma e escrita ao gerenciar a versão. Fechar a busca, cancelar ou receber um erro conserva a letra que estava em uso. Um resultado instrumental exige confirmação própria.
 
 Em **Versões** ou **Fila → Versões da letra…**, clique em **Buscar no LRCLIB**, escolha a gravação e o formato e confira a prévia. O gerenciamento da fila lê as tags da faixa selecionada mesmo que ela nunca tenha sido tocada. O nome do arquivo identifica a faixa na interface quando necessário. **Salvar versão** adiciona a letra à faixa indicada no painel. A música e a letra em uso seguem durante a consulta, a prévia e a gravação. Se o salvamento falhar, o botão de tentar novamente repete a escrita da versão escolhida.
 
@@ -44,7 +44,7 @@ Use as chaves de parceiro fornecidas para a sua integração. No Windows, coloqu
 }
 ```
 
-O campo `lrcKey` recebe a chave de sincronização quando incluída no contrato. Com o LyricFind configurado, o diálogo oferece **Consulta por metadados exatos**. Nessa ação, o RC Music tenta primeiro o LRCLIB por padrão. Use `preferLyricFind: true` para inverter a ordem. Quando a primeira fonte não encontra a faixa, o player consulta a segunda. A consulta ao LyricFind envia título, artista, álbum se disponível e o território configurado.
+O campo `lrcKey` recebe a chave de sincronização quando incluída no contrato. Com o LyricFind configurado, o diálogo oferece **Busca exata**. Nessa ação, o RC Music tenta primeiro o LRCLIB por padrão. Use `preferLyricFind: true` para inverter a ordem. Quando a primeira fonte não encontra a faixa, o player consulta a segunda. A consulta ao LyricFind envia título, artista, álbum se disponível e o território configurado.
 
 O RC Music exibe os créditos e o link do LyricFind junto da letra. As letras obtidas por essa integração ficam disponíveis para leitura, conforme as condições de exibição do provedor. Use uma fonte com permissão de armazenamento para salvar versões ou gerar romaji. A API Web Service documenta a consulta de letras e LRC. As traduções do catálogo dependem do contrato e da interface que o parceiro fornecer. [Documentação da API](https://docs.lyricfind.com/) · [Contato do LyricFind](https://www.lyricfind.com/contact)
 
@@ -56,11 +56,11 @@ Se a reprodução avançar para outra ocorrência do mesmo arquivo, uma consulta
 
 ## Salvamento e recuperação
 
-As versões e a escolha explícita pertencem ao caminho exato do arquivo e ficam na pasta de configuração do RC Music, dentro de `lyrics`. Mover ou renomear o áudio não transfere essas associações automaticamente. Lite e Completa usam os mesmos dados. A escolha **Arquivo / busca atual** persiste, e uma letra usada só para prévia continua disponível durante a sessão. Quando a versão escolhida é excluída, o catálogo volta à seleção automática.
+As versões e a escolha explícita pertencem ao caminho exato do arquivo e ficam na pasta de configuração do RC Music, dentro de `lyrics`. Mover ou renomear o áudio não transfere essas associações automaticamente. Lite e Completa usam os mesmos dados. A escolha **Letra do arquivo ou da busca** persiste, e uma letra usada só para prévia continua disponível durante a sessão. Quando a versão escolhida é excluída, o catálogo volta à seleção automática.
 
 Cada música aceita até **16 versões**, com **256 KiB** por texto/LRC e **4 MiB** de conteúdo somado. O documento JSON é limitado a **10 MiB**. Os demais limites e o backup/lock estão no ADR. Dados malformados ou excessivos são recusados sem truncar ou publicar um catálogo parcial.
 
-Alterações aparecem após confirmação de escrita. Em falha, tente salvar novamente o mesmo candidato ou confirme sua substituição pelo estado lido do disco. A recarga não promete desfazer uma escrita que tenha ocorrido antes da falha de confirmação. Uma gravação da faixa anterior continua pertencendo àquela faixa; não pode trocar a letra atual. Se a fila ficar sem faixa atual, **Versões** permanece acessível enquanto houver alteração pendente. Nesse caso, **Abandonar alteração** descarta somente o candidato em memória, sem prometer ler ou desfazer o disco; o retry continua destinado à faixa original.
+Alterações aparecem após confirmação de escrita. Em falha, tente salvar novamente o mesmo candidato ou confirme sua substituição pelo estado lido do disco. A recarga não promete desfazer uma escrita que tenha ocorrido antes da falha de confirmação. Uma gravação da faixa anterior continua pertencendo àquela faixa; não pode trocar a letra atual. Se a fila ficar sem faixa atual, **Versões** permanece acessível enquanto houver alteração pendente. Nesse caso, **Descartar alterações…** pede confirmação e descarta somente o candidato em memória, sem prometer ler ou desfazer o disco; o retry continua destinado à faixa original.
 
 ## Evidência de implementação
 
