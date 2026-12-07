@@ -923,6 +923,14 @@ TestCase {
         verify(waitForPolish(shell));
         verify(scenePoint(artist, 0, 0).x > scenePoint(title, title.width, 0).x);
         compare(scenePoint(artist, 0, 0).y, scenePoint(title, 0, 0).y);
+        // A body under 480 px: one column, the same rule as the other lyrics dialogs.
+        dialog.preferredWidth = 480;
+        verify(waitForPolish(shell));
+        tryVerify(() => scenePoint(artist, 0, 0).y > scenePoint(title, 0, title.height).y);
+        compare(scenePoint(artist, 0, 0).x, scenePoint(title, 0, 0).x);
+        dialog.preferredWidth = 640;
+        verify(waitForPolish(shell));
+        tryVerify(() => scenePoint(artist, 0, 0).x > scenePoint(title, title.width, 0).x);
         // The actions: the search with its icon; pasting and the Letras page are tonal.
         const search = field("search");
         compare(search.text, "Buscar letra");

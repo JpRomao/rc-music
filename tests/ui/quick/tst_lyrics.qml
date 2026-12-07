@@ -1506,15 +1506,24 @@ TestCase {
         verify(notice.text.endsWith("A busca exata envia o título e o artista deste formulário, mais o álbum e a duração da faixa atual. Ela também pode consultar o LyricFind."));
         compare(primaryButtons(dialog), ["lyrics-query-submit"]);
         closeSearch(dialog);
-        // The minimum window: one column.
+        // The minimum window: the body still has 480 px or more, so the grid keeps its two columns.
         resizeShell(720, 520);
         dialog = openSearch();
+        verify(dialog.width < 700, "the window narrows the dialog");
+        verify(waitForPolish(shell));
+        tryVerify(() => scenePoint(artist, 0, 0).x > scenePoint(title, title.width, 0).x);
+        compare(scenePoint(artist, 0, 0).y, scenePoint(title, 0, 0).y);
+        compare(scenePoint(album, 0, 0).x, scenePoint(title, 0, 0).x);
+        compare(scenePoint(duration, 0, 0).y, scenePoint(album, 0, 0).y);
+        // A body under 480 px: one column.
+        dialog.preferredWidth = 480;
         verify(waitForPolish(shell));
         tryVerify(() => scenePoint(artist, 0, 0).y > scenePoint(title, 0, title.height).y);
         compare(scenePoint(artist, 0, 0).x, scenePoint(title, 0, 0).x);
         verify(scenePoint(album, 0, 0).y > scenePoint(artist, 0, artist.height).y);
         verify(scenePoint(duration, 0, 0).y > scenePoint(album, 0, album.height).y);
         compare(scenePoint(duration, 0, 0).x, scenePoint(title, 0, 0).x);
+        dialog.preferredWidth = 700;
         closeSearch(dialog);
         // From Versões, the search saves into the track: the subtitle names it.
         lyrics.lyricFindConfigured = false;
@@ -1654,6 +1663,12 @@ TestCase {
         resizeShell(720, 520);
         lyrics.canSaveRecording = true;
         const dialog = openSearch();
+        // The form keeps its two columns: the body still has 480 px or more.
+        const title = findChild(shell, "lyrics-query-title");
+        const artist = findChild(shell, "lyrics-query-artist");
+        verify(waitForPolish(shell));
+        tryVerify(() => scenePoint(artist, 0, 0).x > scenePoint(title, title.width, 0).x);
+        compare(scenePoint(artist, 0, 0).y, scenePoint(title, 0, 0).y);
         const list = showResults([recording("1", "Maré", "Depois", 246000, [plain()]), recording("2", "Maré", "Outro", 246000, [synced(), plain()])]);
         clickRow(list, 1);
         clickWhenPlaced(formatOption(0));

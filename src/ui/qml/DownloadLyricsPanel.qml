@@ -376,11 +376,11 @@ AuroraDialog {
         Accessible.role: Accessible.StaticText
         Accessible.name: text
     }
-    // Título e artista da busca: duas colunas com o diálogo na largura toda, uma quando a janela o estreita.
+    // Título e artista da busca: duas colunas, uma quando o corpo tem menos de 480 px.
     GridLayout {
         width: parent ? parent.width : implicitWidth
         visible: !root.pasteMode
-        columns: root.width < root.preferredWidth ? 1 : 2
+        columns: width < 480 ? 1 : 2
         columnSpacing: 16
         rowSpacing: 12
         ColumnLayout {
@@ -736,7 +736,7 @@ AuroraDialog {
     GridLayout {
         width: parent ? parent.width : implicitWidth
         visible: root.metadataVisible
-        columns: root.width < root.preferredWidth ? 1 : 2
+        columns: width < 480 ? 1 : 2
         columnSpacing: 16
         rowSpacing: 12
         ColumnLayout {

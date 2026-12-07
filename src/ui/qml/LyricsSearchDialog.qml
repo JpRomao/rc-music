@@ -206,12 +206,11 @@ AuroraDialog {
             versionName.text = recording.title;
     }
 
-    // The form: the four fields in a grid, two columns with the dialog at its full width, one when the window
-    // narrows it, as at the minimum window.
+    // The form: the four fields in a grid, two columns, one when the body is narrower than 480 px.
     GridLayout {
         width: parent ? parent.width : implicitWidth
         visible: !root.showingResults
-        columns: root.width < root.preferredWidth ? 1 : 2
+        columns: width < 480 ? 1 : 2
         columnSpacing: 16
         rowSpacing: 12
 
