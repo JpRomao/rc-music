@@ -2,8 +2,9 @@ import QtQuick
 import QtTest
 import MusicPlayer.M0
 
-// The high contrast captures of the lyrics dialogs (slice 12): the versions with the menu of a row open, and the LRCLIB
-// results with the chips, the format switch and the preview. They live in their own file because a second shell in the
+// The high contrast captures of the lyrics dialogs (slice 12): the versions with the menu of a row open, the recovery
+// notice over a list that scrolls, the confirmation of a removal with its danger button, and the LRCLIB results with
+// the chips, the format switch and the preview. They live in their own file because a second shell in the
 // process of another test aborted a run in slice 11. The scenes are the ones of tst_lyrics_variants and tst_lyrics;
 // they are evidence for visual review, and no scene plays sound or uses the network.
 TestCase {
@@ -141,6 +142,9 @@ TestCase {
             }
         ];
         backend.selectedVariantId = "1";
+        backend.variantsStatusText = "Versões guardadas";
+        backend.variantsHasPendingChange = false;
+        backend.variantsCanRetrySave = false;
         backend.recordingSearchBusy = false;
         backend.recordingCandidates = [];
         backend.calls = [];
@@ -226,6 +230,14 @@ TestCase {
                 scene: "versoes"
             },
             {
+                tag: "versoes-aviso-1440-hc",
+                scene: "versoes-aviso"
+            },
+            {
+                tag: "versoes-excluir-1440-hc",
+                scene: "versoes-excluir"
+            },
+            {
                 tag: "lrclib-1440-hc",
                 scene: "lrclib"
             }
@@ -237,7 +249,55 @@ TestCase {
         const plays = driver.localPlayCount();
         driver.setHighContrast(true, false);
         tryCompare(contract, "highContrast", true);
-        if (data.scene === "versoes") {
+        if (data.scene === "versoes-aviso") {
+            // Eight versions: the list scrolls, so the bar shows beside the rows.
+            const more = [];
+            for (let index = 4; index <= 8; ++index) {
+                more.push(Object.assign({}, backend.variants[index % 3], {
+                    id: String(index),
+                    name: backend.variants[index % 3].name + " " + index
+                }));
+            }
+            backend.variants = backend.variants.concat(more);
+            backend.variantsStatusText = "Não foi possível confirmar se a versão foi salva. Tente salvar novamente ou recarregue as versões do disco.";
+            backend.variantsHasPendingChange = true;
+            backend.variantsCanRetrySave = true;
+            openDrawerAction("lyrics-drawer-versions");
+            const panel = findChild(shell, "lyrics-variants-panel");
+            tryCompare(panel, "opened", true);
+            const list = findChild(shell, "lyrics-variants-list");
+            compare(list.rows.length, 10);
+            verify(findChild(shell, "lyrics-variants-recovery").visible);
+            tryCompare(findChild(shell, "lyrics-variants-recovery-primary"), "activeFocus", true);
+            verify(list.contentHeight > list.height, "the versions scroll inside the list");
+            verify(findChild(list, "lyrics-variants-list-scrollbar").visible, "the bar shows on a list that scrolls");
+        } else if (data.scene === "versoes-excluir") {
+            openDrawerAction("lyrics-drawer-versions");
+            const panel = findChild(shell, "lyrics-variants-panel");
+            tryCompare(panel, "opened", true);
+            const list = findChild(shell, "lyrics-variants-list");
+            tryCompare(list, "activeFocus", true);
+            verify(!findChild(list, "lyrics-variants-list-scrollbar").visible, "no bar on a list that does not scroll");
+            keyClick(Qt.Key_Down);
+            tryCompare(list, "currentIndex", 2);
+            keyClick(Qt.Key_Menu);
+            const menu = findChild(shell, "lyrics-variant-row-menu");
+            tryCompare(menu, "opened", true);
+            let remove = null;
+            for (let index = 0; index < menu.count; ++index) {
+                if (menu.itemAt(index) && menu.itemAt(index).objectName === "lyrics-variant-remove")
+                    remove = menu.itemAt(index);
+            }
+            verify(remove && remove.enabled);
+            mouseClick(remove);
+            tryCompare(menu, "visible", false);
+            const confirmation = findChild(shell, "lyrics-variant-confirm");
+            tryCompare(confirmation, "opened", true);
+            const confirm = findChild(confirmation.contentItem, "lyrics-variant-confirm-confirm");
+            verify(confirm && confirm.visible && confirm.enabled);
+            compare(confirm.kind, AuroraButton.DangerFilled);
+            mouseMove(findChild(confirmation.contentItem, "dialog-title"), 1, 1);
+        } else if (data.scene === "versoes") {
             openDrawerAction("lyrics-drawer-versions");
             const panel = findChild(shell, "lyrics-variants-panel");
             tryCompare(panel, "opened", true);
