@@ -203,7 +203,7 @@ ListView {
         readonly property bool cursorFocused: listFocused && ListView.isCurrentItem
         readonly property bool hovered: hover.hovered
         readonly property bool moreShown: hasMore && listEnabled && (hovered || cursorFocused || menuOpenHere)
-        readonly property Item moreButton: moreLoader.item
+        readonly property Item moreButton: moreLoader.item as Item
 
         width: root.width
         height: root.rowHeight
