@@ -17,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <tuple>
 
 namespace music_player::m0::test {
 namespace {
@@ -68,14 +69,16 @@ class QtShellPlatformTests final : public QObject {
         QVERIFY(platform.trayAvailable());
         QVERIFY(!platform.trayIcon()->icon().isNull());
         QCOMPARE(platform.trayIcon()->toolTip(), QStringLiteral("Player M0"));
-        const QStringList expected{QStringLiteral("tray-current-track"), QStringLiteral("tray-play-pause"),
-                                   QStringLiteral("tray-previous"),      QStringLiteral("tray-next"),
-                                   QStringLiteral("tray-show-hide"),     QStringLiteral("tray-exit")};
+        // The title stands apart from playback, and the window and exit groups each get their own separator.
+        const QString separator = QStringLiteral("|");
+        const QStringList expected{QStringLiteral("tray-current-track"), separator,
+                                   QStringLiteral("tray-play-pause"),    QStringLiteral("tray-previous"),
+                                   QStringLiteral("tray-next"),          separator,
+                                   QStringLiteral("tray-show-hide"),     separator,
+                                   QStringLiteral("tray-exit")};
         QStringList actual;
-        for (const auto* menu_action : platform.menu()->actions()) {
-            if (!menu_action->isSeparator())
-                actual.append(menu_action->objectName());
-        }
+        for (const auto* menu_action : platform.menu()->actions())
+            actual.append(menu_action->isSeparator() ? separator : menu_action->objectName());
         QCOMPARE(actual, expected);
         QCOMPARE(action(platform, "tray-current-track")->text(), labels().no_track);
         QCOMPARE(action(platform, "tray-play-pause")->text(), labels().play);
@@ -248,9 +251,37 @@ class QtShellPlatformTests final : public QObject {
         for (const auto* menu_action : {title, play, previous, next, show_hide, exit})
             QVERIFY(!menu_action->isEnabled());
 
+        // The title is a label, never an action: cancelling the exit brings back every action but it.
         platform.updateTrayState({QStringLiteral("Faixa"), true, false, true, true, true});
-        for (const auto* menu_action : {title, play, previous, next, show_hide, exit})
+        for (const auto* menu_action : {play, previous, next, show_hide, exit})
             QVERIFY(menu_action->isEnabled());
+        QVERIFY(!title->isEnabled());
+    }
+
+    void titleIsNeverActionable() {
+        QtShellPlatform platform(testIcon(), QStringLiteral("Player"), labels(), [] { return true; }, [] {});
+        QWindow window;
+        window.showMinimized();
+        platform.bindWindow(window);
+        auto* const title = action(platform, "tray-current-track");
+        QVERIFY(title);
+        QSignalSpy restore_requested(&platform, &QtShellPlatform::restoreRequested);
+        QSignalSpy hide_requested(&platform, &QtShellPlatform::hideRequested);
+
+        for (const bool interaction_enabled : {true, false, true}) {
+            platform.updateTrayState({QStringLiteral("Maré · Lia"), true, false, true, true, interaction_enabled});
+            QCOMPARE(title->text(), QStringLiteral("Maré · Lia"));
+            QVERIFY(!title->isEnabled());
+            title->trigger();
+        }
+        QCOMPARE(restore_requested.size(), 0);
+
+        // Not even a forced enable (a stale native menu entry) reaches the restore intent: nothing is connected.
+        title->setEnabled(true);
+        title->trigger();
+        QCOMPARE(restore_requested.size(), 0);
+        QCOMPARE(hide_requested.size(), 0);
+        QVERIFY(window.windowStates().testFlag(Qt::WindowMinimized));
     }
 
     void showHideAndTitleRestoreFollowActualWindowVisibility() {
@@ -276,8 +307,10 @@ class QtShellPlatformTests final : public QObject {
         window.showMinimized();
         QCOMPARE(show_hide->text(), labels().show);
         show_hide->trigger();
+        QCOMPARE(restore_requested.size(), 2);
+        // The track title no longer restores: only Mostrar/Ocultar and the tray icon do.
         title->trigger();
-        QCOMPARE(restore_requested.size(), 3);
+        QCOMPARE(restore_requested.size(), 2);
         QCOMPARE(hide_requested.size(), 1);
     }
 
@@ -986,8 +1019,46 @@ class QtShellPlatformTests final : public QObject {
         QCOMPARE(exit_intent.size(), 0);
         QCOMPARE(restore_intent.size(), 0);
         QVERIFY(!window.isVisible());
-        for (const auto* menu_action : platform.menu()->actions())
-            QVERIFY(!menu_action->isEnabled());
+        for (const auto* menu_action : platform.menu()->actions()) {
+            if (!menu_action->isSeparator())
+                QVERIFY2(!menu_action->isEnabled(), qPrintable(menu_action->objectName()));
+        }
+    }
+
+    // Separators are not actions: skipping them must still leave the six actions checked, none enabled.
+    void pendingExitDisablesEveryActionButSeparators() {
+        QtShellPlatform platform(testIcon(), QStringLiteral("Player"), labels(), [] { return true; }, [] {});
+        QWindow window;
+        window.show();
+        platform.bindWindow(window);
+        platform.updateTrayState({QStringLiteral("Faixa"), true, true, true, true, true});
+        const auto enabled_actions = [&platform] {
+            QStringList enabled;
+            int actions{0};
+            int separators{0};
+            for (const auto* menu_action : platform.menu()->actions()) {
+                if (menu_action->isSeparator()) {
+                    ++separators;
+                    continue;
+                }
+                ++actions;
+                if (menu_action->isEnabled())
+                    enabled.append(menu_action->objectName());
+            }
+            return std::tuple{enabled, actions, separators};
+        };
+        QCOMPARE(enabled_actions(),
+                 std::tuple(QStringList{QStringLiteral("tray-play-pause"), QStringLiteral("tray-previous"),
+                                        QStringLiteral("tray-next"), QStringLiteral("tray-show-hide"),
+                                        QStringLiteral("tray-exit")},
+                            6, 3));
+
+        platform.updateTrayState({QStringLiteral("Faixa"), true, true, true, true, false});
+        QCOMPARE(enabled_actions(), std::tuple(QStringList{}, 6, 3));
+
+        platform.updateTrayState({QStringLiteral("Faixa"), true, true, true, true, true});
+        platform.requestExit();
+        QCOMPARE(enabled_actions(), std::tuple(QStringList{}, 6, 3));
     }
 
     void repeatedTraySnapshotsDoNotRepublishActionsOrQueryAvailability() {

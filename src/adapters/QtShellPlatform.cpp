@@ -78,11 +78,15 @@ QtShellPlatform::QtShellPlatform(QIcon icon, QString app_name, TrayMenuLabels la
         added->setObjectName(QString::fromLatin1(name));
         return added;
     };
+    // The track title is a label, connected to nothing; updateMenu() keeps it disabled. The icon restores instead.
     current_track_ = add_action("tray-current-track", labels_.no_track);
+    menu_->addSeparator();
     play_pause_ = add_action("tray-play-pause", labels_.play);
     previous_ = add_action("tray-previous", labels_.previous);
     next_ = add_action("tray-next", labels_.next);
+    menu_->addSeparator();
     show_hide_ = add_action("tray-show-hide", labels_.show);
+    menu_->addSeparator();
     exit_ = add_action("tray-exit", labels_.exit);
 
     connect(play_pause_, &QAction::triggered, this, [this] {
@@ -99,10 +103,6 @@ QtShellPlatform::QtShellPlatform(QIcon icon, QString app_name, TrayMenuLabels la
         refreshAvailability();
         if (next_->isEnabled())
             emit nextRequested();
-    });
-    connect(current_track_, &QAction::triggered, this, [this] {
-        if (window_ && !exit_requested_)
-            emit restoreRequested();
     });
     connect(show_hide_, &QAction::triggered, this, [this] {
         if (!window_ || exit_requested_)
@@ -419,8 +419,8 @@ void QtShellPlatform::requestExit() {
 void QtShellPlatform::updateMenu() {
     current_track_->setText(
         menuTitle(state_.title.isEmpty() ? labels_.no_track : state_.title, current_track_->font()));
+    current_track_->setEnabled(false);
     const bool interaction_enabled = state_.interaction_enabled && !exit_requested_;
-    current_track_->setEnabled(window_ && interaction_enabled);
     play_pause_->setText(state_.playing ? labels_.pause : labels_.play);
     const bool transport_enabled = available_ && state_.transport_enabled && interaction_enabled;
     play_pause_->setEnabled(transport_enabled && state_.play_pause_enabled);

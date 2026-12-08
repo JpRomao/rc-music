@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <deque>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -118,10 +119,16 @@ class BindingMetadataReader final : public MetadataReader {
     MetadataCommandResult startRead(MetadataReadRequest) override { return MetadataCommandResult::Accepted; }
     MetadataCommandResult cancelRead(MetadataGeneration) override { return MetadataCommandResult::Accepted; }
     [[nodiscard]] MetadataPollResult poll(MetadataGeneration) override {
-        return {.status = MetadataPollStatus::Pending};
+        if (poll_results.empty())
+            return {.status = MetadataPollStatus::Pending};
+        auto result = std::move(poll_results.front());
+        poll_results.pop_front();
+        return result;
     }
     [[nodiscard]] std::optional<MetadataReadCompletion> tryTakeCompletion() override { return std::nullopt; }
     MetadataCommandResult shutdown() override { return MetadataCommandResult::Accepted; }
+
+    std::deque<MetadataPollResult> poll_results;
 };
 
 [[nodiscard]] QVariantMap playbackAndPreferences(const PlayerPresenter& presenter) {
@@ -470,6 +477,57 @@ class ShellPlatformBindingTests final : public QObject {
         QCOMPARE(playbackAndPreferences(presenter), before);
         platform.handleTrayHostRestart();
         QVERIFY(window.isVisible());
+    }
+
+    void theTrayTitleJoinsTheTrackTitleAndArtist_data() {
+        QTest::addColumn<bool>("has_track");
+        QTest::addColumn<QString>("title");
+        QTest::addColumn<QString>("artist");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("title and artist")
+            << true << QStringLiteral("Maré") << QStringLiteral("Lia") << QStringLiteral("Maré · Lia");
+        QTest::newRow("no artist") << true << QStringLiteral("Maré") << QString{} << QStringLiteral("Maré");
+        // One pass: a placeholder in the title is never filled with the artist.
+        QTest::newRow("placeholder in the title")
+            << true << QStringLiteral("Maré %2") << QStringLiteral("Lia") << QStringLiteral("Maré %2 · Lia");
+        QTest::newRow("no track") << false << QString{} << QString{} << labels().no_track;
+    }
+
+    void theTrayTitleJoinsTheTrackTitleAndArtist() {
+        QFETCH(bool, has_track);
+        QFETCH(QString, title);
+        QFETCH(QString, artist);
+        QFETCH(QString, expected);
+        QtShellPlatform platform(testIcon(), QStringLiteral("Player M0"), labels(), [] { return true; }, [] {});
+        BindingPlaybackBackend backend;
+        BindingMetadataReader metadata;
+        const std::filesystem::path source{L"C:/m0/arquivo.wav"};
+        TrackMetadata track{
+            .source_path = source,
+            .file_size_bytes = 123,
+            .tags = {.title = title.toStdString()},
+            .display_title = title.toStdString(),
+            .audio = {.duration_ms = 91'000, .container = "WAV", .codec = "PCM"},
+        };
+        if (!artist.isEmpty())
+            track.tags.artist = artist.toStdString();
+        metadata.poll_results.push_back(
+            {MetadataPollStatus::Completed, MetadataReadCompletion{MetadataGeneration{1}, source, std::move(track)}});
+        PlayerPresenter presenter(platform, backend, metadata, [source] { return std::vector{source}; });
+        QWindow window;
+        window.show();
+        bindShellPlatform(presenter, platform, window);
+        auto* const title_action = platform.menu()->findChild<QAction*>(QStringLiteral("tray-current-track"));
+        QVERIFY(title_action);
+
+        if (has_track) {
+            QVERIFY(presenter.openAudio());
+            QTRY_COMPARE(presenter.currentTitle(), title);
+            QCOMPARE(presenter.currentArtist(), artist);
+        }
+
+        QCOMPARE(title_action->text(), expected);
+        QVERIFY(!title_action->isEnabled());
     }
 
     // S10.1: while a guest follows a listening room, the tray's Play/Pause, Previous and Next never drive the

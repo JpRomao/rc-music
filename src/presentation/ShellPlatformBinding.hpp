@@ -1,6 +1,7 @@
 #pragma once
 
 #include "adapters/QtShellPlatform.hpp"
+#include "presentation/LifecycleText.hpp"
 #include "presentation/PlayerPresenter.hpp"
 #include "presentation/SystemMediaControlsBinding.hpp"
 
@@ -57,11 +58,17 @@ inline std::function<void()> bindShellPlatform(PlayerPresenter& presenter, QtShe
         presenter.reportTrayUnavailable();
     });
 
-    const auto refresh_tray = [&presenter, &platform, following, allows] {
+    // Read once, after the translators are installed, like the menu labels.
+    const QString track_title_pattern = LifecycleText{}.trayTrackTitle();
+    const auto refresh_tray = [&presenter, &platform, following, allows, track_title_pattern] {
         const auto state = presenter.playbackState();
-        const QString title = presenter.hasCurrentTrack()   ? presenter.currentTitle()
-                              : presenter.hasContextTrack() ? presenter.contextTitle()
-                                                            : QString{};
+        const bool current = presenter.hasCurrentTrack();
+        const bool context = !current && presenter.hasContextTrack();
+        const QString track_title = current ? presenter.currentTitle() : context ? presenter.contextTitle() : QString{};
+        const QString artist = current ? presenter.currentArtist() : context ? presenter.contextArtist() : QString{};
+        // Title and artist in one pass, so a placeholder inside the title is never filled with the artist.
+        const QString title =
+            track_title.isEmpty() || artist.isEmpty() ? track_title : track_title_pattern.arg(track_title, artist);
         if (following()) {
             const bool pause = allows(SystemMediaCommandKind::Pause);
             const bool play_pause = pause || allows(SystemMediaCommandKind::Play);

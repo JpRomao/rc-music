@@ -4,7 +4,7 @@
 **Data:** 2026-09-06.
 **Revisão dos opcionais:** 2026-10-02.
 
-Os cinco drivers históricos e seu helper de lifecycle vivem em [tests/process](../tests/process), sem alterar suas assertions. [tests/process/CMakeLists.txt](../tests/process/CMakeLists.txt) preserva sete jornadas de baseline somente com Windows, desktop e `BUILD_TESTING=ON`; os opcionais de downloads abaixo acrescentam jornadas próprias. O consumidor histórico aponta para as mesmas fontes; configurar o experimento não é pré-requisito da suite raiz.
+Os cinco drivers históricos e seu helper de lifecycle vivem em [tests/process](../tests/process), sem alterar suas assertions, exceto um passo do helper de lifecycle [descrito abaixo](#inputs-e-equivalência-preservados). [tests/process/CMakeLists.txt](../tests/process/CMakeLists.txt) preserva sete jornadas de baseline somente com Windows, desktop e `BUILD_TESTING=ON`; os opcionais de downloads abaixo acrescentam jornadas próprias. O consumidor histórico aponta para as mesmas fontes; configurar o experimento não é pré-requisito da suite raiz.
 
 ## Baseline: sete registros, dois executáveis instrumentados
 
@@ -23,7 +23,7 @@ Os dois executáveis exclusivos de teste compilam a mesma [main.cpp](../src/app/
 | `rc_music.process.diagnostics` | `DiagnosticExecutableTests` | Combinado; diagnóstico opt-in/default, decoder e preservação de colisão com arquivo não pertencente ao logger. |
 | `rc_music.process.combined-startup` | `ShellExecutableSmokeTests` | Combinado; bootstrap vazio e lifecycle. |
 | `rc_music.process.error-recovery` | `ShellExecutableSmokeTests` | Fixture; recuperação do cenário `unavailable`. |
-| `rc_music.process.tray-lifecycle` | `ShellExecutableSmokeTests` | Fixture; menu, ocultação/restauração e persistência com disponibilidade de bandeja injetada. |
+| `rc_music.process.tray-lifecycle` | `ShellExecutableSmokeTests` | Fixture; menu (título da faixa desabilitado), ocultação/restauração por Mostrar/Ocultar e persistência com disponibilidade de bandeja injetada. |
 
 Os sete recebem os labels `windows;desktop;qt;process`. A guarda `rc_music.process.build-boundary`, com labels `process;boundary`, foi o oitavo registro da seleção `process`, não uma oitava jornada. Com as [12 integrações anteriores](windows-integration-tests.md), o label `windows` selecionava 19 registros naquele baseline; esse total histórico não inclui os opcionais posteriores. Os quatro smokes com QPA Windows continuam separados.
 
@@ -43,7 +43,7 @@ Os timeouts CTest são 40 s para preferências, 120 s para sessão, 45 s para IP
 
 Sessão e IPC recebem a WAV sintética de [tests/audio/corpus](audio-tests.md): `fixtures/valid/wav-pcm-mono.wav`, **96.044 bytes**, SHA-256 `03338fdac9010c786b2e1849b27565545208254d51bd6ae611f1936ff0fab04f`. O configure autentica o corpus antes de registrar os processos; os drivers copiam a WAV para paths temporários Unicode. Diagnóstico gera sua própria WAV silenciosa; preferências apenas serializa um path de áudio que não precisa existir. Não há leitura de áudio pessoal.
 
-As seis fontes movidas preservam os bytes das originais históricas:
+As seis fontes movidas preservavam, na promoção, os bytes das originais históricas:
 
 | Fonte em `tests/process` | Bytes | SHA-256 |
 |---|---:|---|
@@ -53,6 +53,8 @@ As seis fontes movidas preservam os bytes das originais históricas:
 | [qtest/DiagnosticExecutableTests.cpp](../tests/process/qtest/DiagnosticExecutableTests.cpp) | 6.605 | `1060cba1442bb206400ecdcea975176f9428876a1bab59c330b903efa13a9482` |
 | [qtest/ShellExecutableSmokeTests.cpp](../tests/process/qtest/ShellExecutableSmokeTests.cpp) | 2.401 | `97df355c080420a6772cf369d146704db93b20b79ea8169acb2cafd4a5024c49` |
 | [support/ShellLifecycleSmoke.hpp](../tests/process/support/ShellLifecycleSmoke.hpp) | 6.213 | `0231d071ffd6665dadaa00258cf14a61a027831d8d90bfdbb8a938062a3f808f` |
+
+Desde a fatia 13 do redesenho (avisos e bandeja), `ShellLifecycleSmoke.hpp` diverge da original histórica, cujo hash está acima, em um passo. O título da faixa no menu (`tray-current-track`) virou um rótulo sempre desabilitado, sem ligação a `restoreRequested`. O smoke confere que ele está desabilitado no começo e depois de a bandeja voltar. Em seguida, restaura a janela minimizada pela perda da bandeja com `tray-show-hide` (Mostrar), não mais pelo título, e espera o mesmo de antes: a janela visível e maximizada e o aviso de bandeja indisponível dispensado. A original continua no histórico Git (commit `9a5ca840`).
 
 Os nomes de cenário e markers fechados continuam internos aos testes. A licença privada das fixtures não autoriza redistribuição pública; nenhum recurso sintético entra no produto para viabilizar esses checks.
 

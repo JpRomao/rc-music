@@ -30,8 +30,8 @@ namespace music_player::m0::experiment {
     auto* const current_track = menu->findChild<QAction*>(QStringLiteral("tray-current-track"));
     auto* const exit = menu->findChild<QAction*>(QStringLiteral("tray-exit"));
     if (play_pause == nullptr || previous == nullptr || next == nullptr || show_hide == nullptr ||
-        current_track == nullptr || exit == nullptr || play_pause->isEnabled() || previous->isEnabled() ||
-        next->isEnabled() || !presenter.loadFrozenQueue()) {
+        current_track == nullptr || exit == nullptr || current_track->isEnabled() || play_pause->isEnabled() ||
+        previous->isEnabled() || next->isEnabled() || !presenter.loadFrozenQueue()) {
         return fail("the initial menu or frozen queue could not be loaded");
     }
     play_pause->trigger();
@@ -89,12 +89,15 @@ namespace music_player::m0::experiment {
     }
     tray_available = true;
     platform->refreshAvailability();
-    current_track->trigger();
+    // The track title is a disabled label; Mostrar restores the minimized window.
+    if (current_track->isEnabled())
+        return fail("the track title became actionable");
+    show_hide->trigger();
     QCoreApplication::processEvents();
     if (!window.isVisible() || !window.windowStates().testFlag(Qt::WindowMaximized) ||
         !QMetaObject::invokeMethod(confirm, "clicked", Qt::DirectConnection) ||
         presenter.windowNotice() != PlayerPresenter::WindowNotice::NoNotice) {
-        return fail("the track item did not restore the window or dismiss the fallback notice");
+        return fail("show did not restore the window or dismiss the fallback notice");
     }
     static_cast<void>(presenter.setClosePreference(PlayerPresenter::ClosePreference::MinimizeToTray));
     exit->trigger();
