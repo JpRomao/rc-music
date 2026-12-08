@@ -504,6 +504,24 @@ TestCase {
         compare(list.cacheBuffer, 0);
         compare(backend.calls.length, 0);
     }
+    // Without an artwork folder a known file has no cover: no bare record id is built as a source.
+    function test_artworkForIgnoresEmptyBase() {
+        useFavorites(1, true);
+        openPanel();
+        libraryBackend.artworkBase = "";
+        useLibrary({
+            "C:/Music/known-a.mp3": {
+                recordId: "01.svg",
+                title: "A",
+                artist: "",
+                available: true
+            }
+        });
+        const favorite = rowAt("playlists-list", 0);
+        const mosaic = findChild(favorite, "playlist-row-mosaic");
+        compare(mosaic.artworkSources.length, 0);
+        libraryBackend.artworkBase = testCase.artworkBase;
+    }
     // An empty playlist reads "Nenhuma faixa", in its row and on its card; one track stays "1 faixa".
     function test_emptyCountsReadNaturally() {
         for (const [count, text] of [[0, "Nenhuma faixa"], [1, "1 faixa"]]) {

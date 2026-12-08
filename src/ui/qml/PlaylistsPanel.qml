@@ -193,7 +193,7 @@ PageSurface {
     // Up to four covers of a list, from the files the library knows. The revision is there so a binding reads it again.
     function artworkFor(paths, revision) {
         const sources = [];
-        if (library === null || !paths)
+        if (library === null || !paths || String(library.artworkBase).length === 0)
             return sources;
         for (let index = 0; index < paths.length && sources.length < 4; ++index) {
             const record = libraryRecord(String(paths[index]));
