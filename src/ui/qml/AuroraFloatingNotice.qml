@@ -3,8 +3,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MusicPlayer.M0
 
-// Aviso flutuante sobre a janela: ícone, título e ações numa linha, barra de progresso indeterminada, contagem e
-// conselho. Quem usa o posiciona; a peça não é um Popup, então não cerca o Tab, e não anuncia nada sozinha.
+// Floating notice over the window: icon, title and actions in one row, an indeterminate progress bar, a counts line
+// and advice. Whoever uses it positions it; the piece is not a Popup, so it does not fence Tab, and it announces
+// nothing on its own.
 Control {
     id: root
 
@@ -12,26 +13,26 @@ Control {
     required property string controlId
     property string iconName: "folder-open"
     property string title
-    // A linha de contagens, abaixo da barra.
+    // The counts line, below the bar.
     property string text
-    // Texto extra, com quebra de linha; vazio, some.
+    // Extra text, wrapped; when empty, it disappears.
     property string advice
-    // Os tons do AuroraNotice: em Warning e Error, o ícone e o traço da esquerda levam a cor do tom.
+    // The AuroraNotice tones: with Warning and Error, the icon and the left stripe take the tone color.
     property int tone: AuroraNotice.Info
-    // Mostra a barra.
+    // Shows the bar.
     property bool busy: false
-    // Anima a barra; com movimento reduzido, quem usa passa falso e a barra fica parada à vista.
+    // Animates the bar; with reduced motion, whoever uses it passes false and the bar stays still, in view.
     property bool running: false
     property string barObjectName: controlId + "-bar"
-    // Os nomes da linha de contagens e do conselho; quem usa pode dar os seus.
+    // The object names of the counts line and the advice; whoever uses it can give its own.
     property string textObjectName: "floating-notice-text"
     property string adviceObjectName: "floating-notice-advice"
-    // Botões AuroraButton (Quiet ou Tonal) à direita do título.
+    // AuroraButton buttons (Quiet or Tonal) to the right of the title.
     default property alias actions: actionsRow.data
 
     readonly property bool toned: tone === AuroraNotice.Warning || tone === AuroraNotice.Error
-    // Quando o título inteiro e as ações não cabem juntos na primeira linha, as ações descem para uma linha
-    // própria no fim do cartão, à direita, e o título fica com a largura toda.
+    // When the whole title and the actions do not fit together in the first row, the actions drop to a row of
+    // their own at the end of the card, on the right, and the title gets the full width.
     readonly property bool actionsBelow: actionsRow.implicitWidth > 0 && titleRow.spacing * 2 + icon.implicitWidth + titleText.implicitWidth + actionsRow.implicitWidth > availableWidth
     readonly property color toneColor: tone === AuroraNotice.Error ? contract.errorColor : (tone === AuroraNotice.Warning ? contract.warningColor : contract.textSecondaryColor)
 
@@ -61,7 +62,7 @@ Control {
             contract: root.contract
             radius: parent.radius
         }
-        // O traço da esquerda, entre as curvas dos cantos.
+        // The left stripe, between the corner curves.
         Rectangle {
             objectName: "floating-notice-stripe"
             visible: root.toned
@@ -105,7 +106,7 @@ Control {
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter
             }
-            // As ações moram aqui ou, sem espaço, na linha do fim (actionsBelow).
+            // The actions live here or, without room, in the end row (actionsBelow).
             RowLayout {
                 id: actionsRow
                 parent: root.actionsBelow ? bottomRow : titleRow
@@ -114,8 +115,8 @@ Control {
                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
             }
         }
-        // Barra indeterminada: um trecho de 30% corre da esquerda para a direita, em laço, só com running.
-        // Parada, mostra o trilho com o trecho no início.
+        // Indeterminate bar: a 30% stretch runs from left to right, in a loop, only with running.
+        // Stopped, it shows the track with the stretch at the start.
         Rectangle {
             id: bar
             objectName: root.barObjectName
@@ -179,7 +180,7 @@ Control {
             wrapMode: Text.Wrap
             Layout.fillWidth: true
         }
-        // A linha das ações quando elas não cabem ao lado do título.
+        // The actions row for when they do not fit beside the title.
         RowLayout {
             id: bottomRow
             objectName: "floating-notice-bottom-actions"
