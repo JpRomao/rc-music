@@ -30,6 +30,9 @@ Control {
     default property alias actions: actionsRow.data
 
     readonly property bool toned: tone === AuroraNotice.Warning || tone === AuroraNotice.Error
+    // Quando o título inteiro e as ações não cabem juntos na primeira linha, as ações descem para uma linha
+    // própria no fim do cartão, à direita, e o título fica com a largura toda.
+    readonly property bool actionsBelow: actionsRow.implicitWidth > 0 && titleRow.spacing * 2 + icon.implicitWidth + titleText.implicitWidth + actionsRow.implicitWidth > availableWidth
     readonly property color toneColor: tone === AuroraNotice.Error ? contract.errorColor : (tone === AuroraNotice.Warning ? contract.warningColor : contract.textSecondaryColor)
 
     ControlsText {
@@ -75,10 +78,12 @@ Control {
         spacing: 8
 
         RowLayout {
+            id: titleRow
             spacing: 12
             Layout.fillWidth: true
 
             ShellIcon {
+                id: icon
                 objectName: "floating-notice-icon"
                 iconName: root.iconName
                 size: 20
@@ -86,6 +91,7 @@ Control {
                 Layout.alignment: Qt.AlignVCenter
             }
             Text {
+                id: titleText
                 objectName: "floating-notice-title"
                 visible: text.length > 0
                 text: root.title
@@ -99,11 +105,13 @@ Control {
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter
             }
+            // As ações moram aqui ou, sem espaço, na linha do fim (actionsBelow).
             RowLayout {
                 id: actionsRow
+                parent: root.actionsBelow ? bottomRow : titleRow
                 spacing: 8
                 visible: children.length > 0
-                Layout.alignment: Qt.AlignVCenter
+                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
             }
         }
         // Barra indeterminada: um trecho de 30% corre da esquerda para a direita, em laço, só com running.
@@ -170,6 +178,18 @@ Control {
             font.pixelSize: root.contract.typeCaption
             wrapMode: Text.Wrap
             Layout.fillWidth: true
+        }
+        // A linha das ações quando elas não cabem ao lado do título.
+        RowLayout {
+            id: bottomRow
+            objectName: "floating-notice-bottom-actions"
+            visible: root.actionsBelow
+            spacing: 0
+            Layout.fillWidth: true
+
+            Item {
+                Layout.fillWidth: true
+            }
         }
     }
 }

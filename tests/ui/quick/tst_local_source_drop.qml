@@ -423,25 +423,41 @@ TestCase {
                 tag: "720x520 with the verse line",
                 width: 720,
                 height: 520,
-                line: true
+                line: true,
+                selection: false,
+                edge: 16
             },
             {
                 tag: "720x520 without the verse line",
                 width: 720,
                 height: 520,
-                line: false
+                line: false,
+                selection: false,
+                edge: 16
             },
             {
                 tag: "1440x900 with the verse line",
                 width: 1440,
                 height: 900,
-                line: true
+                line: true,
+                selection: false,
+                edge: 32
             },
             {
                 tag: "1440x900 without the verse line",
                 width: 1440,
                 height: 900,
-                line: false
+                line: false,
+                selection: false,
+                edge: 32
+            },
+            {
+                tag: "1440x900 above the file selection status",
+                width: 1440,
+                height: 900,
+                line: true,
+                selection: true,
+                edge: 32
             }
         ];
     }
@@ -461,6 +477,15 @@ TestCase {
         tryVerify(function () {
             return panel.lineVisible === data.line && findChild(shell, "lyrics-line").visible === data.line;
         });
+        const selectionStatus = findChild(shell, "audio-file-selection-status");
+        if (data.selection) {
+            testScenarioDriver.deferLocalAudioSelection(true); // qmllint disable unqualified
+            verify(testLocalPlayerPresenter.openAudio()); // qmllint disable unqualified
+            tryCompare(testLocalPlayerPresenter, "selectingAudioFiles", true); // qmllint disable unqualified
+            testScenarioDriver.failLocalAudioSelection(); // qmllint disable unqualified
+            tryCompare(testLocalPlayerPresenter, "audioFileSelectionFailed", true); // qmllint disable unqualified
+        }
+        tryCompare(selectionStatus, "visible", data.selection);
         verify(waitForPolish(shell));
         const stateHeightBeforeImport = stateLayer.height;
         verify(stateHeightBeforeImport > 0);
@@ -478,10 +503,10 @@ TestCase {
         const topLeft = card.mapToItem(shell.contentItem, 0, 0);
         verify(topLeft.x >= 0 && topLeft.y >= 0, "the card starts inside the window");
         verify(topLeft.x + card.width <= shell.width && topLeft.y + card.height <= shell.height, "the card ends inside the window");
-        const edge = shell.width <= testShellUiContract.compactWidth ? 16 : 32; // qmllint disable unqualified
-        compare(shell.width - (topLeft.x + card.width), edge);
+        compare(shell.width - (topLeft.x + card.width), data.edge);
         compare(card.width, Math.min(380, stateLayer.width));
-        const anchorY = data.line ? panel.mapToItem(shell.contentItem, 0, 0).y : footer.mapToItem(shell.contentItem, 0, 0).y;
+        const anchorItem = data.selection ? selectionStatus : (data.line ? panel : footer);
+        const anchorY = anchorItem.mapToItem(shell.contentItem, 0, 0).y;
         compare(topLeft.y + card.height, anchorY - 12);
         verify(topLeft.y + card.height <= footer.mapToItem(shell.contentItem, 0, 0).y, "the card never covers the player");
         compare(stateLayer.height, stateHeightBeforeImport);
@@ -493,8 +518,72 @@ TestCase {
         const summaryTopLeft = card.mapToItem(shell.contentItem, 0, 0);
         verify(summaryTopLeft.y >= 0);
         compare(summaryTopLeft.y + card.height, anchorY - 12);
-        compare(shell.width - (summaryTopLeft.x + card.width), edge);
+        compare(shell.width - (summaryTopLeft.x + card.width), data.edge);
         compare(stateLayer.height, stateHeightBeforeImport);
+    }
+
+    function test_summaryTitleAndActionsFitInTheCard_data() {
+        return [
+            {
+                tag: "1440x900 with ignored items",
+                width: 1440,
+                height: 900,
+                rejected: false
+            },
+            {
+                tag: "720x520 with ignored items",
+                width: 720,
+                height: 520,
+                rejected: false
+            },
+            {
+                tag: "1440x900 rejected",
+                width: 1440,
+                height: 900,
+                rejected: true
+            },
+            {
+                tag: "720x520 rejected",
+                width: 720,
+                height: 520,
+                rejected: true
+            }
+        ];
+    }
+
+    function test_summaryTitleAndActionsFitInTheCard(data) {
+        shell.width = data.width;
+        shell.height = data.height;
+        tryCompare(shell.contentItem, "width", data.width);
+        tryCompare(shell.contentItem, "height", data.height);
+        const center = Qt.point(shell.width / 2, shell.height / 2);
+        if (data.rejected) {
+            compare(beginUrlDragAt(center, ["https://example.invalid/audio.mp3"]), Qt.CopyAction);
+            compare(dropAt(center), Qt.IgnoreAction);
+            tryCompare(testLocalPlayerPresenter, "sourceImportState", PlayerPresenter.Rejected); // qmllint disable unqualified
+        } else {
+            compare(beginUrlDragAt(center, ["C:/Música/Discografia"]), Qt.CopyAction);
+            compare(dropAt(center), Qt.CopyAction);
+            tryCompare(testLocalPlayerPresenter, "sourceImportState", PlayerPresenter.Discovering); // qmllint disable unqualified
+            completeSource(1, 0, 1);
+            tryCompare(testLocalPlayerPresenter, "sourceImportState", PlayerPresenter.CompletedWithIssues); // qmllint disable unqualified
+        }
+        const card = findChild(shell, "source-import-status");
+        tryVerify(function () {
+            return card.visible && card.height > 0;
+        });
+        verify(waitForPolish(shell));
+        compare(card.width, 380);
+        const title = findChild(card, "floating-notice-title");
+        verify(title.text.length > 0);
+        verify(!title.truncated, "the summary title is not cut: " + title.text);
+        verify(title.width >= title.implicitWidth);
+        for (const name of ["source-import-recover", "source-import-dismiss"]) {
+            const button = findChild(card, name);
+            verify(button && button.visible, name);
+            const p = button.mapToItem(card, 0, 0);
+            verify(p.x >= 0 && p.y >= 0 && p.x + button.width <= card.width && p.y + button.height <= card.height, name + " stays inside the card");
+        }
     }
 
     function test_dropOverlayUsesTheLargeRadius() {

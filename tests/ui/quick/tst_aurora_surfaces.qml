@@ -511,6 +511,42 @@ TestCase {
         verify(!findChild(n, "floating-notice-text"));
         verify(!findChild(n, "floating-notice-advice"));
     }
+    function test_floatingNoticeActionsStayBesideATitleThatFits() {
+        const n = open(floatingNoticeHost, {});
+        const title = child(n, "floating-notice-title");
+        const cancel = child(n, "import-notice-cancel");
+        const bar = child(n, "import-notice-bar");
+        verify(!title.truncated);
+        verify(!child(n, "floating-notice-bottom-actions").visible);
+        const c = cancel.mapToItem(n, 0, 0);
+        const t = title.mapToItem(n, 0, 0);
+        verify(c.x > t.x + title.width, "the action sits right of the title");
+        verify(c.y + cancel.height <= bar.mapToItem(n, 0, 0).y, "the action stays on the first row, above the bar");
+    }
+    function test_floatingNoticeActionsMoveBelowWhenTheTitleDoesNotFit() {
+        const n = open(floatingNoticeHost, {
+            title: "Importação concluída com itens ignorados",
+            advice: "Escolha outra pasta."
+        });
+        const title = child(n, "floating-notice-title");
+        const cancel = child(n, "import-notice-cancel");
+        const advice = child(n, "floating-notice-advice");
+        const row = child(n, "floating-notice-bottom-actions");
+        verify(row.visible);
+        verify(!title.truncated, "the title keeps its whole text");
+        verify(title.width >= title.implicitWidth);
+        verify(cancel.visible);
+        const c = cancel.mapToItem(n, 0, 0);
+        const a = advice.mapToItem(n, 0, 0);
+        verify(c.y >= a.y + advice.height, "the actions come after the advice");
+        compare(c.x + cancel.width, n.width - n.rightPadding, "the actions are right-aligned");
+        verify(c.y + cancel.height <= n.height - n.bottomPadding, "the actions stay inside the card");
+        // With a short title again, the actions go back beside it.
+        n.title = "Procurando";
+        tryVerify(() => !row.visible);
+        const bar = child(n, "import-notice-bar");
+        tryVerify(() => cancel.mapToItem(n, 0, 0).y + cancel.height <= bar.mapToItem(n, 0, 0).y, 5000, "the action goes back to the first row");
+    }
     function test_floatingNoticeBarRunsOnlyWhenAsked() {
         const n = open(floatingNoticeHost, {
             running: true
