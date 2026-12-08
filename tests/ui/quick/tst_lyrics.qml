@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtTest
 import MusicPlayer.M0
+import "QuickTestSupport.js" as Support
 
 TestCase {
     id: testCase
@@ -1784,20 +1785,6 @@ TestCase {
             verify(trailing.mapToItem(list, trailing.width, 0).x <= list.width - bar.width, "the time stays left of the scroll bar");
         }
     }
-    // True when no view of the window or of its popups is moving and no scroll bar is halfway through its fade.
-    function capturesSettled(item) {
-        if (!item)
-            return true;
-        if (item.moving === true)
-            return false;
-        if (item.policy !== undefined && item.size !== undefined && item.contentItem && item.contentItem.opacity !== 0 && item.contentItem.opacity !== 1)
-            return false;
-        for (let index = 0; index < item.children.length; ++index) {
-            if (!capturesSettled(item.children[index]))
-                return false;
-        }
-        return true;
-    }
     // Captures of the LRCLIB search (slice 12): six recordings, so the list scrolls, with the three chips; the
     // recording with two formats chosen, the first format picked on the switch, the preview and the name. And the
     // lyrics drawer, with the pointer over a verse that can be clicked. They are evidence for visual review; the
@@ -1885,9 +1872,7 @@ TestCase {
                 tryVerify(() => hovered.hovered);
                 tryVerify(() => Qt.colorEqual(hovered.background.color, shell.uiContract.hoverColor));
             }
-            tryVerify(function () {
-                return testCase.capturesSettled(testCase.shell.contentItem.parent);
-            }, 2000, "the views and scroll bars stopped moving");
+            Support.capturesSettled(testCase, testCase.shell.contentItem.parent);
             verify(waitForPolish(shell));
             shell.update();
             verify(waitForRendering(shell.contentItem));

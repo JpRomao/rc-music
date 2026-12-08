@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import MusicPlayer.M0
+import "QuickTestSupport.js" as Support
 
 // The high contrast captures of the lyrics dialogs (slice 12): the versions with the menu of a row open, the recovery
 // notice over a list that scrolls, the confirmation of a removal with its danger button, and the LRCLIB results with
@@ -166,10 +167,11 @@ TestCase {
     }
     function cleanup() {
         driver.setHighContrast(false, false);
-        if (shell)
-            shell.destroy();
+        const closing = shell;
+        if (closing)
+            closing.destroy();
         shell = null;
-        wait(0);
+        tryVerify(() => !Qt.isQtObject(closing), 1000, "the window was deleted");
         driver.resetLocalScenario();
     }
     function openDrawerAction(name) {
@@ -208,20 +210,6 @@ TestCase {
             label: "Texto simples",
             synchronized: false
         };
-    }
-    // True when no view of the window or of its popups is moving and no scroll bar is halfway through its fade.
-    function capturesSettled(item) {
-        if (!item)
-            return true;
-        if (item.moving === true)
-            return false;
-        if (item.policy !== undefined && item.size !== undefined && item.contentItem && item.contentItem.opacity !== 0 && item.contentItem.opacity !== 1)
-            return false;
-        for (let index = 0; index < item.children.length; ++index) {
-            if (!capturesSettled(item.children[index]))
-                return false;
-        }
-        return true;
     }
     function test_highContrastCaptures_data() {
         return [
@@ -332,9 +320,7 @@ TestCase {
             verify(waitForPolish(shell));
             dialog.reveal(format);
         }
-        tryVerify(function () {
-            return testCase.capturesSettled(testCase.shell.contentItem.parent);
-        }, 2000, "the views and scroll bars stopped moving");
+        Support.capturesSettled(testCase, testCase.shell.contentItem.parent);
         verify(waitForPolish(shell));
         shell.update();
         verify(waitForRendering(shell.contentItem));

@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import MusicPlayer.M0
+import "QuickTestSupport.js" as Support
 
 // The high contrast captures of the notices (slice 13): the save failure band of the settings on the Home page, and
 // the import card searching above the verse line. They live in their own file because a second shell in the process
@@ -62,20 +63,6 @@ TestCase {
         shell = null;
         wait(0);
         driver.resetLocalScenario();
-    }
-    // True when no view of the window or of its popups is moving and no scroll bar is halfway through its fade.
-    function capturesSettled(item) {
-        if (!item)
-            return true;
-        if (item.moving === true)
-            return false;
-        if (item.policy !== undefined && item.size !== undefined && item.contentItem && item.contentItem.opacity !== 0 && item.contentItem.opacity !== 1)
-            return false;
-        for (let index = 0; index < item.children.length; ++index) {
-            if (!capturesSettled(item.children[index]))
-                return false;
-        }
-        return true;
     }
     function dropFolder(source) {
         const center = shell.contentItem.mapToItem(null, shell.width / 2, shell.height / 2);
@@ -150,9 +137,7 @@ TestCase {
             verify(findChild(shell, "source-import-busy-indicator").visible);
         }
         mouseMove(shell.contentItem, 1, 450);
-        tryVerify(function () {
-            return testCase.capturesSettled(testCase.shell.contentItem.parent);
-        }, 2000, "the views and scroll bars stopped moving");
+        Support.capturesSettled(testCase, testCase.shell.contentItem.parent);
         verify(waitForPolish(shell));
         const noticeItem = findChild(shell, data.scene === "faixa" ? "preference-persistence-notice" : "source-import-status");
         const topLeft = noticeItem.mapToItem(shell.contentItem, 0, 0);

@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import MusicPlayer.M0
+import "QuickTestSupport.js" as Support
 
 TestCase {
     id: testCase
@@ -2278,20 +2279,6 @@ TestCase {
         compare(list.currentIndex, 2);
         compare(backend.selectedVariantId, "");
     }
-    // True when no view of the window or of its popups is moving and no scroll bar is halfway through its fade.
-    function capturesSettled(item) {
-        if (!item)
-            return true;
-        if (item.moving === true)
-            return false;
-        if (item.policy !== undefined && item.size !== undefined && item.contentItem && item.contentItem.opacity !== 0 && item.contentItem.opacity !== 1)
-            return false;
-        for (let index = 0; index < item.children.length; ++index) {
-            if (!capturesSettled(item.children[index]))
-                return false;
-        }
-        return true;
-    }
     function captureVariants(count) {
         const shapes = [
             {
@@ -2424,9 +2411,7 @@ TestCase {
                 form.reveal(error);
                 compare(backend.calls.length, 0);
             }
-            tryVerify(function () {
-                return testCase.capturesSettled(testCase.shell.contentItem.parent);
-            }, 2000, "the views and scroll bars stopped moving");
+            Support.capturesSettled(testCase, testCase.shell.contentItem.parent);
             verify(waitForPolish(shell));
             shell.update();
             verify(waitForRendering(shell.contentItem));

@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtTest
 import MusicPlayer.M0 as M0
 import MusicPlayer.M0 as Shell
+import "QuickTestSupport.js" as Support
 
 TestCase {
     id: testCase
@@ -987,21 +988,6 @@ TestCase {
         compare(notice.implicitHeight, 0);
     }
 
-    // True when no view of the window or of its popups is moving and no scroll bar is halfway through its fade.
-    function capturesSettled(item) {
-        if (!item)
-            return true;
-        if (item.moving === true)
-            return false;
-        if (item.policy !== undefined && item.size !== undefined && item.contentItem && item.contentItem.opacity !== 0 && item.contentItem.opacity !== 1)
-            return false;
-        for (let index = 0; index < item.children.length; ++index) {
-            if (!capturesSettled(item.children[index]))
-                return false;
-        }
-        return true;
-    }
-
     // Captures of the band (slice 13): the save failure of the settings on the Home page, and the confirmation of a
     // replacement open over it, at 1440x900 and 720x520, light and dark. They are evidence for visual review; no scene
     // plays sound or uses the network, and the replacement is never confirmed.
@@ -1078,9 +1064,7 @@ TestCase {
             } else {
                 mouseMove(shell.contentItem, 1, data.height / 2);
             }
-            tryVerify(function () {
-                return testCase.capturesSettled(shell.contentItem.parent);
-            }, 2000, "the views and scroll bars stopped moving");
+            Support.capturesSettled(testCase, shell.contentItem.parent);
             verify(waitForPolish(shell));
             shell.update();
             verify(waitForRendering(shell.contentItem));
@@ -1100,8 +1084,9 @@ TestCase {
             compare(presenter.playbackState, state, "the captures never start or stop the audio");
         } finally {
             presenter.setThemePreference(savedTheme);
-            shell.destroy();
-            wait(0);
+            const closing = shell;
+            closing.destroy();
+            tryVerify(() => !Qt.isQtObject(closing), 1000, "the window was deleted");
             driver.resetLocalScenario();
         }
     }

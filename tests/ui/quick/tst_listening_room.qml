@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtTest
 import MusicPlayer.M0
+import "QuickTestSupport.js" as Support
 
 // "Ouvir junto" (ADR-0022, S7.3) over a fake room: no network, no audio.
 TestCase {
@@ -1860,17 +1861,6 @@ TestCase {
         const point = item.mapToItem(viewport, 0, 0);
         return item.visible && point.x - ring >= -0.5 && point.y - ring >= -0.5 && point.x + item.width + ring <= viewport.width + 0.5 && point.y + item.height + ring <= viewport.height + 0.5;
     }
-    // Visible scrolling frames inside the item.
-    function scrollers(item, found) {
-        if (!item.visible)
-            return found;
-        if (item.flickableDirection !== undefined && item.contentY !== undefined)
-            found.push(item);
-        const items = item.children || [];
-        for (let index = 0; index < items.length; ++index)
-            scrollers(items[index], found);
-        return found;
-    }
     function focusedStop(item) {
         return item.activeFocus || item.fieldFocused === true;
     }
@@ -1920,7 +1910,7 @@ TestCase {
             verify(option.mapToItem(hostForm, 0, 0).x + option.width <= hostForm.width - hostForm.padding + 0.5, "option " + index + " inside the form");
         }
         tabThrough(panel, [capacity, visibleChild("room-duration-0"), visibleChild("room-open")]);
-        verify(scrollers(panel.contentItem, []).length === 0, "nothing scrolls inside the page");
+        verify(Support.scrollers(panel.contentItem).length === 0, "nothing scrolls inside the page");
 
         // The host, with three people, one request and two people known out of the room.
         openAsHost();
@@ -1958,7 +1948,7 @@ TestCase {
         tryVerify(() => testCase.visibleNamed("room-unblock").length === 1);
         const unblock = visibleNamed("room-unblock")[0];
         tabThrough(panel, [copy, visibleChild("room-host-more"), visibleChild("room-reject"), visibleChild("room-approve"), liaActions, anaActions, visibleChild("room-invite-link"), visibleChild("room-invite-copy"), visibleChild("room-roles-edit"), unblock]);
-        verify(scrollers(panel.contentItem, []).length === 0, "nothing scrolls inside the page");
+        verify(Support.scrollers(panel.contentItem).length === 0, "nothing scrolls inside the page");
 
         // The person's dialog fits the window, and its last action comes into view by Tab.
         liaActions.forceActiveFocus(Qt.TabFocusReason);
@@ -1993,7 +1983,7 @@ TestCase {
         const leave = visibleChild("room-leave");
         tryVerify(() => leave.activeFocus);
         tabThrough(panel, [leave, visibleChild("room-guest-output-offset"), visibleChild("room-upload-own")]);
-        verify(scrollers(panel.contentItem, []).length === 0, "nothing scrolls inside the page");
+        verify(Support.scrollers(panel.contentItem).length === 0, "nothing scrolls inside the page");
     }
 
     // Captures of the room (slice 10): no room with the host form, the host, the guest, a person's dialog and the
@@ -2048,25 +2038,6 @@ TestCase {
         addKnown("fp-Lia", "Lia", "DJ", true, false);
         addKnown("fp-Ana", "Ana", "Ouvinte", true, false);
         addKnown("fp-Duda", "Duda", "Ouvinte", false, true);
-    }
-    // The bars of the page and of the dialogs fade on their own: a capture waits for them to rest.
-    function scrollBarsSettled(): bool {
-        const roots = [shell.contentItem];
-        for (const name of ["room-member-dialog", "room-close-confirmation"]) {
-            const popup = findChild(shell, name);
-            if (popup && popup.visible)
-                roots.push(popup.contentItem);
-        }
-        for (const root of roots) {
-            for (const view of scrollers(root, [])) {
-                if (view.moving)
-                    return false;
-                const bar = view.ScrollBar.vertical;
-                if (bar && bar.contentItem && bar.contentItem.opacity !== 0 && bar.contentItem.opacity !== 1)
-                    return false;
-            }
-        }
-        return true;
     }
     function test_roomCaptures(data) {
         const state = localPresenter.playbackState;
@@ -2171,7 +2142,15 @@ TestCase {
             tryCompare(confirmation, "opened", true);
             tryVerify(() => !menu.visible);
         }
-        tryVerify(scrollBarsSettled, 2000, "the scroll bars stopped fading");
+        Support.scrollBarsSettled(testCase, function () {
+            const roots = [shell.contentItem];
+            for (const name of ["room-member-dialog", "room-close-confirmation"]) {
+                const popup = findChild(shell, name);
+                if (popup && popup.visible)
+                    roots.push(popup.contentItem);
+            }
+            return roots;
+        });
         verify(waitForPolish(shell));
         shell.update();
         verify(waitForRendering(shell.contentItem));

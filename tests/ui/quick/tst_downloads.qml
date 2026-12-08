@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtTest
 import MusicPlayer.M0
+import "QuickTestSupport.js" as Support
 
 TestCase {
     id: testCase
@@ -3293,20 +3294,6 @@ TestCase {
             }
         ];
     }
-    // The bars of the list, the page and the text area fade on their own: a capture waits for them to rest.
-    function scrollBarsSettled(): bool {
-        const views = [findChild(shell, "downloads-list"), findChild(findChild(shell, "downloads-panel"), "page-viewport"), findChild(shell, "textarea-frame")];
-        for (const view of views) {
-            if (view === null || !view.visible)
-                continue;
-            if (view.moving)
-                return false;
-            const bar = verticalBar(view);
-            if (bar !== null && bar.contentItem && bar.contentItem.opacity !== 0 && bar.contentItem.opacity !== 1)
-                return false;
-        }
-        return true;
-    }
     function test_activityCaptures_data() {
         const rows = [];
         for (const scene of ["list", "menu", "recovery", "information"]) {
@@ -3440,7 +3427,11 @@ TestCase {
             compare(findChild(feedback, "feedback-text").text, "Informações copiadas.");
         }
         // The menus and the dialog have run their entry at opened; the bars of the lists fade on their own.
-        tryVerify(scrollBarsSettled, 2000, "the scroll bars stopped fading");
+        Support.scrollBarsSettled(testCase, null, {
+            "views": function () {
+                return [findChild(shell, "downloads-list"), findChild(findChild(shell, "downloads-panel"), "page-viewport"), findChild(shell, "textarea-frame")];
+            }
+        });
         verify(waitForPolish(shell));
         shell.update();
         verify(waitForRendering(shell.contentItem));
@@ -3451,20 +3442,6 @@ TestCase {
         if (artifact.length > 0)
             image.save(artifact);
         compare(presenter.playbackState, state, "the captures never start or stop the audio");
-    }
-    // True when no view of the window or of its popups is moving and no scroll bar is halfway through its fade.
-    function capturesSettled(item) {
-        if (!item)
-            return true;
-        if (item.moving === true)
-            return false;
-        if (item.policy !== undefined && item.size !== undefined && item.contentItem && item.contentItem.opacity !== 0 && item.contentItem.opacity !== 1)
-            return false;
-        for (let index = 0; index < item.children.length; ++index) {
-            if (!capturesSettled(item.children[index]))
-                return false;
-        }
-        return true;
     }
     // Captures of the downloaded lyrics (slice 12), opened from the Activity's notice: the direct mode with a found
     // version chosen by the keyboard, and the paste mode with two Letras versions waiting in the batch. Nothing is
@@ -3549,9 +3526,7 @@ TestCase {
             // The batch row comes after its label: showing the row shows the whole batch.
             dialog.reveal(findChild(dialog.contentItem, "download-lyrics-undo-staged-version"));
         }
-        tryVerify(function () {
-            return testCase.capturesSettled(testCase.shell.contentItem.parent);
-        }, 2000, "the views and scroll bars stopped moving");
+        Support.capturesSettled(testCase, testCase.shell.contentItem.parent);
         verify(waitForPolish(shell));
         shell.update();
         verify(waitForRendering(shell.contentItem));

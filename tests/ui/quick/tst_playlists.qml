@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtTest
 import MusicPlayer.M0
+import "QuickTestSupport.js" as Support
 
 TestCase {
     id: testCase
@@ -1985,20 +1986,6 @@ TestCase {
         }
     }
 
-    // No list scrolls and each thumb is at the opacity AccessibleScrollBar gives it, not on the way there.
-    function scrollBarsSettled(): bool {
-        const contract = shell.uiContract;
-        for (const name of ["playlists-list", "playlist-entries"]) {
-            const list = findChild(shell, name);
-            if (list === null || !list.visible)
-                continue;
-            const bar = list.ScrollBar.vertical;
-            const shown = contract.highContrast || bar.policy === ScrollBar.AlwaysOn || (bar.active && bar.size < 1);
-            if (list.moving || bar.contentItem.opacity !== (shown ? 1 : 0))
-                return false;
-        }
-        return true;
-    }
     function test_playlistsCaptures_data() {
         const rows = [];
         for (const scene of ["playlist", "menu", "recovery", "delete"]) {
@@ -2107,7 +2094,16 @@ TestCase {
             openDelete();
         }
         // The menus and the dialog have run their entry at opened; the bars of the lists fade on their own.
-        tryVerify(scrollBarsSettled, 2000, "the scroll bars stopped fading");
+        Support.scrollBarsSettled(testCase, null, {
+            "views": function () {
+                return [findChild(shell, "playlists-list"), findChild(shell, "playlist-entries")];
+            },
+            // No list scrolls and each thumb is at the opacity AccessibleScrollBar gives it, not on the way there.
+            "targetOpacity": function (list, bar) {
+                const shown = shell.uiContract.highContrast || bar.policy === ScrollBar.AlwaysOn || (bar.active && bar.size < 1);
+                return shown ? 1 : 0;
+            }
+        });
         verify(waitForPolish(shell));
         shell.update();
         verify(waitForRendering(shell.contentItem));

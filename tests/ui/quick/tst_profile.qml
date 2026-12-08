@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtTest
 import MusicPlayer.M0
+import "QuickTestSupport.js" as Support
 
 TestCase {
     id: testCase
@@ -1047,34 +1048,6 @@ TestCase {
         verify(feedback.visible, "the result of the last save stays");
     }
 
-    // Every flickable shown under this item: the page, the dialog's body and the lists they hold.
-    function scrollers(item, found) {
-        if (!item.visible)
-            return found;
-        if (item.flickableDirection !== undefined && item.contentY !== undefined)
-            found.push(item);
-        const items = item.children || [];
-        for (let index = 0; index < items.length; ++index)
-            scrollers(items[index], found);
-        return found;
-    }
-    // Nothing scrolls, and each bar is at rest, not fading in or out.
-    function scrollBarsSettled(): bool {
-        const roots = [shell.contentItem];
-        const dialog = setupDialog();
-        if (dialog && dialog.visible)
-            roots.push(dialog.contentItem.parent);
-        for (const root of roots) {
-            for (const view of scrollers(root, [])) {
-                if (view.moving)
-                    return false;
-                const bar = view.ScrollBar.vertical;
-                if (bar && bar.contentItem && bar.contentItem.opacity !== 0 && bar.contentItem.opacity !== 1)
-                    return false;
-            }
-        }
-        return true;
-    }
     // Captures of the Profile (slice 11): the Settings section after "Salvar apelido", with avatar 3 chosen and the
     // focus on the grid, and the first use with the error of the nickname; the Profile also in high contrast, for the
     // rings. They are evidence for visual review; no scene plays sound.
@@ -1163,7 +1136,13 @@ TestCase {
             // At 720×520 the dialog leaves 8 px to scroll: Continue stays in the window with the error open.
             verifyInsideWindow(continueButton);
         }
-        tryVerify(scrollBarsSettled, 2000, "the scroll bars stopped fading");
+        Support.scrollBarsSettled(testCase, function () {
+            const roots = [shell.contentItem];
+            const dialog = setupDialog();
+            if (dialog && dialog.visible)
+                roots.push(dialog.contentItem.parent);
+            return roots;
+        });
         verify(waitForPolish(shell));
         shell.update();
         verify(waitForRendering(shell.contentItem));

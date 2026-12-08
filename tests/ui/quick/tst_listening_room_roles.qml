@@ -288,10 +288,11 @@ TestCase {
         return memberRow("fp-ana", "Ana", "avatar-03", false);
     }
     function cleanup() {
-        if (shell)
-            shell.destroy();
+        const closing = shell;
+        if (closing)
+            closing.destroy();
         shell = null;
-        wait(0);
+        tryVerify(() => !Qt.isQtObject(closing), 1000, "the window was deleted");
         driver.resetLocalScenario();
     }
     function createShell() {

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtTest
 import MusicPlayer.M0
+import "QuickTestSupport.js" as Support
 
 // The Settings page: one content at a time, PreferencesAuroraContent for the local
 // presenter and the frozen fixture dialog (PreferencesLegacyContent) for the fixture presenter.
@@ -1390,28 +1391,6 @@ TestCase {
         }
     }
 
-    // Every flickable shown under this item: the page and the lists it holds.
-    function scrollers(item, found) {
-        if (!item.visible)
-            return found;
-        if (item.flickableDirection !== undefined && item.contentY !== undefined)
-            found.push(item);
-        const items = item.children || [];
-        for (let index = 0; index < items.length; ++index)
-            scrollers(items[index], found);
-        return found;
-    }
-    // Nothing scrolls, and each bar is at rest, not fading in or out.
-    function scrollBarsSettled(): bool {
-        for (const view of scrollers(shell.contentItem, [])) {
-            if (view.moving)
-                return false;
-            const bar = view.ScrollBar.vertical;
-            if (bar && bar.contentItem && bar.contentItem.opacity !== 0 && bar.contentItem.opacity !== 1)
-                return false;
-        }
-        return true;
-    }
     // Captures of the Settings (slice 11): General without a tray, with the reason in view, and Playback with two
     // outputs and the room offset at +20 ms; in high contrast, General and the Downloads folder. They are evidence for
     // visual review; no scene plays sound.
@@ -1495,7 +1474,7 @@ TestCase {
             tryVerify(() => folder.visible);
             compare(folder.text, "C:/Users/Bia/Música/Downloads do RC Music");
         }
-        tryVerify(scrollBarsSettled, 2000, "the scroll bars stopped fading");
+        Support.scrollBarsSettled(testCase, shell.contentItem);
         verify(waitForPolish(shell));
         shell.update();
         verify(waitForRendering(shell.contentItem));

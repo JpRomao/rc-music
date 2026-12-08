@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtTest
 import MusicPlayer.M0
+import "QuickTestSupport.js" as Support
 
 TestCase {
     id: testCase
@@ -1106,30 +1107,6 @@ TestCase {
         testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
     }
 
-    // Every flickable shown under this item: the page, the dialog's body and the lists they hold.
-    function scrollers(item, found) {
-        if (!item.visible)
-            return found;
-        if (item.flickableDirection !== undefined && item.contentY !== undefined)
-            found.push(item);
-        const items = item.children || [];
-        for (let index = 0; index < items.length; ++index)
-            scrollers(items[index], found);
-        return found;
-    }
-    // Nothing scrolls, and each bar is at rest, not fading in or out.
-    function scrollBarsSettled(roots) {
-        for (const root of roots) {
-            for (const view of scrollers(root, [])) {
-                if (view.moving)
-                    return false;
-                const bar = view.ScrollBar.vertical;
-                if (bar && bar.contentItem && bar.contentItem.opacity !== 0 && bar.contentItem.opacity !== 1)
-                    return false;
-            }
-        }
-        return true;
-    }
     // Captures of the details (slice 11): the Aurora dialog with the cover, a path longer than two lines at 720, the
     // path copied and the diagnostics open; also in high contrast. They are evidence for visual review; no scene plays
     // sound.
@@ -1206,9 +1183,7 @@ TestCase {
                 return isFullyVisibleInViewport(copyPath, scroll);
             }, 5000, "the focused Copy path is in the dialog's view");
             const roots = [shell.contentItem, panel.contentItem.parent];
-            tryVerify(function () {
-                return testCase.scrollBarsSettled(roots);
-            }, 2000, "the scroll bars stopped fading");
+            Support.scrollBarsSettled(testCase, roots);
             verify(waitForPolish(shell));
             shell.update();
             verify(waitForRendering(shell.contentItem));
