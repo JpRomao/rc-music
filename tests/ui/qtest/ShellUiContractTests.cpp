@@ -907,15 +907,15 @@ void ShellUiContractTests::classifiesSingleInstanceFailuresThroughTheTextCatalog
     QCOMPARE(ApplicationText::openSourcesFailureMessage(QStringLiteral("payloadTooLarge"), false),
              QStringLiteral("A solicitação contém arquivos demais ou excede o limite permitido."));
     QCOMPARE(ApplicationText::openSourcesFailureMessage(QStringLiteral("queueFull"), false),
-             QStringLiteral("O player está processando muitas solicitações. Tente novamente em instantes."));
+             QStringLiteral("O RC Music está ocupado. Tente novamente em instantes."));
     QCOMPARE(ApplicationText::openSourcesFailureMessage(QStringLiteral("temporarilyUnavailable"), false),
-             QStringLiteral("O player está concluindo uma operação. Tente novamente em instantes."));
+             QStringLiteral("O RC Music está terminando uma tarefa. Tente novamente em instantes."));
     QCOMPARE(ApplicationText::openSourcesFailureMessage(QStringLiteral("shuttingDown"), false),
-             QStringLiteral("O player está sendo encerrado. Tente abrir os arquivos novamente."));
+             QStringLiteral("O RC Music está fechando. Abra os arquivos novamente daqui a pouco."));
     QCOMPARE(ApplicationText::openSourcesFailureMessage(QStringLiteral("ignored"), true),
-             QStringLiteral("O player já está aberto, mas não respondeu a tempo."));
+             QStringLiteral("O RC Music já está aberto, mas não respondeu a tempo. Tente novamente."));
     QCOMPARE(ApplicationText::openSourcesFailureMessage(QStringLiteral("invalidResponse"), false),
-             QStringLiteral("Não foi possível encaminhar os arquivos para o player."));
+             QStringLiteral("Não foi possível enviar os arquivos para o RC Music."));
 }
 
 void ShellUiContractTests::namesTheRoomUploadDialogForATrack() {
@@ -924,12 +924,12 @@ void ShellUiContractTests::namesTheRoomUploadDialogForATrack() {
 
 void ShellUiContractTests::invalidSourcePathsHaveActionableFeedbackWithoutExternalDetails() {
     const QString message = ApplicationText::openSourcesFailureMessage(QStringLiteral("invalidPaths"), false);
-    QCOMPARE(message, QStringLiteral("A solicitação contém um caminho inválido ou ambíguo. Use caminhos completos "
-                                     "ou abra os arquivos pelo seletor do RC Music."));
+    QCOMPARE(message, QStringLiteral("Um dos arquivos tem um caminho inválido. Use o caminho completo ou abra os "
+                                     "arquivos pelo RC Music."));
     QVERIFY(!message.contains(QStringLiteral("invalidPaths")));
     const QString hostile_detail = QStringLiteral("C:private-track <b>hostile</b>\nexception detail");
     const QString fallback = ApplicationText::openSourcesFailureMessage(hostile_detail, false);
-    QCOMPARE(fallback, QStringLiteral("Não foi possível encaminhar os arquivos para o player."));
+    QCOMPARE(fallback, QStringLiteral("Não foi possível enviar os arquivos para o RC Music."));
     QVERIFY(!fallback.contains(QStringLiteral("private-track")));
     QVERIFY(!fallback.contains(QStringLiteral("<b>")));
 }
@@ -995,8 +995,26 @@ void ShellUiContractTests::shellTextCanBeTranslatedWithoutChangingTheFixture() {
         lifecycle_text.unavailableTitle(),
         lifecycle_text.unavailableMessage(),
         lifecycle_text.dismissAction(),
+        lifecycle_text.legacyTrayMessage(),
+        lifecycle_text.legacyTrayNoticeEnabled(),
+        lifecycle_text.legacyUnavailableMessage(),
+        lifecycle_text.trayTrackTitle(),
     };
     QVERIFY(QCoreApplication::removeTranslator(&translator));
+
+    QCOMPARE(ApplicationText::localAudioDialogFilter({QStringLiteral("*.wav"), QStringLiteral("*.flac")}),
+             QStringLiteral("Arquivos de áudio (*.wav *.flac);;Todos os arquivos (*)"));
+    QCOMPARE(lifecycle_text.trayMessage(),
+             QStringLiteral("O RC Music continua aberto na bandeja. Para fechar de vez, use Sair no menu da bandeja."));
+    QCOMPARE(lifecycle_text.trayNoticeEnabled(), QStringLiteral("Continuar avisando até fechar o RC Music"));
+    QCOMPARE(lifecycle_text.unavailableMessage(),
+             QStringLiteral("A bandeja do sistema não está disponível. Ao fechar, a janela só é minimizada."));
+    QCOMPARE(lifecycle_text.legacyTrayMessage(),
+             QStringLiteral("O player continuará na bandeja. Use Sair para encerrar."));
+    QCOMPARE(lifecycle_text.legacyTrayNoticeEnabled(), QStringLiteral("Avisar ao fechar para a bandeja nesta sessão"));
+    QCOMPARE(lifecycle_text.legacyUnavailableMessage(),
+             QStringLiteral("Não há bandeja disponível neste ambiente. Ao fechar, a janela é minimizada normalmente."));
+    QCOMPARE(lifecycle_text.trayTrackTitle(), QStringLiteral("%1 · %2"));
 
     QCOMPARE(translated_app_name, QStringLiteral("RC Music"));
     QCOMPARE(contract.appName(), QStringLiteral("RC Music"));

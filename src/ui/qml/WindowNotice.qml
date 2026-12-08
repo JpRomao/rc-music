@@ -116,7 +116,7 @@ Popup {
         Text {
             objectName: "window-notice-message"
             Layout.fillWidth: true
-            text: root.closeNotice ? labels.trayMessage : labels.unavailableMessage
+            text: root.closeNotice ? labels.legacyTrayMessage : labels.legacyUnavailableMessage
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             color: root.contract.textPrimaryColor
@@ -127,7 +127,7 @@ Popup {
             Layout.fillWidth: true
             contract: root.contract
             controlId: "window-notice-enabled"
-            text: labels.trayNoticeEnabled
+            text: labels.legacyTrayNoticeEnabled
             visible: root.closeNotice
             value: root.presenter.trayNoticeEnabled
             onValueEdited: value => root.presenter.setTrayNoticeEnabled(value)
