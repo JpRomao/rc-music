@@ -10,10 +10,7 @@ AuroraDialog {
 
     required property PlayerPresenter presenter
     required property Item fallbackFocusItem
-    property Item restoreFocusItem: null
-    property int displayedNotice: PlayerPresenter.NoNotice
-    property int focusRestoreRevision: 0
-    property int restoredFocusRevision: -1
+    property alias displayedNotice: focusController.displayedNotice
     readonly property bool closeNotice: displayedNotice === PlayerPresenter.TrayCloseNotice
     readonly property string messageText: closeNotice ? labels.trayMessage : labels.unavailableMessage
 
@@ -31,55 +28,12 @@ AuroraDialog {
     function focusFirst() {
         confirmButton.forceActiveFocus(Qt.TabFocusReason);
     }
-    function captureFocus() {
-        if (!visible && parent && parent.Window.window)
-            restoreFocusItem = parent.Window.window.activeFocusItem;
-    }
-    function restoreFocus() {
-        if (presenter.exiting)
-            return;
-        const windowContentItem = parent && parent.Window.window ? parent.Window.window.contentItem : null;
-        const restoreTargetAvailable = restoreFocusItem && restoreFocusItem.parent && restoreFocusItem !== windowContentItem && restoreFocusItem.enabled && restoreFocusItem.visible;
-        const target = restoreTargetAvailable ? restoreFocusItem : fallbackFocusItem;
-        target.forceActiveFocus(Qt.TabFocusReason);
-    }
-    function restoreFocusOnce(revision) {
-        if (restoredFocusRevision === revision)
-            return;
-        restoredFocusRevision = revision;
-        restoreFocus();
-    }
-    function synchronizeNotice() {
-        if (presenter.windowNotice === PlayerPresenter.NoNotice)
-            close();
-        else {
-            displayedNotice = presenter.windowNotice;
-            if (!visible)
-                captureFocus();
-            open();
-        }
-    }
-    Component.onCompleted: synchronizeNotice()
-    Connections {
-        target: root.presenter
-        function onLifecycleChanged() {
-            root.synchronizeNotice();
-        }
-    }
-    onAboutToShow: ++focusRestoreRevision
-    onAboutToHide: {
-        const revision = ++focusRestoreRevision;
-        Qt.callLater(function () {
-            if (revision !== root.focusRestoreRevision || root.opened || root.presenter.windowNotice !== PlayerPresenter.NoNotice)
-                return;
-            root.restoreFocusOnce(revision);
-        });
-    }
-    onClosed: {
-        if (presenter.windowNotice !== PlayerPresenter.NoNotice)
-            presenter.cancelWindowNotice();
-        if (!visible && !opened)
-            restoreFocusOnce(focusRestoreRevision);
+    Component.onCompleted: focusController.synchronizeNotice()
+    WindowNoticeFocus {
+        id: focusController
+        popup: root
+        presenter: root.presenter
+        fallbackFocusItem: root.fallbackFocusItem
     }
 
     Text {
