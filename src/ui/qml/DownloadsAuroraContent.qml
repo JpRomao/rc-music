@@ -264,10 +264,25 @@ ColumnLayout {
         if (!jobsListView.scrollsItself)
             root.panel.revealFocusedItem(jobsListView.currentItem);
     }
-    function cardsPerScreen(): int {
+    // The card a screen away (direction 1 down, -1 up): the farthest one whose top is within a screen of the current
+    // card's top. Measuring the distance between tops, as the view lays the cards out, makes PageUp undo PageDown even
+    // when the cards differ in height. A card not created yet counts as tall as the current one; the move is at least one.
+    function pageTarget(direction: int): int {
+        const current = jobsListView.currentIndex;
         const card = jobsListView.currentItem;
+        if (!card)
+            return current + direction;
         const screen = Math.min(jobsListView.height, root.panel.height - 2 * root.panel.padding);
-        return card ? Math.max(1, Math.floor(screen / (card.height + jobsListView.spacing))) : 1;
+        let index = current;
+        let travelled = 0;
+        while (index + direction >= 0 && index + direction < jobsListView.count) {
+            const passed = jobsListView.itemAtIndex(direction > 0 ? index : index + direction);
+            travelled += (passed ? passed.height : card.height) + jobsListView.spacing;
+            if (travelled > screen)
+                break;
+            index += direction;
+        }
+        return index === current ? current + direction : index;
     }
     // Read with the empty list, which stays a stop: what the filter shows nothing of.
     function emptyListDescription(): string {
@@ -648,10 +663,10 @@ ColumnLayout {
                 root.moveCursor(count - 1);
                 break;
             case Qt.Key_PageUp:
-                root.moveCursor(currentIndex - root.cardsPerScreen());
+                root.moveCursor(root.pageTarget(-1));
                 break;
             case Qt.Key_PageDown:
-                root.moveCursor(currentIndex + root.cardsPerScreen());
+                root.moveCursor(root.pageTarget(1));
                 break;
             case Qt.Key_Menu:
                 root.openCardMenu(currentItem, currentIndex, true);

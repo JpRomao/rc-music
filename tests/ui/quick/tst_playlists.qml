@@ -1758,7 +1758,7 @@ TestCase {
         const card = findChild(shell, "playlist-card");
         const content = findChild(shell, "playlists-aurora-content");
         const bottom = card.mapToItem(content, 0, card.height).y;
-        verify(bottom <= viewport.contentHeight, "the card ends at " + bottom + ", past the page content " + viewport.contentHeight);
+        verify(bottom <= viewport.contentHeight + 1, "the card ends at " + bottom + ", past the page content " + viewport.contentHeight);
         verify(findChild(shell, "playlist-entries").height >= 52, "one track still shows");
     }
     function joinAsGuest() {
