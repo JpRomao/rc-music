@@ -124,6 +124,49 @@ TestCase {
             }
         }
     }
+    Component {
+        id: floatingNoticeHost
+        Window {
+            property alias piece: hosted
+            property alias before: beforeButton
+            property alias after: afterButton
+            width: 480
+            height: 320
+            visible: true
+            color: testCase.contract.canvasColor
+            Column {
+                x: 20
+                y: 20
+                spacing: 12
+                AuroraButton {
+                    id: beforeButton
+                    contract: testCase.contract
+                    controlId: "before-notice"
+                    text: "Antes"
+                }
+                AuroraFloatingNotice {
+                    id: hosted
+                    contract: testCase.contract
+                    controlId: "import-notice"
+                    title: "Procurando"
+                    text: "Adicionados: 1"
+                    busy: true
+                    AuroraButton {
+                        contract: testCase.contract
+                        controlId: "import-notice-cancel"
+                        kind: AuroraButton.Quiet
+                        text: "Cancelar"
+                    }
+                }
+                AuroraButton {
+                    id: afterButton
+                    contract: testCase.contract
+                    controlId: "after-notice"
+                    text: "Depois"
+                }
+            }
+        }
+    }
     function open(component, props) {
         const w = createTemporaryObject(component, testCase);
         verify(w);
@@ -415,6 +458,119 @@ TestCase {
         verify(text.truncated, "the second line ends in an ellipsis");
         compare(text.elide, Text.ElideRight);
         verify(n.Accessible.name.includes(long), "the whole text stays in the accessible name");
+    }
+    function test_floatingNoticeShowsTitleTextBarAndActions() {
+        const n = open(floatingNoticeHost, {});
+        compare(n.objectName, "import-notice");
+        compare(n.Accessible.id, "import-notice");
+        compare(n.Accessible.role, Accessible.StaticText);
+        compare(n.Accessible.name, "Procurando. Adicionados: 1");
+        const title = child(n, "floating-notice-title");
+        verify(title.visible);
+        compare(title.text, "Procurando");
+        compare(title.textFormat, Text.PlainText);
+        const text = child(n, "floating-notice-text");
+        verify(text.visible);
+        compare(text.text, "Adicionados: 1");
+        sameColor(text.color, contract.textSecondaryColor, "texto");
+        verify(child(n, "import-notice-cancel").visible);
+        verify(!child(n, "floating-notice-advice").visible, "o conselho vazio some");
+        const bar = child(n, "import-notice-bar");
+        verify(bar.visible);
+        compare(bar.height, 4);
+        compare(bar.Accessible.role, Accessible.ProgressBar);
+        compare(bar.Accessible.name, "Procurando");
+        compare(n.implicitWidth, 380);
+        sameColor(n.background.color, contract.surfaceRaisedColor, "fundo");
+        compare(n.background.radius, contract.radiusLarge);
+        verify(child(n, "surface-shadow").visible);
+        n.advice = "Escolha outra pasta.";
+        const advice = child(n, "floating-notice-advice");
+        verify(advice.visible);
+        sameColor(advice.color, contract.textPrimaryColor, "conselho");
+        compare(n.Accessible.name, "Procurando. Adicionados: 1. Escolha outra pasta.");
+        n.busy = false;
+        verify(!bar.visible, "sem busca, a barra some");
+        verify(!bar.running);
+    }
+    function test_floatingNoticeBarCanTakeAnotherName() {
+        const n = open(floatingNoticeHost, {
+            barObjectName: "source-import-busy-indicator"
+        });
+        verify(child(n, "source-import-busy-indicator").visible);
+        verify(!findChild(n, "import-notice-bar"));
+    }
+    function test_floatingNoticeBarRunsOnlyWhenAsked() {
+        const n = open(floatingNoticeHost, {
+            running: true
+        });
+        const bar = child(n, "import-notice-bar");
+        const segment = child(bar, "floating-notice-bar-segment");
+        const sweep = child(bar, "floating-notice-bar-sweep");
+        verify(bar.running);
+        verify(sweep.running);
+        // Animation.Infinite is -2, but loops reads back any negative count as -1: both mean forever.
+        verify(sweep.loops < 0, "the sweep loops forever");
+        compare(sweep.duration, 1200);
+        compare(segment.width, bar.width * 0.3);
+        const start = segment.x;
+        tryVerify(() => segment.x !== start, 5000, "o trecho corre");
+        n.running = false;
+        verify(bar.visible, "parada, a barra continua à vista");
+        verify(!bar.running);
+        verify(!sweep.running);
+        compare(segment.x, 0, "parada, o trecho fica no início");
+    }
+    function test_floatingNoticeTones_data() {
+        return [["Warning", AuroraNotice.Warning, "warningColor", true], ["Error", AuroraNotice.Error, "errorColor", true], ["Info", AuroraNotice.Info, "textSecondaryColor", false]].map(r => ({
+                    tag: r[0],
+                    tone: r[1],
+                    color: r[2],
+                    stripe: r[3]
+                }));
+    }
+    function test_floatingNoticeTones(data) {
+        const n = open(floatingNoticeHost, {
+            tone: data.tone
+        });
+        const icon = child(n, "floating-notice-icon");
+        compare(icon.iconName, "folder-open");
+        compare(icon.size, 20);
+        sameColor(icon.color, contract[data.color], "ícone");
+        const stripe = child(n, "floating-notice-stripe");
+        compare(stripe.visible, data.stripe);
+        if (data.stripe)
+            sameColor(stripe.color, contract[data.color], "traço");
+    }
+    function test_floatingNoticeHighContrast() {
+        const n = open(floatingNoticeHost, {});
+        const bar = child(n, "import-notice-bar");
+        const segment = child(bar, "floating-notice-bar-segment");
+        sameColor(bar.color, contract.dividerColor, "trilho");
+        sameColor(segment.color, contract.accentColor, "trecho");
+        driver.setHighContrast(true, false);
+        sameColor(n.background.color, contract.canvasColor, "fundo");
+        compare(n.background.border.width, 2);
+        sameColor(n.background.border.color, contract.textPrimaryColor, "borda");
+        verify(!child(n, "surface-shadow").visible, "sem sombra");
+        sameColor(bar.color, contract.canvasColor, "trilho");
+        compare(bar.border.width, 1);
+        sameColor(bar.border.color, contract.textPrimaryColor, "contorno do trilho");
+        sameColor(segment.color, contract.accentColor, "trecho");
+        verify(!Qt.colorEqual(segment.color, bar.color), "o trecho se distingue do trilho");
+    }
+    function test_floatingNoticeIsNotATabFence() {
+        const n = open(floatingNoticeHost, {});
+        const w = n.Window.window;
+        const inside = child(n, "import-notice-cancel");
+        w.before.forceActiveFocus(Qt.TabFocusReason);
+        verify(w.before.activeFocus);
+        keyClick(Qt.Key_Tab);
+        verify(inside.activeFocus, "o Tab entra no botão do aviso");
+        keyClick(Qt.Key_Tab);
+        verify(w.after.activeFocus, "e sai para o botão seguinte");
+        keyClick(Qt.Key_Backtab);
+        verify(inside.activeFocus, "o Shift+Tab volta ao aviso");
     }
     function xIn(item, target) {
         return target.mapToItem(item, 0, 0).x;

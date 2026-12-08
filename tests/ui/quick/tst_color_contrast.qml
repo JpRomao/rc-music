@@ -51,6 +51,17 @@ TestCase {
         }
     }
 
+    // A floating notice with its bar shown and still, on the product contract.
+    Component {
+        id: floatingNoticeComponent
+        AuroraFloatingNotice {
+            contract: testProductUiContract // qmllint disable unqualified
+            controlId: "contrast-floating-notice"
+            title: "Procurando"
+            busy: true
+        }
+    }
+
     Component {
         id: primaryActionComponent
         AccessibleActionButton {
@@ -1579,6 +1590,27 @@ TestCase {
         verify(!findChild(list.rowAt(0), "choice-radio-dot").visible, "the first row is not chosen");
         const ground = composite(Qt.color(aurora.surfaceRaisedColor), Qt.darker(aurora.canvasColor, 1), 1);
         verifyContrast(Qt.color(ring.border.color), ground, 3, "unchosen radio ring on surfaceRaisedColor, " + data.tag);
+    }
+
+    function test_floatingNoticeBarSegmentKeepsContrast_data() {
+        return themes();
+    }
+    // The moving segment is all an indeterminate bar shows: 3:1 on its track, laid over the raised surface.
+    function test_floatingNoticeBarSegmentKeepsContrast(data) {
+        driver.setSystemAppearance(data.dark, true);
+        const aurora = testProductUiContract; // qmllint disable unqualified
+        tryCompare(aurora, "darkTheme", data.dark);
+        compare(aurora.highContrast, false);
+        const notice = createTemporaryObject(floatingNoticeComponent, shell.contentItem);
+        verify(notice);
+        verify(Qt.colorEqual(notice.background.color, aurora.surfaceRaisedColor), "the notice is a raised surface");
+        const bar = findChild(notice, "contrast-floating-notice-bar");
+        verify(bar && bar.visible, "the bar shows while busy");
+        const segment = findChild(bar, "floating-notice-bar-segment");
+        verify(segment && segment.visible, "the bar draws its segment");
+        const surface = composite(Qt.color(notice.background.color), Qt.darker(aurora.canvasColor, 1), 1);
+        const track = composite(Qt.color(bar.color), surface, 1);
+        verifyContrast(Qt.color(segment.color), track, 3, "bar segment on its track, " + data.tag);
     }
 
     function test_activityCardInksKeepContrast_data() {
