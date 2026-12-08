@@ -334,9 +334,7 @@ Popup {
                     controlId: "details-file-size"
                     label: labels.fileSize
                     valueKnown: root.presenter.hasDetailsFileSize
-                    valueText: root.presenter.hasDetailsFileSize ? detailsFormat.formatText(labels.bytesValue, {
-                        value: detailsFormat.formatInteger(root.presenter.detailsFileSizeBytesText)
-                    }) : ""
+                    valueText: root.presenter.hasDetailsFileSize ? detailsFormat.formatFileSize(root.presenter.detailsFileSizeBytesText) : ""
                 }
                 TrackDetailsField {
                     Layout.fillWidth: true
@@ -427,9 +425,7 @@ Popup {
                     controlId: "details-bitrate"
                     label: labels.bitrate
                     valueKnown: root.presenter.hasDetailsBitrate
-                    valueText: root.presenter.hasDetailsBitrate ? detailsFormat.formatText(labels.kilobitsPerSecondValue, {
-                        value: detailsFormat.formatInteger(Math.round(Number(root.presenter.detailsBitrateBps) / 1000))
-                    }) : ""
+                    valueText: root.presenter.hasDetailsBitrate ? detailsFormat.formatBitrate(root.presenter.detailsBitrateBps) : ""
                 }
                 TrackDetailsField {
                     Layout.fillWidth: true
@@ -437,9 +433,7 @@ Popup {
                     controlId: "details-sample-rate"
                     label: labels.sampleRate
                     valueKnown: root.presenter.hasDetailsSampleRate
-                    valueText: root.presenter.hasDetailsSampleRate ? detailsFormat.formatText(labels.hertzValue, {
-                        value: detailsFormat.formatInteger(root.presenter.detailsSampleRateHz)
-                    }) : ""
+                    valueText: root.presenter.hasDetailsSampleRate ? detailsFormat.formatSampleRate(root.presenter.detailsSampleRateHz) : ""
                 }
                 TrackDetailsField {
                     Layout.fillWidth: true
@@ -455,9 +449,7 @@ Popup {
                     controlId: "details-bit-depth"
                     label: labels.bitDepth
                     valueKnown: root.presenter.hasDetailsBitDepth
-                    valueText: root.presenter.hasDetailsBitDepth ? detailsFormat.formatText(labels.bitsValue, {
-                        value: detailsFormat.formatInteger(root.presenter.detailsBitDepth)
-                    }) : ""
+                    valueText: root.presenter.hasDetailsBitDepth ? detailsFormat.formatBitDepth(root.presenter.detailsBitDepth) : ""
                 }
 
                 Rectangle {

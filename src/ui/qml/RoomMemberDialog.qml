@@ -47,6 +47,7 @@ AuroraDialog {
     }
     function reload() {
         person = available && fingerprint.length > 0 ? room.person(fingerprint) : ({});
+        // The choice writes currentIndex itself and breaks the binding, so bind it again to follow the room.
         roleChoice.currentIndex = Qt.binding(() => dialog.roleIndex);
     }
     // overrides: -1 as the role, 1 allowed, 0 denied <-> choices 0, 1, 2.

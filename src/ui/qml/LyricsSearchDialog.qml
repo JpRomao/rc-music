@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import MusicPlayer.M0
+import "LyricsRecordingRows.js" as LyricsRecordingRows
 
 // The LRCLIB search of the lyrics panel. The panel owns the focus routing when it closes: it reads the target,
 // then calls releaseTarget().
@@ -140,38 +141,17 @@ AuroraDialog {
         saveRequested = false;
     }
 
-    // One row of the recordings list: title, artist and album; the time on the right; chips for the synchronized
-    // formats, a duration more than 3 s away from the query, and an instrumental recording.
+    // One row of the recordings list, built by the shared helper (see LyricsRecordingRows.js).
     function recordingRow(recording, index) {
-        const chips = [];
-        if ((recording.formats ?? []).some(format => format.synchronized === true))
-            chips.push({
-                text: lyricsText.syncedChip,
-                tone: AuroraChip.Neutral
-            });
-        let time = "";
-        const seconds = Math.round((recording.durationMs ?? 0) / 1000);
-        if (seconds > 0) {
-            time = lyricsText.recordingTime.arg(Math.floor(seconds / 60)).arg(String(seconds % 60).padStart(2, "0"));
-            if (queryDuration > 0 && Math.abs(seconds - queryDuration) > 3)
-                chips.push({
-                    text: lyricsText.differentDuration,
-                    tone: AuroraChip.Warning
-                });
-        }
-        if (recording.instrumental)
-            chips.push({
-                text: lyricsText.instrumental,
-                tone: AuroraChip.Neutral
-            });
-        return {
-            key: String(index),
-            title: [recording.title, recording.artist, recording.album].filter(value => !!value).join(" · "),
-            detail: "",
-            chips: chips,
-            trailingText: time,
-            hasMore: false
-        };
+        return LyricsRecordingRows.recordingRow(recording, index, queryDuration, {
+            synced: lyricsText.syncedChip,
+            time: lyricsText.recordingTime,
+            differentDuration: lyricsText.differentDuration,
+            instrumental: lyricsText.instrumental
+        }, {
+            neutral: AuroraChip.Neutral,
+            warning: AuroraChip.Warning
+        });
     }
 
     // What is still missing before the recording can be used or saved.

@@ -37,6 +37,30 @@ QtObject {
         return hours > 0 ? hours + ":" + twoDigits(minutes) + ":" + twoDigits(seconds) : twoDigits(minutes) + ":" + twoDigits(seconds);
     }
 
+    function formatBitrate(bitsPerSecond) {
+        return formatText(labels.kilobitsPerSecondValue, {
+            value: formatInteger(Math.round(Number(bitsPerSecond) / 1000))
+        });
+    }
+
+    function formatSampleRate(hertz) {
+        return formatText(labels.hertzValue, {
+            value: formatInteger(hertz)
+        });
+    }
+
+    function formatBitDepth(bits) {
+        return formatText(labels.bitsValue, {
+            value: formatInteger(bits)
+        });
+    }
+
+    function formatFileSize(bytesText) {
+        return formatText(labels.bytesValue, {
+            value: formatInteger(bytesText)
+        });
+    }
+
     function metadataFieldName(field) {
         switch (field) {
         case "title":

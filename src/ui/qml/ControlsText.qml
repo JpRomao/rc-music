@@ -10,14 +10,14 @@ QtObject {
     function toolTip(name: string, description: string): string {
         if (description.length === 0)
             return name;
-        return qsTr("%1 — %2").arg(name).arg(description);
+        return navigation.fillTwo(qsTr("%1 — %2"), name, description);
     }
 
     // Nome acessivel de um aviso: titulo e texto, quando existem os dois.
     function noticeName(title: string, text: string): string {
         if (title.length === 0 || text.length === 0)
             return title + text;
-        return qsTr("%1. %2").arg(title).arg(text);
+        return navigation.fillTwo(qsTr("%1. %2"), title, text);
     }
 
     // Two sentences in one description: the failure first, then what the action does. fillTwo fills both in one

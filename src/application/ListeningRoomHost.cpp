@@ -726,9 +726,7 @@ std::optional<IntentRejection> ListeningRoomHost::apply(const RoomIntent& intent
             player_.move(LocalQueueOccurrenceId{intent.item_id}, static_cast<std::size_t>(local - items.begin())));
     }
     case RoomIntentKind::AddItems: {
-        // Uploads go through startUpload (onIntent). authorize already checked the room left in the queue.
-        if (intent.uploaded)
-            return IntentRejection::InvalidArgument;
+        // Uploads never get here: onIntent hands them to startUpload. authorize already checked the room left in the queue.
         std::vector<std::filesystem::path> sources;
         for (const auto id : intent.catalog_entry_ids) {
             const auto found = catalog_sources_.find(id);

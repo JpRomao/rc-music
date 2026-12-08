@@ -676,7 +676,7 @@ AuroraDialog {
         visible: root.recoveryShown
         tone: AuroraNotice.Warning
         text: root.statusText
-        primaryActionText: root.retryShown ? lyricsText.trySave : root.reloadText
+        primaryActionText: root.retryShown ? lyricsText.retrySave : root.reloadText
         secondaryActionText: root.retryShown ? root.reloadText : ""
         primaryButton.enabled: root.canReload
         secondaryButton.enabled: root.canReload

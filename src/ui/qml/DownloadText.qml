@@ -71,7 +71,9 @@ QtObject {
         return navigation.fillTwo(actionFor, title, action);
     }
     function destinationsLine(places) {
-        return places.reduce((line, place) => navigation.fillTwo(destinationsPair, line, place));
+        if (places.length === 0)
+            return "";
+        return places.slice(1).reduce((line, place) => navigation.fillTwo(destinationsPair, line, place), places[0]);
     }
     // What the information dialog says about the last copy (DownloadInformationDialog.CopyState).
     function copyFeedback(state: int): string {

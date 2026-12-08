@@ -96,6 +96,7 @@ AuroraDialog {
     function setInitialRole(index: int) {
         if (available && room.setInitialRole(initialChoice.valueAt(index)))
             say("");
+        // The choice writes currentIndex itself and breaks the binding, so bind it again to follow the room.
         initialChoice.currentIndex = Qt.binding(() => dialog.initialIndex);
     }
     function createRole() {

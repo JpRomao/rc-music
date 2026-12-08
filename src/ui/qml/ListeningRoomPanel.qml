@@ -167,21 +167,21 @@ PageSurface {
         rolesDialog.opener = opener;
         rolesDialog.open();
     }
-    function memberPresent(fingerprint: string): bool {
+    // The people in the room now, as the watcher holds them.
+    function watchedMembers(): var {
+        const members = [];
         for (let index = 0; index < membersWatch.count; ++index) {
             const member = membersWatch.objectAt(index) as RoomMember;
-            if (member && member.fingerprint === fingerprint)
-                return true;
+            if (member)
+                members.push(member);
         }
-        return false;
+        return members;
+    }
+    function memberPresent(fingerprint: string): bool {
+        return watchedMembers().some(member => member.fingerprint === fingerprint);
     }
     function memberFor(fingerprint: string): RoomMember {
-        for (let index = 0; index < membersWatch.count; ++index) {
-            const member = membersWatch.objectAt(index) as RoomMember;
-            if (member && member.fingerprint === fingerprint)
-                return member;
-        }
-        return null;
+        return watchedMembers().find(member => member.fingerprint === fingerprint) ?? null;
     }
     // The ⋯ of a person in the rows shown now: the rows are rebuilt whenever someone comes or goes.
     function memberActionsFor(fingerprint: string): Item {
@@ -205,13 +205,7 @@ PageSurface {
         closeConfirmation.close();
     }
     function rememberMemberOrder() {
-        const order = [];
-        for (let index = 0; index < membersWatch.count; ++index) {
-            const member = membersWatch.objectAt(index) as RoomMember;
-            if (member && !member.isHost && !member.isSelf)
-                order.push(member.fingerprint);
-        }
-        memberOrder = order;
+        memberOrder = watchedMembers().filter(member => !member.isHost && !member.isSelf).map(member => member.fingerprint);
     }
     function openMemberDialog(fingerprint: string, nickname: string, opener: Item) {
         if (!available || role !== 1)

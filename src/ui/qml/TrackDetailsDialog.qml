@@ -332,18 +332,14 @@ AuroraDialog {
                 controlId: "details-bitrate"
                 label: detailsLabels.bitrate
                 valueKnown: root.presenter.hasDetailsBitrate
-                valueText: root.presenter.hasDetailsBitrate ? detailsFormat.formatText(detailsLabels.kilobitsPerSecondValue, {
-                    value: detailsFormat.formatInteger(Math.round(Number(root.presenter.detailsBitrateBps) / 1000))
-                }) : ""
+                valueText: root.presenter.hasDetailsBitrate ? detailsFormat.formatBitrate(root.presenter.detailsBitrateBps) : ""
             }
             DetailsField {
                 contract: root.contract
                 controlId: "details-sample-rate"
                 label: detailsLabels.sampleRate
                 valueKnown: root.presenter.hasDetailsSampleRate
-                valueText: root.presenter.hasDetailsSampleRate ? detailsFormat.formatText(detailsLabels.hertzValue, {
-                    value: detailsFormat.formatInteger(root.presenter.detailsSampleRateHz)
-                }) : ""
+                valueText: root.presenter.hasDetailsSampleRate ? detailsFormat.formatSampleRate(root.presenter.detailsSampleRateHz) : ""
             }
             DetailsField {
                 contract: root.contract
@@ -357,9 +353,7 @@ AuroraDialog {
                 controlId: "details-bit-depth"
                 label: detailsLabels.bitDepth
                 valueKnown: root.presenter.hasDetailsBitDepth
-                valueText: root.presenter.hasDetailsBitDepth ? detailsFormat.formatText(detailsLabels.bitsValue, {
-                    value: detailsFormat.formatInteger(root.presenter.detailsBitDepth)
-                }) : ""
+                valueText: root.presenter.hasDetailsBitDepth ? detailsFormat.formatBitDepth(root.presenter.detailsBitDepth) : ""
             }
         }
 
@@ -382,9 +376,7 @@ AuroraDialog {
                 controlId: "details-file-size"
                 label: detailsLabels.fileSize
                 valueKnown: root.presenter.hasDetailsFileSize
-                valueText: root.presenter.hasDetailsFileSize ? detailsFormat.formatText(detailsLabels.bytesValue, {
-                    value: detailsFormat.formatInteger(root.presenter.detailsFileSizeBytesText)
-                }) : ""
+                valueText: root.presenter.hasDetailsFileSize ? detailsFormat.formatFileSize(root.presenter.detailsFileSizeBytesText) : ""
             }
             DetailsField {
                 contract: root.contract

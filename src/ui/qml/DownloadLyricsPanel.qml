@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import MusicPlayer.M0
+import "LyricsRecordingRows.js" as LyricsRecordingRows
 
 // A letra de uma faixa baixada: busca, resultados em lista, colar e o lote do Letras. O × só fecha a prévia, sem
 // concluir a revisão; quem abriu recebe o foco de volta pelo restoreFocusItem.
@@ -162,41 +163,26 @@ AuroraDialog {
             hasMore: false
         };
     }
-    // Uma linha dos outros resultados: título, artista e álbum; o tempo à direita; selos para os formatos
-    // sincronizados e a gravação instrumental. O download não tem duração com que comparar.
+    // One row of the other results, built by the shared helper (see LyricsRecordingRows.js); the download has no query duration.
     function recordingRow(candidate) {
-        const chips = [];
-        if ((candidate.formats ?? []).some(format => format.synchronized === true))
-            chips.push({
-                text: lyricsText.syncedChip,
-                tone: AuroraChip.Neutral
-            });
-        if (candidate.instrumental)
-            chips.push({
-                text: lyricsText.instrumental,
-                tone: AuroraChip.Neutral
-            });
-        let time = "";
-        const seconds = Math.round((candidate.durationMs ?? 0) / 1000);
-        if (seconds > 0)
-            time = lyricsText.recordingTime.arg(Math.floor(seconds / 60)).arg(String(seconds % 60).padStart(2, "0"));
-        return {
-            key: String(candidate.id),
-            title: [candidate.title, candidate.artist, candidate.album].filter(value => !!value).join(" · "),
-            detail: "",
-            chips: chips,
-            trailingText: time,
-            hasMore: false
-        };
+        return LyricsRecordingRows.recordingRow(candidate, candidate.id, 0, {
+            synced: lyricsText.syncedChip,
+            time: lyricsText.recordingTime,
+            differentDuration: lyricsText.differentDuration,
+            instrumental: lyricsText.instrumental
+        }, {
+            neutral: AuroraChip.Neutral,
+            warning: AuroraChip.Warning
+        });
     }
     // O que ainda falta escolher antes da prévia e de salvar o outro resultado.
     function nextRecordingChoiceText() {
         if (!recordingMode || recordingRows.length === 0)
             return "";
         if (selectedRecording === null)
-            return lyricsText.selectRecording;
+            return lyricsText.chooseRecording;
         if (selectedFormats.length > 0 && selectedRecordingFormat < 0)
-            return lyricsText.selectFormat;
+            return lyricsText.chooseFormat;
         return "";
     }
     function togglePaste() {
@@ -353,8 +339,8 @@ AuroraDialog {
         visible: root.recoveryShown
         tone: AuroraNotice.Warning
         text: root.requestCurrent ? root.requestOwner.statusText : ""
-        primaryActionText: root.retrySaveShown ? lyricsText.retryKeep : lyricsText.discardAttempt
-        secondaryActionText: root.retrySaveShown && root.discardShown ? lyricsText.discardAttempt : ""
+        primaryActionText: root.retrySaveShown ? lyricsText.retrySave : lyricsText.abandonChange
+        secondaryActionText: root.retrySaveShown && root.discardShown ? lyricsText.abandonChange : ""
         primaryButton.enabled: root.actionsCurrent && (root.retrySaveShown ? !root.requestOwner.busy && root.requestOwner.canRetrySave === true : root.discardShown)
         secondaryButton.enabled: root.actionsCurrent
         onPrimaryTriggered: {
@@ -690,14 +676,14 @@ AuroraDialog {
         contract: root.contract
         secondary: true
         width: parent ? parent.width : implicitWidth
-        text: lyricsText.pastedLyricsOrLrc
+        text: lyricsText.lyricsOrLrc
         visible: root.pasteMode
     }
     AuroraTextArea {
         id: pastedField
         contract: root.contract
         controlId: "download-lyrics-pasted-content"
-        label: lyricsText.pastedLyricsOrLrc
+        label: lyricsText.lyricsOrLrc
         width: parent ? parent.width : implicitWidth
         visibleLines: 8
         wraps: true
@@ -804,14 +790,14 @@ AuroraDialog {
         AuroraFieldLabel {
             contract: root.contract
             secondary: true
-            text: lyricsText.versionKind
+            text: lyricsText.versionType
         }
         AuroraSelect {
             id: kindField
             Layout.fillWidth: true
             contract: root.contract
             controlId: "download-lyrics-kind"
-            label: lyricsText.versionKind
+            label: lyricsText.versionType
             model: [lyricsText.original, lyricsText.romanized, lyricsText.translation]
             currentIndex: -1
             displayText: currentIndex < 0 ? lyricsText.selectKind : currentText
@@ -887,7 +873,7 @@ AuroraDialog {
             contract: root.contract
             controlId: "download-lyrics-save"
             kind: root.saveReady && !root.recoveryShown ? AuroraButton.Primary : AuroraButton.Tonal
-            text: root.pasteMode && root.stagedVersions.length > 0 ? lyricsText.keepVersions : lyricsText.keepAsNew
+            text: root.pasteMode && root.stagedVersions.length > 0 ? lyricsText.keepVersions : lyricsText.saveAsNew
             enabled: root.saveReady
             onClicked: root.saveVersion()
         }
@@ -899,7 +885,7 @@ AuroraDialog {
         contract: root.contract
         controlId: "download-lyrics-discard-confirmation"
         destructive: true
-        question: lyricsText.confirmDiscardAttempt
+        question: lyricsText.abandonPending
         consequence: lyricsText.discardAttemptAdvice
         confirmText: lyricsText.abandon
         confirmEnabled: discardConfirmation.opened && root.discardTargetCurrent && !root.discardRevoked
