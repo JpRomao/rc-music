@@ -531,6 +531,70 @@ TestCase {
         compare(stateLayer.height, stateHeightBeforeImport);
     }
 
+    // The card and the preference band at the minimum window. The card may sit over the band's actions until it is
+    // closed (recorded in docs/ui-tests.md); this row only pins what must stay true.
+    function test_cardWithTheBandStaysReachableAtTheMinimumWindow() {
+        shell.width = 720;
+        shell.height = 520;
+        tryCompare(shell.contentItem, "width", 720);
+        tryCompare(shell.contentItem, "height", 520);
+        seedQueue(["C:/Música/Primeira.mp3"]);
+        tryCompare(testLocalPlayerPresenter, "sourceImportState", PlayerPresenter.Idle); // qmllint disable unqualified
+        shell.lyrics = fakeLyrics;
+        tryVerify(function () {
+            return findChild(shell, "lyrics-panel").lineVisible;
+        });
+        // The test harness has no persistence warning to raise; the band's input stands in for the presenter's.
+        const band = findChild(shell, "preference-persistence-notice");
+        band.warningScope = PlayerPresenter.PreferencePersistence;
+        band.warning = PlayerPresenter.SaveFailed;
+        tryVerify(function () {
+            return band.visible && band.height > 0;
+        });
+        const center = Qt.point(shell.width / 2, shell.height / 2);
+        compare(beginUrlDragAt(center, ["C:/Música/Discografia"]), Qt.CopyAction);
+        compare(dropAt(center), Qt.CopyAction);
+        tryCompare(testLocalPlayerPresenter, "sourceImportState", PlayerPresenter.Discovering); // qmllint disable unqualified
+        completeSource(1, 0, 1);
+        tryCompare(testLocalPlayerPresenter, "sourceImportState", PlayerPresenter.CompletedWithIssues); // qmllint disable unqualified
+        const card = findChild(shell, "source-import-status");
+        const dismiss = findChild(shell, "source-import-dismiss");
+        tryVerify(function () {
+            return card.visible && card.height > 0 && dismiss.visible && dismiss.enabled;
+        });
+        verify(waitForPolish(shell));
+        verify(band.visible, "the band stays up under the card");
+
+        const topLeft = card.mapToItem(shell.contentItem, 0, 0);
+        verify(topLeft.x >= 0 && topLeft.y >= 0 && topLeft.x + card.width <= shell.width && topLeft.y + card.height <= shell.height, "the card is inside the window");
+        // Fechar answers the pointer, so nothing above it takes the hover.
+        const dismissCenter = dismiss.mapToItem(shell.contentItem, dismiss.width / 2, dismiss.height / 2);
+        mouseMove(shell.contentItem, 1, 1);
+        mouseMove(shell.contentItem, dismissCenter.x, dismissCenter.y);
+        tryVerify(function () {
+            return dismiss.hovered;
+        }, 2000, "Fechar is reachable under the pointer");
+        mouseClick(shell.contentItem, dismissCenter.x, dismissCenter.y);
+        tryCompare(testLocalPlayerPresenter, "sourceImportState", PlayerPresenter.Idle); // qmllint disable unqualified
+        tryVerify(function () {
+            return !card.visible;
+        });
+
+        // With the card gone, nothing above the band covers its actions.
+        verify(waitForPolish(shell));
+        for (const name of ["preference-persistence-notice-primary", "preference-persistence-notice-secondary"]) {
+            const button = findChild(shell, name);
+            verify(button && button.visible, name + " is shown");
+            const buttonCenter = button.mapToItem(shell.contentItem, button.width / 2, button.height / 2);
+            verify(buttonCenter.x >= 0 && buttonCenter.y >= 0 && buttonCenter.x <= shell.width && buttonCenter.y <= shell.height, name + " is inside the window");
+            mouseMove(shell.contentItem, 1, 1);
+            mouseMove(shell.contentItem, buttonCenter.x, buttonCenter.y);
+            tryVerify(function () {
+                return button.hovered;
+            }, 2000, name + " is reachable under the pointer");
+        }
+    }
+
     function test_summaryTitleAndActionsFitInTheCard_data() {
         return [
             {

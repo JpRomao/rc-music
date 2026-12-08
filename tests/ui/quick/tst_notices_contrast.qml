@@ -154,6 +154,9 @@ TestCase {
             return testCase.capturesSettled(testCase.shell.contentItem.parent);
         }, 2000, "the views and scroll bars stopped moving");
         verify(waitForPolish(shell));
+        const noticeItem = findChild(shell, data.scene === "faixa" ? "preference-persistence-notice" : "source-import-status");
+        const topLeft = noticeItem.mapToItem(shell.contentItem, 0, 0);
+        verify(topLeft.x >= 0 && topLeft.y >= 0 && topLeft.x + noticeItem.width <= 1440 && topLeft.y + noticeItem.height <= 900, "the notice is inside the window");
         shell.update();
         verify(waitForRendering(shell.contentItem));
         const image = grabImage(shell.contentItem);
