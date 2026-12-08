@@ -229,6 +229,14 @@ TestCase {
         }
     }
     Component {
+        id: invisibleLeadingComponent
+        Item {
+            visible: false
+            implicitWidth: 96
+            implicitHeight: 96
+        }
+    }
+    Component {
         id: confirmHostComponent
         Window {
             id: host
@@ -473,6 +481,25 @@ TestCase {
         compare(title.font.pixelSize, contract.typeSection);
         compare(child(h.dialog, "dialog-header").height, Math.max(20 + title.height + 8, 12 + close.height), context + ": altura do cabeçalho");
         compare(title.mapToItem(h.dialog.contentItem, 0, 0).x, h.dialog.margin, context + ": título na margem");
+    }
+    function test_dialogWithoutLeadingReservesNoSpace() {
+        const plain = openDialog();
+        const plainTitle = child(plain.dialog, "dialog-title");
+        const edge = plainTitle.mapToItem(plain.dialog.contentItem, 0, 0).x;
+        compare(edge, plain.dialog.margin, "title on the padding edge");
+        plain.dialog.close();
+        tryVerify(() => !plain.dialog.visible);
+
+        const h = createTemporaryObject(hostComponent, testCase);
+        verify(h);
+        verify(waitForRendering(h.contentItem));
+        const ghost = createTemporaryObject(invisibleLeadingComponent, testCase);
+        verify(ghost);
+        h.dialog.headerLeading = [ghost];
+        h.dialog.open();
+        tryVerify(() => h.dialog.opened);
+        const title = child(h.dialog, "dialog-title");
+        compare(title.mapToItem(h.dialog.contentItem, 0, 0).x, edge, "an invisible leading item reserves nothing");
     }
     function test_dialogHeaderCarriesEyebrowSubtitleAndLeadingItem() {
         const plain = openDialog();

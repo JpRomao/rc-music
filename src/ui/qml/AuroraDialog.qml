@@ -164,29 +164,33 @@ Dialog {
 
         RowLayout {
             objectName: "dialog-header"
-            spacing: 8
+            // The gaps live in the margins below: a visible slot with nothing in it would still take a spacing.
+            spacing: 0
             Layout.fillWidth: true
 
             Item {
                 id: leadingSlot
-                visible: children.length > 0
+                // Only a shown child gives the slot its size, so an invisible one reserves nothing.
+                readonly property bool shown: visibleChildren.length > 0
                 implicitWidth: childrenRect.width
                 implicitHeight: childrenRect.height
+                Layout.preferredWidth: shown ? implicitWidth : 0
+                Layout.preferredHeight: shown ? implicitHeight : 0
                 Layout.alignment: Qt.AlignTop
-                Layout.leftMargin: dialog.margin
-                Layout.topMargin: 20
-                Layout.bottomMargin: 8
-                Layout.rightMargin: 8
+                Layout.leftMargin: shown ? dialog.margin : 0
+                Layout.topMargin: shown ? 20 : 0
+                Layout.bottomMargin: shown ? 8 : 0
+                Layout.rightMargin: shown ? 16 : 0
             }
 
             ColumnLayout {
                 spacing: 4
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignTop
-                Layout.leftMargin: leadingSlot.visible ? 0 : dialog.margin
+                Layout.leftMargin: leadingSlot.shown ? 0 : dialog.margin
                 Layout.topMargin: 20
                 Layout.bottomMargin: 8
-                Layout.rightMargin: dialog.closable ? 0 : dialog.margin
+                Layout.rightMargin: dialog.closable ? 8 : dialog.margin
 
                 Text {
                     objectName: "dialog-eyebrow"

@@ -77,6 +77,46 @@ TestCase {
         driver.setSystemAppearance(false, false);
     }
 
+    Component {
+        id: scrollHostComponent
+        Window {
+            property alias bar: hostedBar
+            property alias flick: hostedFlick
+            width: 200
+            height: 200
+            visible: true
+            Flickable {
+                id: hostedFlick
+                anchors.fill: parent
+                contentWidth: width
+                contentHeight: 100
+                ScrollBar.vertical: AccessibleScrollBar {
+                    id: hostedBar
+                    contract: testCase.contract
+                }
+            }
+        }
+    }
+
+    // In high contrast the bar draws a track and a thumb; with nothing to scroll (size 1) it draws neither.
+    function test_highContrastScrollBarOnlyWhenScrollable() {
+        driver.setHighContrast(true, false);
+        const host = createTemporaryObject(scrollHostComponent, testCase);
+        verify(host);
+        const bar = host.bar;
+        bar.policy = ScrollBar.AlwaysOn;
+        verify(waitForRendering(host.contentItem));
+        verify(bar.size >= 1, "the content fits: " + bar.size);
+        compare(bar.contentItem.opacity, 0, "no thumb when nothing scrolls");
+        verify(!bar.background.visible, "no track when nothing scrolls");
+        host.flick.contentHeight = 1000;
+        tryVerify(function () {
+            return bar.size < 1;
+        });
+        compare(bar.contentItem.opacity, 1, "the thumb shows when it scrolls");
+        verify(bar.background.visible, "the track shows when it scrolls");
+    }
+
     function test_detailsScrollingKeepsItsVisibleThumbContrasting_data() {
         return [
             {

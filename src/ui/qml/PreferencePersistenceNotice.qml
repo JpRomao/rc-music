@@ -19,7 +19,7 @@ FocusScope {
     property bool actionOwnedFocus: false
     property bool focusRestorePending: false
     property int focusTransferRevision: 0
-    readonly property bool replacementConfirmationOpen: replacementConfirmation.opened
+    readonly property bool replacementConfirmationOpen: replacementConfirmation.visible || replacementConfirmation.opened
     readonly property bool dismissAvailable: warning === M0.PlayerPresenter.RecoveredFromBackup || warning === M0.PlayerPresenter.UsingDefaults
     readonly property bool retryAvailable: warning === M0.PlayerPresenter.SaveFailed
     readonly property bool replacementAvailable: warning === M0.PlayerPresenter.FutureVersion
@@ -203,17 +203,6 @@ FocusScope {
         });
     }
 
-    // The band's second button, which shows the warning's action next to the review.
-    function secondaryButton() {
-        const row = band.primaryButton.parent;
-        for (let index = 0; index < row.children.length; ++index) {
-            const child = row.children[index];
-            if (child !== band.primaryButton && child.visible && child.text === band.secondaryActionText)
-                return child;
-        }
-        return null;
-    }
-
     function triggerWarningAction(opener) {
         if (dismissAvailable)
             dismissRequested();
@@ -335,7 +324,7 @@ FocusScope {
             else
                 root.triggerWarningAction(band.primaryButton);
         }
-        onSecondaryTriggered: root.triggerWarningAction(root.secondaryButton())
+        onSecondaryTriggered: root.triggerWarningAction(band.secondaryButton)
     }
 
     AuroraConfirmDialog {

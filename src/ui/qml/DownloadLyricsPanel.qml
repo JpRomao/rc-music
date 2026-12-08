@@ -356,13 +356,14 @@ AuroraDialog {
         primaryActionText: root.retrySaveShown ? lyricsText.retryKeep : lyricsText.discardAttempt
         secondaryActionText: root.retrySaveShown && root.discardShown ? lyricsText.discardAttempt : ""
         primaryButton.enabled: root.actionsCurrent && (root.retrySaveShown ? !root.requestOwner.busy && root.requestOwner.canRetrySave === true : root.discardShown)
+        secondaryButton.enabled: root.actionsCurrent
         onPrimaryTriggered: {
             if (root.retrySaveShown)
                 root.retrySave();
             else
                 root.openDiscardConfirmation(recoveryNotice.primaryButton);
         }
-        // O botão secundário não é exposto pelo aviso: quem abriu é quem tinha o foco.
+        // The secondary action has no single opener to give the focus back to: it takes the focus holder.
         onSecondaryTriggered: {
             if (root.retrySaveShown && root.discardShown)
                 root.openDiscardConfirmation(null);

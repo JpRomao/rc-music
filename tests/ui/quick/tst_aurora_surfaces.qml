@@ -208,6 +208,33 @@ TestCase {
         sameColor(n.background.color, contract.canvasColor, "fundo");
         compare(n.background.border.width, 2);
     }
+    function test_noticeExposesSecondaryButton() {
+        const n = open(noticeHost, {
+            title: "Aviso",
+            text: "Texto.",
+            primaryActionText: "Um",
+            secondaryActionText: "Dois"
+        });
+        verify(n.secondaryButton, "secondaryButton exists");
+        compare(n.secondaryButton.text, "Dois");
+        compare(n.secondaryButton, child(n, "settings-notice-secondary"));
+        verify(n.secondaryButton.enabled);
+        n.secondaryButton.enabled = false;
+        verify(!n.secondaryButton.enabled, "follows enabled");
+        n.secondaryActionText = "";
+        verify(!n.secondaryButton.visible, "no text, no button");
+    }
+    function test_floatingNoticeWithoutActionsHasNoEmptyRow() {
+        const n = open(floatingNoticeHost, {});
+        const actions = findChild(n, "import-notice-cancel").parent;
+        verify(actions.visible, "with an action the row shows");
+        const withActions = n.implicitHeight;
+        findChild(n, "import-notice-cancel").destroy();
+        verify(waitForPolish(n));
+        tryVerify(() => actions.children.length === 0);
+        verify(!actions.visible, "no actions, no row");
+        tryVerify(() => n.implicitHeight < withActions, 1000, "the emptied row takes no height: " + n.implicitHeight + " vs " + withActions);
+    }
     function test_noticeActionsEmit() {
         const n = open(noticeHost, {
             title: "Aviso",

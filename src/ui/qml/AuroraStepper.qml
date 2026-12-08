@@ -59,7 +59,8 @@ SpinBox {
         readOnly: !control.editable
         // Not typed into, the text is no Tab stop of its own: the stepper is one stop either way.
         activeFocusOnTab: control.editable
-        inputMethodHints: Qt.ImhFormattedNumbersOnly
+        // The validator takes the catalog text around the number, so numbers are only preferred, not enforced.
+        inputMethodHints: Qt.ImhPreferNumbers
         // Um número só, com sinal opcional, cercado do texto sem dígitos do catálogo: o texto mostrado volta a ser aceito.
         validator: RegularExpressionValidator {
             regularExpression: /^[^0-9+\-−]*[+\-−]?[0-9]*[^0-9]*$/

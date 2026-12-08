@@ -974,6 +974,28 @@ TestCase {
         compare(host.replacementCount, 0);
     }
 
+    // The flag stays true from open() through the exit transition, not only while the dialog is fully open.
+    function test_replacementConfirmationOpenCoversTransitions() {
+        const host = createHost(M0.PlayerPresenter.FutureVersion);
+        const confirmation = confirmationOf(host);
+        const notice = host.persistenceNotice;
+        verify(!notice.replacementConfirmationOpen);
+        secondary(host).Accessible.pressAction();
+        verify(confirmation.visible, "the dialog is on screen at once");
+        verify(notice.replacementConfirmationOpen, "open from open(), before the enter transition ends");
+        tryVerify(function () {
+            return confirmation.opened;
+        });
+        verify(notice.replacementConfirmationOpen);
+        confirmation.close();
+        verify(!confirmation.opened, "closing starts the exit transition");
+        verify(confirmation.visible, "still on screen while it leaves");
+        verify(notice.replacementConfirmationOpen, "open until the exit transition ends");
+        tryVerify(function () {
+            return !confirmation.visible;
+        });
+        verify(!notice.replacementConfirmationOpen);
+    }
     function test_hiddenBandTakesNoSpace() {
         const host = createHost(M0.PlayerPresenter.NoPreferenceWarning);
         const notice = host.persistenceNotice;

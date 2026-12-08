@@ -12,7 +12,8 @@ ScrollBar {
         implicitHeight: 6
         radius: width / 2
         color: control.contract.highContrast ? control.contract.textPrimaryColor : (control.pressed ? control.contract.accentColor : control.contract.borderColor)
-        opacity: control.contract.highContrast ? 1 : (control.policy === ScrollBar.AlwaysOn || (control.active && control.size < 1) ? 1 : 0)
+        // In high contrast the thumb is always drawn, but only when there is something to scroll.
+        opacity: control.contract.highContrast ? (control.size < 1 ? 1 : 0) : (control.policy === ScrollBar.AlwaysOn || (control.active && control.size < 1) ? 1 : 0)
         Behavior on opacity {
             enabled: !control.contract.highContrast
             NumberAnimation {
@@ -21,7 +22,7 @@ ScrollBar {
         }
     }
     background: Rectangle {
-        visible: control.contract.highContrast
+        visible: control.contract.highContrast && control.size < 1
         color: control.contract.surfaceColor
         border.width: 1
         border.color: control.contract.textPrimaryColor

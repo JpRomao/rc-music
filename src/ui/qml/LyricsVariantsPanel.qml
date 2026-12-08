@@ -689,13 +689,14 @@ AuroraDialog {
         primaryActionText: root.retryShown ? lyricsText.trySave : root.reloadText
         secondaryActionText: root.retryShown ? root.reloadText : ""
         primaryButton.enabled: root.canReload
+        secondaryButton.enabled: root.canReload
         onPrimaryTriggered: {
             if (root.retryShown)
                 root.retrySave();
             else
                 root.requestReload(recoveryNotice.primaryButton);
         }
-        // O botão secundário não é exposto pelo aviso: quem abriu é quem tinha o foco.
+        // The secondary action has no single opener to give the focus back to: it takes the focus holder.
         onSecondaryTriggered: root.requestReload(null)
     }
     // 2. As ações do topo; o ⋯ guarda Salvar letra atual e Gerar romaji e some se os dois somem.

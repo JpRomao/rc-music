@@ -23,6 +23,10 @@ FocusScope {
     // Largura máxima da chave. Quando a soma das larguras naturais passa dela, as opções dividem a largura por igual
     // e o texto quebra por palavra, sem reticências; todas crescem até a altura do texto mais alto.
     property real maximumWidth: Infinity
+    // The limit as the layout uses it: a negative one, as before the first layout, counts as no room, never as less.
+    readonly property real effectiveMaximumWidth: Math.max(0, maximumWidth)
+    // The narrowest an option gets when the options share a small width: the padding of its label and a little text.
+    readonly property real minimumWrappedOptionWidth: 48
 
     // Soma das larguras das opções sem quebra de linha, medida por um texto oculto de cada uma.
     readonly property real naturalWidth: {
@@ -33,7 +37,7 @@ FocusScope {
         }
         return total;
     }
-    readonly property bool wraps: naturalWidth > maximumWidth
+    readonly property bool wraps: naturalWidth > effectiveMaximumWidth
     readonly property real optionHeight: {
         if (!wraps)
             return contract.controlTargetMinimum;
@@ -102,7 +106,7 @@ FocusScope {
                     readonly property real labelHeight: segmentLabel.height
 
                     objectName: root.controlId + "-" + option.index
-                    width: root.wraps ? root.maximumWidth / root.options.length : naturalWidth
+                    width: root.wraps ? Math.max(root.minimumWrappedOptionWidth, root.effectiveMaximumWidth / root.options.length) : naturalWidth
                     height: root.optionHeight
                     // Uma opção com foco fica na ordem de Tab mesmo se a escolha mudar por fora.
                     activeFocusOnTab: chosen || activeFocus || (!root.hasChoice && option.index === 0)
@@ -164,11 +168,15 @@ FocusScope {
 
                     // Mede a largura natural do rótulo; o rótulo visível pode quebrar linha, e medir por ele
                     // ligaria a largura da opção, e a do próprio rótulo, ao texto quebrado.
+                    // It is measured in the chosen (bold) weight for every option, so the wrap decision
+                    // does not change when the choice moves.
                     Text {
                         id: naturalLabel
                         visible: false
                         text: segmentLabel.text
-                        font: segmentLabel.font
+                        font.family: segmentLabel.font.family
+                        font.pixelSize: segmentLabel.font.pixelSize
+                        font.weight: Font.DemiBold
                     }
 
                     Text {
@@ -177,10 +185,11 @@ FocusScope {
                         anchors.horizontalCenter: parent.horizontalCenter
                         // Sem quebra, a largura vem do texto oculto: ler a implícita do próprio rótulo, que ainda
                         // quebra quando a decisão muda, fecharia um laço.
-                        width: root.wraps ? option.width - 32 : naturalLabel.implicitWidth
+                        width: root.wraps ? Math.max(0, option.width - 32) : naturalLabel.implicitWidth
                         y: (parent.height - height) / 2 - 2
                         text: String(option.modelData)
-                        wrapMode: root.wraps ? Text.WordWrap : Text.NoWrap
+                        // A word wider than the option breaks inside it instead of overflowing.
+                        wrapMode: root.wraps ? Text.Wrap : Text.NoWrap
                         horizontalAlignment: Text.AlignHCenter
                         font.family: root.contract.bodyFontFamily
                         font.pixelSize: root.contract.typeBody

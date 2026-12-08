@@ -780,6 +780,51 @@ TestCase {
             }
         }
     }
+    // The wrap decision may not depend on which option is chosen: the chosen label is bolder, so measuring it as drawn
+    // would move the natural width, and the wrap, with the selection.
+    function test_segmentedWrapsByWidestOption() {
+        const options = ["Até você fechar o aplicativo", "Até você cancelar", "Nunca"];
+        const seg = hostSegmented({
+            options: options,
+            currentIndex: -1
+        }).segmented;
+        const widths = [];
+        for (const index of [-1, 0, 1, 2]) {
+            seg.currentIndex = index;
+            widths.push(seg.naturalWidth);
+        }
+        for (const width of widths)
+            compare(width, widths[0], "natural width with the choice moved");
+        // A limit just under the natural width wraps for every choice, and one just over wraps for none.
+        for (const index of [-1, 0, 1, 2]) {
+            seg.currentIndex = index;
+            seg.maximumWidth = widths[0] - 0.5;
+            verify(seg.wraps, "wraps below the natural width, choice " + index);
+            seg.maximumWidth = widths[0] + 0.5;
+            verify(!seg.wraps, "fits above the natural width, choice " + index);
+        }
+    }
+    function test_segmentedNeverGetsANegativeOrOverflowingWidth() {
+        failOnWarning(/Binding loop/);
+        const seg = hostSegmented({
+            options: ["Extraordinariamente", "Curto"],
+            currentIndex: 0,
+            maximumWidth: 400
+        }).segmented;
+        for (const limit of [-20, 0, 10, 60]) {
+            seg.maximumWidth = limit;
+            verify(waitForPolish(seg));
+            verify(seg.width >= 0, "width " + seg.width + " with maximum " + limit);
+            for (let i = 0; i < 2; ++i) {
+                const option = child(seg, "view-" + i);
+                const label = child(option, "segment-label");
+                verify(option.width > 0, "option " + i + " width " + option.width + " with maximum " + limit);
+                verify(label.width >= 0, "label " + i + " width " + label.width + " with maximum " + limit);
+                verify(label.contentWidth <= label.width + 0.5, "a word wider than the option breaks inside it: " + label.contentWidth + " > " + label.width + " with maximum " + limit);
+                verify(label.x >= 0 && label.x + label.width <= option.width + 0.5, "the label stays inside option " + i);
+            }
+        }
+    }
     function test_segmentedKeepsItsNaturalWidthBelowTheMaximum() {
         const natural = hostSegmented({
             options: ["Lista", "Capas"],
@@ -948,6 +993,24 @@ TestCase {
         keyClick(Qt.Key_Up);
         compare(st.value, 60);
         verify(st.up.indicator.width >= 40 && st.down.indicator.height >= 40);
+    }
+    // The validator takes a sign, digits and the catalog's own text around them (such as "5 s"), so the hint may only
+    // prefer numbers: a restricting hint would keep an input method from typing text the field accepts.
+    function test_stepperHintMatchesAcceptedText() {
+        const st = hostStepper({
+            label: "Segundos para avançar",
+            from: 1,
+            to: 60,
+            value: 5,
+            suffix: "s"
+        });
+        const input = st.contentItem;
+        verify(input.validator.regularExpression.test(input.text), "the shown text is accepted: " + input.text);
+        verify(input.validator.regularExpression.test("−5 ms"), "a signed number with text is accepted");
+        const hints = input.inputMethodHints;
+        compare(hints & Qt.ImhDigitsOnly, 0, "digits only would refuse the suffix");
+        compare(hints & Qt.ImhFormattedNumbersOnly, 0, "formatted numbers only would refuse the suffix");
+        compare(hints & Qt.ImhPreferNumbers, Qt.ImhPreferNumbers, "numbers are preferred");
     }
     // Editable or not, the stepper is one Tab stop: a value that is not typed into keeps its text out of the order.
     function test_stepperIsOneTabStop_data() {

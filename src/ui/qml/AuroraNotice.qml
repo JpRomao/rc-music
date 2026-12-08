@@ -21,6 +21,7 @@ Control {
     property string primaryActionText
     property string secondaryActionText
     property alias primaryButton: primary
+    property alias secondaryButton: secondary
     property alias moreButton: moreButton
     // Shows the more button after the actions; the owner opens its menu on moreRequested.
     property bool moreShown: false
