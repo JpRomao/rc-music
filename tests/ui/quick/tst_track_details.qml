@@ -49,6 +49,8 @@ TestCase {
     }
 
     function verifyFocusCycle(controls, viewport) {
+        // The cycle reads positions and the focus ring: let the last change reach the scene first.
+        verify(waitForRendering(viewport));
         controls[0].forceActiveFocus(Qt.TabFocusReason);
         for (let index = 1; index < controls.length; ++index) {
             keyClick(Qt.Key_Tab);
