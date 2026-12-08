@@ -418,15 +418,6 @@ TestCase {
                         artworkSources: ["qrc:/rc_music/avatars/avatar-01.svg", "qrc:/rc_music/avatars/avatar-02.svg", "qrc:/rc_music/avatars/avatar-03.svg", "qrc:/rc_music/avatars/avatar-04.svg"]
                         size: 72
                     }
-                    AuroraFloatingCard {
-                        contract: testCase.contract
-                        Layout.preferredWidth: 380
-                        Layout.preferredHeight: 80
-                        Label {
-                            text: "Cartão flutuante"
-                            color: testCase.contract.textPrimaryColor
-                        }
-                    }
                 }
             }
         }

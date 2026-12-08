@@ -1603,9 +1603,10 @@ TestCase {
         compare(hero.radius, 16);
     }
     Component {
-        id: floatingCardComponent
-        AuroraFloatingCard {
+        id: floatingNoticeComponent
+        AuroraFloatingNotice {
             contract: testCase.contract
+            controlId: "shadow-control"
         }
     }
     // How many AuroraShadow items under the root are visible: the shadow hides itself in high contrast.
@@ -1623,12 +1624,12 @@ TestCase {
     }
     function test_homeHighContrast() {
         // The control: the same search sees the shadow of a real Aurora surface, and sees it leave in high contrast.
-        const card = createTemporaryObject(floatingCardComponent, shell.contentItem);
+        const card = createTemporaryObject(floatingNoticeComponent, shell.contentItem);
         verify(card);
-        compare(visibleShadows(card), 1, "the search finds the shadow of a floating card");
+        compare(visibleShadows(card), 1, "the search finds the shadow of a floating notice");
         driver.setHighContrast(true, false);
         tryVerify(() => contract.highContrast);
-        compare(visibleShadows(card), 0, "the search sees the card shadow go away in high contrast");
+        compare(visibleShadows(card), 0, "the search sees the notice shadow go away in high contrast");
         loadEightTracks(true);
         verify(waitForPolish(shell));
         const hero = findChild(shell, "home-hero");

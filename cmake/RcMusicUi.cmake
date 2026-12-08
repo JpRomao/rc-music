@@ -244,7 +244,6 @@ function(rc_music_add_ui target support qml_output)
             AuroraConfirmDialog.qml
             AuroraDrawerHeader.qml
             AuroraNotice.qml
-            AuroraFloatingCard.qml
             AuroraFloatingNotice.qml
             AuroraFeedback.qml
             AuroraIconCircle.qml

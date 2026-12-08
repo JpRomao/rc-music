@@ -62,24 +62,6 @@ TestCase {
         }
     }
     Component {
-        id: floatingCardHost
-        Window {
-            property alias piece: hosted
-            width: 480
-            height: 320
-            visible: true
-            color: testCase.contract.canvasColor
-            AuroraFloatingCard {
-                id: hosted
-                contract: testCase.contract
-                x: 40
-                y: 40
-                width: 240
-                height: 120
-            }
-        }
-    }
-    Component {
         id: feedbackHost
         Window {
             property alias piece: hosted
@@ -245,14 +227,6 @@ TestCase {
         mouseClick(child(n, "settings-notice-secondary"));
         compare(first.count, 1);
         compare(second.count, 1);
-    }
-    function test_floatingCardShadowFollowsContrast() {
-        const c = open(floatingCardHost, {});
-        verify(child(c, "surface-shadow").visible);
-        driver.setHighContrast(true, true);
-        verify(!child(c, "surface-shadow").visible);
-        sameColor(c.background.color, contract.canvasColor, "fundo");
-        compare(c.background.border.width, 2);
     }
     function test_iconCircleTakesASize() {
         const plain = open(iconCircleHost, {});
