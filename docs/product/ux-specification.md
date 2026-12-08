@@ -149,13 +149,15 @@ O path completo não ocupa a tela principal. Valores desconhecidos usam “Não 
 
 Ao fechar pela primeira vez com comportamento “bandeja”, mostrar aviso discreto: “O RC Music continua aberto na bandeja. Para fechar de vez, use Sair no menu da bandeja.” O aviso pode ser desativado.
 
-Menu mínimo:
+Menu mínimo, com três separadores, na ordem em que o código o monta:
 
-1. faixa atual, desabilitada ou usada para mostrar a janela;
-2. play/pause;
-3. anterior e próxima;
-4. mostrar/ocultar;
-5. sair.
+1. faixa atual, sempre desabilitada: só informa e não abre a janela (para trazê-la de volta, use mostrar/ocultar ou o ícone);
+2. separador;
+3. play/pause, anterior e próxima;
+4. separador;
+5. mostrar/ocultar;
+6. separador;
+7. sair.
 
 Duplo clique no ícone restaura e ativa a janela. Restaurar preserva posição, fila e foco sensato. No Linux sem suporte a tray, fechar segue a preferência de encerramento/minimização normal e nunca cria um processo invisível.
 

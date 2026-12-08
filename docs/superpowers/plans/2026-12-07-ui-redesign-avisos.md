@@ -182,7 +182,7 @@ Os comandos são os do [plano 12](2026-11-29-ui-redesign-letras.md) (“Comandos
     - “Fechar aviso” em recuperadas e padrão;
     - “Tentar salvar novamente” na falha ao salvar;
     - “Substituir configurações…”, “Substituir sessão…” ou “Substituir configurações e sessão…” na versão mais nova.
-  - **Lugar:** primeiro filho de `mainLayout` (`Layout.fillWidth`), acima de `contentArea`, no topo da página e abaixo do cabeçalho. A faixa empurra a página só enquanto existe. Invisível, não ocupa espaço. `Layout.bottomMargin` é de 16 px.
+  - **Lugar:** a faixa fica numa vaga, `preferenceNoticeSlot`, que é o primeiro filho de `mainLayout` (`Layout.fillWidth`), acima de `contentArea`, no topo da página e abaixo do cabeçalho. A faixa é declarada depois do cabeçalho e antes das páginas, e posta sobre a vaga, para o Tab ir do cabeçalho à faixa e dela à página (como filho literal de `mainLayout`, o Tab ia da página à faixa na Biblioteca e na Busca). A faixa empurra a página só enquanto existe. Invisível, não ocupa espaço. `Layout.bottomMargin` é de 16 px.
   - **Ordem de Tab:** a faixa vem depois do cabeçalho e antes da página: principal → secundária.
   - **Foco:** com a faixa sumindo e o foco nela, o foco vai ao `fallbackFocusItem`, como hoje.
   - **Confirmação de substituir:** `AuroraConfirmDialog` com `controlId: "preference-replacement-confirmation"` e `destructive: true`:
