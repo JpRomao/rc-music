@@ -25,7 +25,6 @@ class ShellUiContract final : public QObject {
     Q_PROPERTY(int clientHeight READ clientHeight CONSTANT)
     Q_PROPERTY(int minimumWidth READ minimumWidth CONSTANT)
     Q_PROPERTY(int minimumHeight READ minimumHeight CONSTANT)
-    Q_PROPERTY(int queuePanelMinimumWidth READ queuePanelMinimumWidth CONSTANT)
     Q_PROPERTY(int queuePanelMaximumWidth READ queuePanelMaximumWidth CONSTANT)
     Q_PROPERTY(int controlTargetMinimum READ controlTargetMinimum CONSTANT)
     Q_PROPERTY(int controlTargetPreferred READ controlTargetPreferred CONSTANT)
@@ -61,8 +60,6 @@ class ShellUiContract final : public QObject {
     Q_PROPERTY(QString actionNext READ actionNext CONSTANT)
     Q_PROPERTY(QString skipBackwardShort READ skipBackwardShort CONSTANT)
     Q_PROPERTY(QString skipForwardShort READ skipForwardShort CONSTANT)
-    Q_PROPERTY(QString skipBackwardName READ skipBackwardName CONSTANT)
-    Q_PROPERTY(QString skipForwardName READ skipForwardName CONSTANT)
     Q_PROPERTY(QString progressName READ progressName CONSTANT)
     Q_PROPERTY(QString volumeName READ volumeName CONSTANT)
     Q_PROPERTY(QString actionMute READ actionMute CONSTANT)
@@ -73,7 +70,6 @@ class ShellUiContract final : public QObject {
     Q_PROPERTY(QString errorTitle READ errorTitle CONSTANT)
     Q_PROPERTY(QString errorBody READ errorBody CONSTANT)
     Q_PROPERTY(QString actionSkip READ actionSkip CONSTANT)
-    Q_PROPERTY(QString actionRetry READ actionRetry CONSTANT)
     Q_PROPERTY(QString preferencesTitle READ preferencesTitle CONSTANT)
     Q_PROPERTY(QString sectionGeneral READ sectionGeneral CONSTANT)
     Q_PROPERTY(QString sectionPlayback READ sectionPlayback CONSTANT)
@@ -122,7 +118,6 @@ class ShellUiContract final : public QObject {
     [[nodiscard]] int clientHeight() const noexcept;
     [[nodiscard]] int minimumWidth() const noexcept;
     [[nodiscard]] int minimumHeight() const noexcept;
-    [[nodiscard]] int queuePanelMinimumWidth() const noexcept;
     [[nodiscard]] int queuePanelMaximumWidth() const noexcept;
     [[nodiscard]] int controlTargetMinimum() const noexcept;
     [[nodiscard]] int controlTargetPreferred() const noexcept;
@@ -156,8 +151,6 @@ class ShellUiContract final : public QObject {
     [[nodiscard]] QString actionNext() const;
     [[nodiscard]] QString skipBackwardShort() const;
     [[nodiscard]] QString skipForwardShort() const;
-    [[nodiscard]] QString skipBackwardName() const;
-    [[nodiscard]] QString skipForwardName() const;
     [[nodiscard]] QString progressName() const;
     [[nodiscard]] QString volumeName() const;
     [[nodiscard]] QString actionMute() const;
@@ -168,7 +161,6 @@ class ShellUiContract final : public QObject {
     [[nodiscard]] QString errorTitle() const;
     [[nodiscard]] QString errorBody() const;
     [[nodiscard]] QString actionSkip() const;
-    [[nodiscard]] QString actionRetry() const;
     [[nodiscard]] QString preferencesTitle() const;
     [[nodiscard]] QString sectionGeneral() const;
     [[nodiscard]] QString sectionPlayback() const;

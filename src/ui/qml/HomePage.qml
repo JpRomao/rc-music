@@ -22,7 +22,6 @@ ColumnLayout {
     property bool locationFocusRestoreAllowed: true
     readonly property int queueCount: queueShelf.count
     readonly property bool libraryShown: library !== null && library.ready && library.count > 0
-    readonly property Item openAudioControl: openAudioButton
     // True while a menu or a dialog of a shelf is open (a menu fades out for a moment after closing): the window shortcuts stand down.
     readonly property bool blockingUiOpen: queueMenu.visible || libraryActions.open
     // The announcement of the last move, for the screen reader and the tests.

@@ -145,7 +145,6 @@ int ShellUiContract::clientWidth() const noexcept { return window_.client_width_
 int ShellUiContract::clientHeight() const noexcept { return window_.client_height_px; }
 int ShellUiContract::minimumWidth() const noexcept { return window_.minimum_width_px; }
 int ShellUiContract::minimumHeight() const noexcept { return window_.minimum_height_px; }
-int ShellUiContract::queuePanelMinimumWidth() const noexcept { return layout_.queue_panel_min_width_px; }
 int ShellUiContract::queuePanelMaximumWidth() const noexcept { return layout_.queue_panel_max_width_px; }
 int ShellUiContract::controlTargetMinimum() const noexcept { return layout_.control_target_min_px; }
 int ShellUiContract::controlTargetPreferred() const noexcept { return layout_.control_target_preferred_px; }
@@ -181,8 +180,6 @@ QString ShellUiContract::actionPrevious() const { return tr("Faixa anterior"); }
 QString ShellUiContract::actionNext() const { return tr("Próxima faixa"); }
 QString ShellUiContract::skipBackwardShort() const { return tr("−{seconds}"); }
 QString ShellUiContract::skipForwardShort() const { return tr("+{seconds}"); }
-QString ShellUiContract::skipBackwardName() const { return tr("Voltar {seconds} segundos"); }
-QString ShellUiContract::skipForwardName() const { return tr("Avançar {seconds} segundos"); }
 QString ShellUiContract::progressName() const { return tr("Posição da faixa"); }
 QString ShellUiContract::volumeName() const { return tr("Volume"); }
 QString ShellUiContract::actionMute() const { return tr("Silenciar"); }
@@ -193,7 +190,6 @@ QString ShellUiContract::notInformed() const { return tr("Não informado"); }
 QString ShellUiContract::errorTitle() const { return tr("Não foi possível abrir esta faixa"); }
 QString ShellUiContract::errorBody() const { return tr("A faixa de teste está indisponível."); }
 QString ShellUiContract::actionSkip() const { return tr("Pular"); }
-QString ShellUiContract::actionRetry() const { return tr("Tentar novamente"); }
 QString ShellUiContract::preferencesTitle() const { return tr("Preferências"); }
 QString ShellUiContract::sectionGeneral() const { return tr("Geral"); }
 QString ShellUiContract::sectionPlayback() const { return tr("Reprodução"); }

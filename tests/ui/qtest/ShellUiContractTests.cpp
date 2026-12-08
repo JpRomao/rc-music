@@ -282,7 +282,6 @@ void ShellUiContractTests::exposesFrozenConstantsAndAuthenticatedResources() {
     QCOMPARE(contract.clientHeight(), 640);
     QCOMPARE(contract.minimumWidth(), 720);
     QCOMPARE(contract.minimumHeight(), 520);
-    QCOMPARE(contract.queuePanelMinimumWidth(), 320);
     QCOMPARE(contract.queuePanelMaximumWidth(), 380);
     QCOMPARE(contract.controlTargetMinimum(), 40);
     QCOMPARE(contract.controlTargetPreferred(), 44);
@@ -299,8 +298,6 @@ void ShellUiContractTests::exposesFrozenConstantsAndAuthenticatedResources() {
     QCOMPARE(contract.actionNext(), QStringLiteral("Próxima faixa"));
     QCOMPARE(contract.skipBackwardShort(), QStringLiteral("−{seconds}"));
     QCOMPARE(contract.skipForwardShort(), QStringLiteral("+{seconds}"));
-    QCOMPARE(contract.skipBackwardName(), QStringLiteral("Voltar {seconds} segundos"));
-    QCOMPARE(contract.skipForwardName(), QStringLiteral("Avançar {seconds} segundos"));
     QCOMPARE(contract.progressName(), QStringLiteral("Posição da faixa"));
     QCOMPARE(contract.volumeName(), QStringLiteral("Volume"));
     QCOMPARE(contract.actionMute(), QStringLiteral("Silenciar"));
@@ -311,7 +308,6 @@ void ShellUiContractTests::exposesFrozenConstantsAndAuthenticatedResources() {
     QCOMPARE(contract.errorTitle(), QStringLiteral("Não foi possível abrir esta faixa"));
     QCOMPARE(contract.errorBody(), QStringLiteral("A faixa de teste está indisponível."));
     QCOMPARE(contract.actionSkip(), QStringLiteral("Pular"));
-    QCOMPARE(contract.actionRetry(), QStringLiteral("Tentar novamente"));
     QCOMPARE(contract.preferencesTitle(), QStringLiteral("Preferências"));
     QCOMPARE(contract.sectionGeneral(), QStringLiteral("Geral"));
     QCOMPARE(contract.sectionPlayback(), QStringLiteral("Reprodução"));
@@ -348,7 +344,6 @@ void ShellUiContractTests::exposesFrozenConstantsAndAuthenticatedResources() {
         QStringLiteral("clientHeight"),
         QStringLiteral("minimumWidth"),
         QStringLiteral("minimumHeight"),
-        QStringLiteral("queuePanelMinimumWidth"),
         QStringLiteral("queuePanelMaximumWidth"),
         QStringLiteral("controlTargetMinimum"),
         QStringLiteral("controlTargetPreferred"),
@@ -382,8 +377,6 @@ void ShellUiContractTests::exposesFrozenConstantsAndAuthenticatedResources() {
         QStringLiteral("actionNext"),
         QStringLiteral("skipBackwardShort"),
         QStringLiteral("skipForwardShort"),
-        QStringLiteral("skipBackwardName"),
-        QStringLiteral("skipForwardName"),
         QStringLiteral("progressName"),
         QStringLiteral("volumeName"),
         QStringLiteral("actionMute"),
@@ -394,7 +387,6 @@ void ShellUiContractTests::exposesFrozenConstantsAndAuthenticatedResources() {
         QStringLiteral("errorTitle"),
         QStringLiteral("errorBody"),
         QStringLiteral("actionSkip"),
-        QStringLiteral("actionRetry"),
         QStringLiteral("preferencesTitle"),
         QStringLiteral("sectionGeneral"),
         QStringLiteral("sectionPlayback"),
@@ -952,8 +944,6 @@ void ShellUiContractTests::shellTextCanBeTranslatedWithoutChangingTheFixture() {
         contract.actionNext(),
         contract.skipBackwardShort(),
         contract.skipForwardShort(),
-        contract.skipBackwardName(),
-        contract.skipForwardName(),
         contract.progressName(),
         contract.volumeName(),
         contract.actionMute(),
@@ -964,7 +954,6 @@ void ShellUiContractTests::shellTextCanBeTranslatedWithoutChangingTheFixture() {
         contract.errorTitle(),
         contract.errorBody(),
         contract.actionSkip(),
-        contract.actionRetry(),
         contract.preferencesTitle(),
         contract.sectionGeneral(),
         contract.sectionPlayback(),
