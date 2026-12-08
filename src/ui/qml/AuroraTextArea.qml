@@ -3,11 +3,11 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MusicPlayer.M0
 
-// Area de texto de varias linhas, com o mesmo desenho do AuroraTextField: fundo
-// preenchido, linha na base como marca de estado e anel de foco em volta do quadro
-// visivel (nao da altura do texto, que cresce com o conteudo). O quadro tem a altura
-// de visibleLines linhas e o conteudo rola dentro dele. Tab e Shift+Tab passam o
-// foco adiante e atras em vez de inserir tabulacao.
+// Multi-line text area drawn like AuroraTextField: a filled background, a bottom line
+// that marks the state and a focus ring around the visible frame (not around the text
+// height, which grows with the content). The frame is visibleLines lines tall and the
+// content scrolls inside it. Tab and Shift+Tab move the focus forward and back instead
+// of inserting a tab.
 ColumnLayout {
     id: root
 
