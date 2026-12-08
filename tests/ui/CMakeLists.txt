@@ -397,6 +397,8 @@ file(GLOB quick_test_files RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/quick" CONFIGUR
 foreach(quick_test_file IN LISTS quick_test_files)
     rc_music_add_quick_test(${quick_test_file})
 endforeach()
+# The edges of the shell also run at twice the device pixel ratio (Windows display scale 200%).
+rc_music_add_quick_test(tst_aurora_edge_cases.qml SCALE 2)
 add_test(NAME rc_music.ui.quick-registration COMMAND "${CMAKE_COMMAND}"
     -D "QUICK_DIR=${CMAKE_CURRENT_SOURCE_DIR}/quick" -D "CTEST=${CMAKE_CTEST_COMMAND}" -D "BUILD_DIR=${CMAKE_BINARY_DIR}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/QuickRegistrationCheck.cmake")

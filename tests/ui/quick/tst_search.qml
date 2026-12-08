@@ -634,6 +634,31 @@ TestCase {
         verify(fieldSpan[1] <= submitSpan[0], "the field ends before the button");
         verify(submitSpan[1] <= panel.width, "the button ends inside the page");
     }
+    // At 720×520, with the links area open, its issues listed and Baixar todos shown, one result is still whole in view
+    // without scrolling the page.
+    function test_linksAreaKeepsOneWholeResultAtMinimumWindow() {
+        shell.width = 720;
+        shell.height = 520;
+        tryCompare(shell.contentItem, "height", 520);
+        const panel = openSearch();
+        const field = chooseLinks(panel);
+        field.text = "https://youtu.be/aB0-_Cd1EF0\nhttps://youtu.be/aB0-_Cd1EF1\nlinha 3";
+        finder.linksMode = true;
+        finder.linkIssues = ["Linha 3: não é um link do YouTube nem do Letras."];
+        finder.canDownloadAll = true;
+        const list = publish(panel, linkResults(3));
+        verify(waitForPolish(shell));
+        verify(findChild(panel, "search-links-box").visible);
+        verify(findChild(panel, "search-link-issues").visible);
+        verify(findChild(panel, "search-download-all").visible);
+        const row = rowOf(list, "aB0-_Cd1EF0");
+        tryVerify(() => row.height > 0);
+        const viewport = findChild(panel, "page-viewport");
+        const footer = findChild(shell, "player-footer");
+        verify(viewport.contentHeight <= viewport.height + 1, "the page scrolls: " + viewport.contentHeight + " > " + viewport.height);
+        verify(list.height >= row.height, "list " + list.height + " shorter than a row " + row.height);
+        verify(inside(row, list, footer), "the first result is whole in the list and above the player");
+    }
     function test_focusRingsOfTheEdgeControlsStayInsideThePage_data() {
         return [
             {

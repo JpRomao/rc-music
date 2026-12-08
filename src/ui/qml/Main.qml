@@ -797,9 +797,11 @@ ApplicationWindow {
         anchors.top: window.inlinePages ? workspaceHeader.bottom : parent.top
         anchors.bottom: playerFooter.top
         spacing: window.inlinePages ? 0 : 5
-        anchors.margins: window.inlinePages ? 30 : window.uiContract.spacingUnit * 6
+        // The compact window keeps thinner margins above and below the page, leaving the lists more of its height.
+        readonly property real pageMargin: window.width <= window.uiContract.compactWidth ? window.uiContract.spacingUnit * 3 : 30
+        anchors.margins: window.inlinePages ? pageMargin : window.uiContract.spacingUnit * 6
         // The verse line carries its own 12 px below it.
-        anchors.bottomMargin: window.inlinePages ? (lyricsPanel.visible && lyricsPanel.lineVisible ? 0 : 30) : window.uiContract.spacingUnit * 6
+        anchors.bottomMargin: window.inlinePages ? (lyricsPanel.visible && lyricsPanel.lineVisible ? 0 : pageMargin) : window.uiContract.spacingUnit * 6
         anchors.leftMargin: window.inlinePages ? (window.width <= window.uiContract.compactWidth ? 23 : 38) : window.uiContract.spacingUnit * 6
         anchors.rightMargin: window.inlinePages ? (window.width <= window.uiContract.compactWidth ? 23 : 38) : window.uiContract.spacingUnit * 6
         // The settings and session band's room at the top of the page: hidden with the band, it takes none.

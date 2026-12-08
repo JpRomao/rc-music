@@ -389,8 +389,10 @@ TestCase {
         verify(!findChild(first, "track-row-album").visible);
         compare(first.height, 52);
         const list = findChild(panel, "library-list");
-        // The shell leaves 310 px to the page at 520 high: the title and the bar take 91, so four whole rows fit.
-        tryVerify(() => list.height >= 4 * 52, 5000, "list height " + list.height);
+        // The compact shell leaves 346 px to the page at 520 high (12 px margins): the title and the bar take 91, so
+        // the list is 255 px. Four whole rows fit; the fifth of the mockup (compacto.mjs) needs 5 px more (plan 14, task 9).
+        tryVerify(() => list.height >= 255, 5000, "list height " + list.height);
+        verify(list.height >= 4 * 52);
     }
     function test_bigLibraryKeepsOneScrollerAndFewDelegates() {
         addRecords(5000);

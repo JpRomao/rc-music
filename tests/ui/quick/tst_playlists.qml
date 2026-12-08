@@ -1737,6 +1737,30 @@ TestCase {
         verify(findChild(card, "playlist-entries").height >= 52, "one track still shows");
         verify(viewport.contentHeight <= viewport.height + feedbackLine().height + 1, "page content with feedback " + viewport.contentHeight + " in " + viewport.height);
     }
+    // At 720×520 a line of feedback alone no longer scrolls the page. With the recovery notice too, the header, the
+    // notice and the least card (its header and one track) are taller than the page, so the page scrolls (plan 14,
+    // task 9 ruling); its scroll then reaches the bottom of the card, with the track list still one row tall.
+    function test_recoveryStateScrollsToTheWholeCard() {
+        openPanel();
+        loadQueue();
+        backend.accept = false;
+        clickVisible(findChild(shell, "playlist-play"));
+        tryCompare(feedbackLine(), "visible", true);
+        verify(waitForPolish(shell));
+        const viewport = findChild(page(), "page-viewport");
+        verify(viewport.contentHeight <= viewport.height, "page content with feedback " + viewport.contentHeight + " in " + viewport.height);
+        backend.hasPendingChange = true;
+        backend.statusText = saveFailure;
+        const notice = findChild(shell, "playlists-recovery");
+        tryCompare(notice, "visible", true);
+        verify(feedbackLine().visible, "the line of the refused play stays");
+        verify(waitForPolish(shell));
+        const card = findChild(shell, "playlist-card");
+        const content = findChild(shell, "playlists-aurora-content");
+        const bottom = card.mapToItem(content, 0, card.height).y;
+        verify(bottom <= viewport.contentHeight, "the card ends at " + bottom + ", past the page content " + viewport.contentHeight);
+        verify(findChild(shell, "playlist-entries").height >= 52, "one track still shows");
+    }
     function joinAsGuest() {
         shell.room = guestRoom;
         tryCompare(shell, "roomGuest", true);

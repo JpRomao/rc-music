@@ -49,7 +49,8 @@ Item {
     readonly property real cardMinimum: 2 * cardPadding + detailHeader.implicitHeight + cardSpacing + rowHeight + (feedbackLine.visible ? feedbackLine.implicitHeight + cardSpacing : 0)
 
     implicitWidth: 600
-    implicitHeight: ringBleed + header.implicitHeight + (status.visible ? status.implicitHeight + column.spacing : 0) + column.spacing + (recovery.visible ? recovery.implicitHeight + column.spacing : 0) + (card.visible ? cardMinimum : (emptyState.visible ? emptyState.implicitHeight : 0))
+    // The recovery notice sits in the detail column, above the card: the gap after it is that column's spacing.
+    implicitHeight: ringBleed + header.implicitHeight + (status.visible ? status.implicitHeight + column.spacing : 0) + column.spacing + (recovery.visible ? recovery.implicitHeight + detailColumn.spacing : 0) + (card.visible ? cardMinimum : (emptyState.visible ? emptyState.implicitHeight : 0))
 
     Accessible.role: Accessible.Pane
     Accessible.name: playlistsText.title
@@ -384,6 +385,7 @@ Item {
                 }
             }
             ColumnLayout {
+                id: detailColumn
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumWidth: 0

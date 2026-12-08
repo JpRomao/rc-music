@@ -468,6 +468,10 @@ class ScenarioDriver final : public QObject {
           local_output_backend_(dynamic_cast<QuickTestSelectablePlaybackBackend*>(&local_backend)),
           local_metadata_reader_(local_metadata_reader), local_source_discovery_(local_source_discovery),
           local_file_locator_(local_file_locator), local_files_picker_(local_files_picker) {}
+    // An environment variable of the test process, or "" when unset (the scale entry reads QT_SCALE_FACTOR).
+    Q_INVOKABLE QString environmentValue(const QString& name) const {
+        return qEnvironmentVariable(name.toUtf8().constData());
+    }
     Q_INVOKABLE QObject* createDownloadsScenario();
     Q_INVOKABLE bool releaseDownloadsScenario(QObject* scenario);
     Q_INVOKABLE QObject* createPlaylistsScenario();

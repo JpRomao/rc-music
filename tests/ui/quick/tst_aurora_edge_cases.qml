@@ -1,0 +1,686 @@
+import QtQuick
+import QtQuick.Controls
+import QtTest
+import MusicPlayer.M0
+import "QuickTestSupport.js" as Support
+
+// The edges of the Aurora shell (slice 14): every page at the minimum window, in the light, dark and high contrast
+// themes. ctest also runs this file with QT_SCALE_FACTOR=2 (rc_music.ui.quick-scale2.tst_aurora_edge_cases).
+TestCase {
+    id: testCase
+    name: "AuroraEdgeCases"
+    when: windowShown
+    readonly property var driver: testScenarioDriver // qmllint disable unqualified
+    readonly property PlayerPresenter presenter: testLocalPlayerPresenter // qmllint disable unqualified
+    readonly property ShellUiContract contract: testProductUiContract // qmllint disable unqualified
+    readonly property string longTitle: "Uma faixa de título muito comprido que não cabe na linha da janela mínima"
+    property var shell
+
+    // The library: a handful of records with long names, one of them gone.
+    ListModel {
+        id: libraryRecords
+    }
+    ListModel {
+        id: libraryRecent
+    }
+    QtObject {
+        id: fakeLibrary
+        property bool ready: true
+        property bool busy: false
+        property int count: 0
+        property int visibleCount: 0
+        property bool hasPendingChange: false
+        property bool canRetrySave: false
+        property string statusText: "Sua biblioteca está pronta."
+        property bool statusProblem: false
+        property string filterText: ""
+        property string playingRecordId: ""
+        property var model: libraryRecords
+        property var recentModel: libraryRecent
+        property bool canLocate: true
+        property string artworkBase: ""
+        property var downloadJobs: []
+        function enqueue(id) {
+            return true;
+        }
+        function playNow(id) {
+            return true;
+        }
+        function remove(id) {
+            return true;
+        }
+        function locate(id) {
+            return true;
+        }
+        function cancelLocate() {
+        }
+        function addToPlaylist(id, playlist) {
+            return true;
+        }
+        function retryLoad() {
+            return true;
+        }
+        function retrySave() {
+            return true;
+        }
+    }
+
+    // The online search with two results already found.
+    QtObject {
+        id: fakeSearch
+        property bool available: true
+        property bool busy: false
+        property bool requesting: false
+        property bool searched: true
+        property string query: ""
+        property string statusText: ""
+        property bool linksMode: false
+        property bool canDownloadAll: false
+        property var linkIssues: []
+        property var results: [
+            {
+                videoId: "aB0-_Cd1EF2",
+                title: testCase.longTitle,
+                channel: "Lia Campos",
+                durationText: "3:37",
+                requested: false,
+                hasLyricsPage: true
+            },
+            {
+                videoId: "Zz9_-Yy8Xx7",
+                title: "Já pedida",
+                channel: "Rui Alves",
+                durationText: "4:01",
+                requested: true,
+                hasLyricsPage: false
+            }
+        ]
+        function search(text) {
+            return true;
+        }
+        function cancel() {
+        }
+        function download(id) {
+            return true;
+        }
+        function openPreview(id) {
+            return true;
+        }
+        function lookupLinks(text) {
+            return true;
+        }
+        function downloadAll() {
+            return true;
+        }
+    }
+
+    // Two playlists, the first open with a long name.
+    QtObject {
+        id: fakePlaylists
+        property bool ready: true
+        property bool busy: false
+        property bool interactionAllowed: true
+        property bool hasPendingChange: false
+        property bool canRetrySave: false
+        property bool canAddFiles: true
+        property bool canReplaceFile: true
+        property string statusText: ""
+        property string selectedPlaylistId: "1"
+        property var playlists: [
+            {
+                id: "1",
+                name: testCase.longTitle,
+                count: 3,
+                visibleToRoom: true,
+                coverPaths: []
+            },
+            {
+                id: "2",
+                name: "Estrada",
+                count: 12,
+                visibleToRoom: false,
+                coverPaths: []
+            }
+        ]
+        property var entries: [
+            {
+                id: "11",
+                title: "Primeira.mp3",
+                path: "C:/Edge/Primeira.mp3"
+            },
+            {
+                id: "12",
+                title: testCase.longTitle + ".mp3",
+                path: "C:/Edge/Longa.mp3"
+            },
+            {
+                id: "13",
+                title: "Terceira.mp3",
+                path: "C:/Edge/Terceira.mp3"
+            }
+        ]
+        function selectPlaylist(id) {
+            selectedPlaylistId = id;
+            return true;
+        }
+        function createPlaylist(name) {
+            return true;
+        }
+        function renamePlaylist(id, name) {
+            return true;
+        }
+        function deletePlaylist(id) {
+            return false;
+        }
+        function setPlaylistVisibleToRoom(id, visible) {
+            return true;
+        }
+        function saveQueueAsPlaylist(name) {
+            return true;
+        }
+        function addQueueToPlaylist(id) {
+            return true;
+        }
+        function requestAddFiles(id) {
+            return true;
+        }
+        function requestReplaceFile(id, entry) {
+            return true;
+        }
+        function removeEntry(id, entry) {
+            return true;
+        }
+        function moveEntry(id, entry, destination) {
+            return true;
+        }
+        function enqueuePlaylist(id) {
+            return true;
+        }
+        function playPlaylistNow(id) {
+            return true;
+        }
+        function playEntryNow(id, entry) {
+            return true;
+        }
+        function enqueueEntry(id, entry) {
+            return true;
+        }
+        function retrySave() {
+            return true;
+        }
+        function discardPending() {
+            return true;
+        }
+        function discardUnsavedChange() {
+            return true;
+        }
+        function retryLoad() {
+            return true;
+        }
+    }
+
+    // Activity: a finished download with a long title and a failed one.
+    ListModel {
+        id: activityJobs
+        function cancel(jobId) {
+            return true;
+        }
+        function retryImport(jobId) {
+            return true;
+        }
+    }
+    QtObject {
+        id: fakeDownloads
+        property var jobsModel: activityJobs
+        property string statusText: "Downloads disponíveis"
+        property string warningText: ""
+        property string historyCapacityText: ""
+        property string downloadDirectoryText: "C:/Músicas/Uma pasta de downloads com um nome comprido o bastante para ser cortado"
+        property bool downloadDirectoryPending: false
+        property string downloadDirectoryStatus: ""
+        property bool downloadDirectoryProblem: false
+        property bool canArchiveSettled: false
+        property bool canCloseAfterFinalSaveFailure: false
+        property bool canRetryAdmission: false
+        property bool canRetryArchive: false
+        property bool canRetryFinalSave: false
+        property bool canRetryStartup: false
+        property bool canRenewNamespace: false
+        property string archiveConsentToken: ""
+        property string importConsentJobId: ""
+        property string importConsentToken: ""
+        property string discardConsentJobId: ""
+        property string discardConsentToken: ""
+        property bool discardConsentWithoutFiles: false
+        property var lyrics: null
+        function openDownloadDirectory() {
+            return true;
+        }
+    }
+
+    // The listening room outside a room: it offers to create one and to join one.
+    QtObject {
+        id: fakeRoom
+        property bool available: true
+        property int role: 0
+        property string state: "idle"
+        property bool busy: false
+        property string inviteLink: ""
+        property ListModel members: ListModel {}
+        property ListModel pendingRequests: ListModel {}
+        property ListModel queue: ListModel {}
+        property ListModel roles: ListModel {}
+        property ListModel knownPeople: ListModel {}
+        property int initialRoleId: 1
+        readonly property int permissionCount: 7
+        property int permissions: 0
+        property bool canSkip: false
+        property bool canPause: false
+        property bool canEditQueue: false
+        property ListModel catalog: ListModel {}
+        property bool canAddFromRoom: false
+        property bool canAddPlaylist: false
+        property bool canUploadOwnTracks: false
+        property bool uploading: false
+        property bool roomPlaying: false
+        property bool roomHasCurrent: false
+        property bool rosterUnsaved: false
+        readonly property int memberCount: members.count
+        property string hostNickname: ""
+        property int maxListeners: 5
+        property bool untilRevoked: false
+        property string errorText: ""
+        property bool privacyNoticeRequired: false
+        readonly property int minimumListeners: 1
+        readonly property int maximumListeners: 10
+        readonly property int defaultListeners: 5
+        function openRoom(listeners, revocable) {
+            return false;
+        }
+        function closeRoom() {
+        }
+        function revoke() {
+        }
+        function copyLink() {
+            return true;
+        }
+        function approve(fingerprint) {
+            return true;
+        }
+        function reject(fingerprint) {
+            return true;
+        }
+        function join(link) {
+            return true;
+        }
+        function leave() {
+        }
+        function acknowledgePrivacyNotice() {
+        }
+        function dismissError() {
+        }
+        function roomAddItem(entryId) {
+            return true;
+        }
+        function roomAddPlaylist(playlistId) {
+            return true;
+        }
+        function roomUploadOwnTrack() {
+            return true;
+        }
+        function assignRole(fingerprint, roleId) {
+            return true;
+        }
+        function setOverride(fingerprint, permission, value) {
+            return true;
+        }
+        function person(fingerprint) {
+            return {
+                known: true,
+                roleId: 1,
+                blocked: false,
+                overrides: [-1, -1, -1, -1, -1, -1, -1]
+            };
+        }
+        function kick(fingerprint) {
+            return true;
+        }
+        function block(fingerprint) {
+            return true;
+        }
+        function unblock(fingerprint) {
+            return true;
+        }
+    }
+
+    // A profile already set up, so no first-run dialog covers the pages.
+    QtObject {
+        id: fakeProfile
+        property bool needsSetup: false
+        property bool available: true
+        property string nickname: "Lia"
+        property int avatarIndex: 7
+        readonly property int avatarCount: 20
+        readonly property url avatarSource: avatarIndex >= 0 ? "qrc:/rc_music/avatars/avatar-" + String(avatarIndex + 1).padStart(2, "0") + ".svg" : ""
+        function acceptsNickname(text) {
+            return text.length > 0 && text.length <= 32;
+        }
+        function setNickname(text) {
+            return false;
+        }
+        function chooseBundledAvatar(index) {
+            return false;
+        }
+        function chooseCustomAvatar(file) {
+            return false;
+        }
+    }
+
+    Component {
+        id: shellComponent
+        Main {
+            uiContract: testCase.contract
+            presenter: testCase.presenter
+            library: fakeLibrary
+            onlineSearch: fakeSearch
+            playlists: fakePlaylists
+            downloads: fakeDownloads
+            room: fakeRoom
+            profile: fakeProfile
+        }
+    }
+
+    function fillLibrary() {
+        libraryRecords.clear();
+        for (let index = 0; index < 8; ++index) {
+            libraryRecords.append({
+                recordId: String(index + 1),
+                title: index === 0 ? longTitle : "Faixa " + (index + 1),
+                artist: index === 0 ? "Um artista de nome bastante comprido para a coluna" : "Lia Campos",
+                album: "Depois da Chuva",
+                durationText: "3:3" + index,
+                available: index !== 2,
+                fileName: "faixa" + index + ".mp3"
+            });
+        }
+        fakeLibrary.count = libraryRecords.count;
+        fakeLibrary.visibleCount = libraryRecords.count;
+    }
+    function fillActivity() {
+        activityJobs.clear();
+        const rows = [["1", "completed", "Concluído", ""], ["2", "failed", "Falhou", "O YouTube recusou o pedido."]];
+        for (const row of rows) {
+            activityJobs.append({
+                "jobId": row[0],
+                "title": row[0] === "1" ? longTitle : "Áudio " + row[0],
+                "state": row[1],
+                "statusText": row[2],
+                "completedUnits": 0,
+                "totalUnits": 0,
+                "indeterminate": false,
+                "progressRatio": 0,
+                "errorText": row[3],
+                "canCancel": false,
+                "canRetryImport": false,
+                "canRetryDownload": false,
+                "retryDownloadReason": "",
+                "canReviewFiles": false,
+                "canDiscardPartials": false,
+                "recoveryWithoutFiles": false,
+                "canValidateMedia": false,
+                "canImportRecovered": false,
+                "canReleaseValidation": false,
+                "reviewText": "",
+                "reviewBusy": false,
+                "validationText": "",
+                "validationBusy": false
+            });
+        }
+    }
+
+    function init() {
+        driver.resetLocalScenario();
+        driver.setHighContrast(false, false);
+        presenter.setThemePreference(PlayerPresenter.LightTheme);
+        fillLibrary();
+        fillActivity();
+        fakePlaylists.selectedPlaylistId = "1";
+        shell = createTemporaryObject(shellComponent, null);
+        verify(shell);
+        shell.width = 720;
+        shell.height = 520;
+        shell.requestActivate();
+        tryCompare(shell, "active", true);
+        tryCompare(shell.contentItem, "width", 720);
+        tryCompare(shell.contentItem, "height", 520);
+    }
+    function cleanup() {
+        if (shell)
+            shell.destroy();
+        shell = null;
+        driver.resetLocalScenario();
+        driver.setHighContrast(false, false);
+        presenter.setThemePreference(PlayerPresenter.SystemTheme);
+    }
+
+    readonly property var pages: [
+        {
+            page: "home",
+            open: "",
+            panel: "state-layer"
+        },
+        {
+            page: "library",
+            open: "openLibrary",
+            panel: "library-panel"
+        },
+        {
+            page: "search",
+            open: "openSearch",
+            panel: "search-panel"
+        },
+        {
+            page: "playlists",
+            open: "openPlaylists",
+            panel: "playlists-panel"
+        },
+        {
+            page: "activity",
+            open: "openDownloads",
+            panel: "downloads-panel"
+        },
+        {
+            page: "room",
+            open: "openRoomPage",
+            panel: "room-panel"
+        },
+        {
+            page: "settings",
+            open: "openPreferences",
+            panel: "preferences-panel"
+        },
+        {
+            page: "profile",
+            open: "openProfile",
+            panel: "preferences-panel"
+        }
+    ]
+    function rows(themes) {
+        const found = [];
+        for (const theme of themes) {
+            for (const entry of pages) {
+                found.push({
+                    tag: entry.page + "-" + theme,
+                    page: entry.page,
+                    open: entry.open,
+                    panel: entry.panel,
+                    theme: theme
+                });
+            }
+        }
+        return found;
+    }
+
+    // Puts the shell in the theme of the row, with a track playing, on the page of the row.
+    function showPage(data) {
+        if (data.theme === "high-contrast") {
+            driver.setHighContrast(true, false);
+            tryVerify(() => contract.highContrast);
+        } else {
+            presenter.setThemePreference(data.theme === "dark" ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme);
+            tryCompare(contract, "darkTheme", data.theme === "dark");
+            verify(!contract.highContrast);
+        }
+        driver.enqueueLocalSelection(["C:/Edge/" + longTitle + ".mp3", "C:/Edge/Segunda.mp3"]);
+        findChild(shell, "open-audio").Accessible.pressAction();
+        tryCompare(presenter, "playbackState", PlayerPresenter.Loading);
+        driver.publishLocalPlaying();
+        driver.publishLocalPosition(41000, 180000);
+        tryCompare(presenter, "playbackState", PlayerPresenter.Playing);
+        if (data.open.length > 0)
+            shell[data.open]();
+        const panel = findChild(shell, data.panel);
+        verify(panel, data.panel);
+        if (data.open.length > 0)
+            tryCompare(panel, "opened", true);
+        tryVerify(() => panel.visible && panel.height > 0);
+        verify(waitForPolish(shell));
+        Support.capturesSettled(testCase, shell.contentItem);
+        return panel;
+    }
+
+    function isFlickable(item) {
+        return item.flickableDirection !== undefined && item.contentY !== undefined;
+    }
+    function isText(item) {
+        return item.truncated !== undefined && item.lineCount !== undefined && item.elide !== undefined;
+    }
+    function shown(item) {
+        return item.visible && item.opacity > 0;
+    }
+    // Calls visit on every shown item under root, in tree order. A Flickable that scrolls sideways keeps its content
+    // to itself: what it moves past the edge is meant to be scrolled to.
+    function walk(item, visit, insideSideScroller) {
+        if (!shown(item))
+            return;
+        visit(item, insideSideScroller);
+        const sideways = isFlickable(item) && item.contentWidth > item.width + 1;
+        const items = item.children || [];
+        for (let index = 0; index < items.length; ++index)
+            walk(items[index], visit, insideSideScroller || sideways);
+    }
+    function rectOf(item) {
+        const point = item.mapToItem(shell.contentItem, 0, 0);
+        return {
+            x: point.x,
+            y: point.y,
+            right: point.x + item.width,
+            bottom: point.y + item.height
+        };
+    }
+    function describe(item) {
+        let name = String(item.objectName);
+        for (let node = item.parent; node && name.indexOf("/") < 0 && node !== shell.contentItem; node = node.parent) {
+            if (String(node.objectName).length > 0)
+                name = node.objectName + "/" + name;
+        }
+        return name.length > 0 ? name : String(item);
+    }
+    function isInside(item, ancestor) {
+        for (let node = item; node; node = node.parent) {
+            if (node === ancestor)
+                return true;
+        }
+        return false;
+    }
+
+    function test_minimumWindowKeepsEssentialsInside_data() {
+        return rows(["light", "dark", "high-contrast"]);
+    }
+    function test_minimumWindowKeepsEssentialsInside(data) {
+        const panel = showPage(data);
+        const width = shell.contentItem.width;
+        const height = shell.contentItem.height;
+        for (const name of ["side-navigation", "workspace-header", "player-footer", "transport-bar"]) {
+            const item = findChild(shell, name);
+            verify(item && shown(item), name);
+            const box = rectOf(item);
+            verify(box.x >= -1 && box.y >= -1 && box.right <= width + 1 && box.bottom <= height + 1, name + " inside the window: " + JSON.stringify(box));
+        }
+        const footer = findChild(shell, "player-footer");
+        const header = findChild(shell, "workspace-header");
+        // The first Tab stop after the header is in the page, whole, and above the player.
+        header.themeButton.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => header.themeButton.activeFocus);
+        keyClick(Qt.Key_Tab);
+        const first = shell.activeFocusItem;
+        verify(first && isInside(first, panel), "the first stop after the header is in the page: " + (first ? describe(first) : "none"));
+        tryVerify(() => {
+            const box = rectOf(first);
+            return box.x >= -1 && box.y >= -1 && box.right <= width + 1 && box.bottom <= footer.y + 1;
+        }, 2000, describe(first) + " is whole in the window above the player: " + JSON.stringify(rectOf(first)));
+        // Nothing passes the right edge of the window, unless a sideways scroller holds it.
+        const outside = [];
+        walk(shell.contentItem, function (item, held) {
+            if (held || item.width <= 0 || item.height <= 0)
+                return;
+            const box = rectOf(item);
+            if (box.right > width + 1)
+                outside.push(describe(item) + " ends at " + box.right);
+        }, false);
+        compare(outside, [], "items past the right edge");
+    }
+
+    function test_elidedTextKeepsFullAccessibleName_data() {
+        return rows(["light", "dark", "high-contrast"]);
+    }
+    function test_elidedTextKeepsFullAccessibleName(data) {
+        showPage(data);
+        const missing = [];
+        let elided = 0;
+        walk(shell.contentItem, function (item) {
+            if (!isText(item) || !item.truncated || String(item.text).length === 0)
+                return;
+            ++elided;
+            const text = String(item.text);
+            // The name of the text itself or of the nearest named control around it.
+            let named = item;
+            while (named && named !== shell.contentItem && String(named.Accessible.name).length === 0)
+                named = named.parent;
+            const name = named && named !== shell.contentItem ? String(named.Accessible.name) : "";
+            if (name.indexOf(text) < 0)
+                missing.push(describe(item) + " shows \"" + text + "\" named \"" + name + "\"");
+        }, false);
+        compare(missing, [], "elided texts without their whole text in the accessible name (" + elided + " elided)");
+    }
+
+    function test_highContrastTextUsesContractColors_data() {
+        return rows(["high-contrast"]);
+    }
+    function test_highContrastTextUsesContractColors(data) {
+        showPage(data);
+        const colors = [];
+        for (const key in contract) {
+            if (/Color$/.test(key) && typeof contract[key] === "string")
+                colors.push(key);
+        }
+        verify(colors.indexOf("textPrimaryColor") >= 0 && colors.indexOf("accentColor") >= 0, "the contract colors: " + colors);
+        const foreign = [];
+        walk(shell.contentItem, function (item) {
+            if (!isText(item) || String(item.text).length === 0)
+                return;
+            if (!colors.some(key => Qt.colorEqual(item.color, contract[key])))
+                foreign.push(describe(item) + " \"" + item.text + "\" " + item.color);
+        }, false);
+        compare(foreign, [], "texts painted outside the contract colors");
+    }
+
+    function test_scaleEntryRunsAtRequestedRatio() {
+        const requested = driver.environmentValue("QT_SCALE_FACTOR");
+        const ratio = requested.length > 0 ? Number(requested) : 1;
+        verify(ratio > 0, "QT_SCALE_FACTOR " + requested);
+        compare(shell.devicePixelRatio, ratio);
+        compare(shell.width, 720);
+        compare(shell.height, 520);
+    }
+}
