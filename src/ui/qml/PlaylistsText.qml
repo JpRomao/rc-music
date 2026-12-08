@@ -52,8 +52,12 @@ QtObject {
     readonly property string saveQueueAdvice: qsTr("As faixas da fila entram na playlist nova, na mesma ordem. A fila continua como está.")
     readonly property string renameAdvice: qsTr("Só o nome muda. As faixas continuam na playlist.")
 
-    // “1 faixa”, “23 faixas”: the plural lives in the translation file.
+    readonly property string noTracks: qsTr("Nenhuma faixa")
+
+    // “Nenhuma faixa”, “1 faixa”, “23 faixas”: the plural lives in the translation file.
     function trackCount(count) {
+        if (count === 0)
+            return noTracks;
         return qsTr("%n faixa", "Quantidade de faixas da playlist", count);
     }
     // The name a screen reader hears for a list of the chooser: its name, its size and, when the room sees it, that too.

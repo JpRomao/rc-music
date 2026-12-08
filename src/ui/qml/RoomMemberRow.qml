@@ -88,7 +88,7 @@ Item {
             id: drift
             objectName: "room-member-sync-drift"
             visible: root.hasSyncDrift
-            text: roomText.syncDrift.arg(root.syncDriftMs > 0 ? "+" + root.syncDriftMs : root.syncDriftMs)
+            text: roomText.syncDrift.arg(roomText.signedMs(root.syncDriftMs))
             textFormat: Text.PlainText
             font.family: root.contract.bodyFontFamily
             font.pixelSize: root.contract.typeCaption

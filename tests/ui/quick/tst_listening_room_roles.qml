@@ -1243,6 +1243,9 @@ TestCase {
         verify(!findItem(dj, "room-role-summary-initial").visible);
         compare(findItem(listener, "room-role-summary-holders").text, "1 pessoa com este cargo");
         compare(findItem(dj, "room-role-summary-holders").text, "2 pessoas com este cargo");
+        // Nobody with the role reads as a phrase, not as "0 pessoas".
+        fakeRoom.roles.setProperty(1, "holders", 0);
+        tryCompare(findItem(findItem(card, "room-role-summary-2"), "room-role-summary-holders"), "text", "Ninguém com este cargo");
         const edit = findItem(card, "room-roles-edit");
         verify(edit && edit.visible);
         compare(edit.kind, AuroraButton.Tonal);

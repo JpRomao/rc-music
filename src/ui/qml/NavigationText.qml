@@ -19,7 +19,12 @@ QtObject {
     readonly property string paused: qsTr("REPRODUÇÃO PAUSADA")
     readonly property string ready: qsTr("PRONTO PARA OUVIR")
     readonly property string playlists: qsTr("Playlists")
+    readonly property string noTracks: qsTr("Nenhuma faixa")
+    readonly property string noPlaylists: qsTr("Nenhuma playlist")
+    // Zero reads as a phrase; the plural of 1 or more lives in the translation file.
     function trackCount(count) {
+        if (count === 0)
+            return noTracks;
         return qsTr("%n faixa", "Contagem da Biblioteca na lateral", count);
     }
     // Fills %1 and %2 in one pass: a placeholder inside the first value (a title) is never replaced by the second.
@@ -28,6 +33,8 @@ QtObject {
         return pattern.replace(/%([12])/g, (match, slot) => values[Number(slot) - 1]);
     }
     function playlistCount(count) {
+        if (count === 0)
+            return noPlaylists;
         return qsTr("%n playlist", "Contagem de Playlists na lateral", count);
     }
     readonly property string library: qsTr("Biblioteca")

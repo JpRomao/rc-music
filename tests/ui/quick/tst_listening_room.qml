@@ -12,6 +12,10 @@ TestCase {
     readonly property var driver: testScenarioDriver // qmllint disable unqualified
     property var shell
 
+    RoomText {
+        id: roomWords
+    }
+
     QtObject {
         id: fakeRoom
         property bool available: true
@@ -1344,8 +1348,49 @@ TestCase {
         };
         collect(testCase.shell.contentItem);
         compare(names.length, 3);
-        compare(drifts, ["diferença de sincronia: +35 ms", "diferença de sincronia: -120 ms"]);
+        compare(drifts, ["diferença de sincronia: +35 ms", "diferença de sincronia: −120 ms"]);
         verify(names.concat(drifts).every(text => text.indexOf("fp-") < 0));
+    }
+
+    // One minus sign (U+2212) for every signed millisecond: the sync difference in the row and in the person's
+    // dialog, and the output offset.
+    function test_signedMillisecondsUseOneMinusSign() {
+        fakeRoom.role = 1;
+        fakeRoom.state = "open";
+        addMember("Joao", true, true);
+        const drifts = [["Ana", 35, "+35"], ["Caio", -120, "−120"], ["Bia", 0, "0"]];
+        for (const [nickname, drift] of drifts) {
+            fakeRoom.members.append({
+                fingerprint: "fp-" + nickname,
+                nickname: nickname,
+                avatarSource: "qrc:/rc_music/avatars/avatar-02.svg",
+                isHost: false,
+                isSelf: false,
+                hasSyncDrift: true,
+                syncDriftMs: drift
+            });
+        }
+        createShell();
+        openPage();
+        tryVerify(() => testCase.memberRows().length === 4);
+        for (const [nickname, drift, signed] of drifts) {
+            const rows = memberRows().filter(row => row.nickname === nickname);
+            compare(rows.length, 1, nickname);
+            const expected = "diferença de sincronia: " + signed + " ms";
+            compare(findItem(rows[0], "room-member-sync-drift").text, expected);
+            const actions = findItem(rows[0], "room-member-actions");
+            actions.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Return);
+            const dialog = findChild(shell, "room-member-dialog");
+            verify(dialog);
+            tryCompare(dialog, "opened", true);
+            compare(findItem(dialog.contentItem, "room-member-dialog-sync").text, expected);
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !dialog.visible);
+        }
+        compare(roomWords.outputOffsetText(10), "+10 ms");
+        compare(roomWords.outputOffsetText(0), "0 ms");
+        compare(roomWords.outputOffsetText(-10), "−10 ms");
     }
 
     // S9.1: a guest adjusts its output offset on the room page, by keyboard, in Sua conexão.

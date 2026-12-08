@@ -100,7 +100,7 @@ AuroraDialog {
                 objectName: "room-member-dialog-sync"
                 Layout.fillWidth: true
                 visible: dialog.hasSyncDrift
-                text: roomText.syncDrift.arg(dialog.syncDriftMs > 0 ? "+" + dialog.syncDriftMs : dialog.syncDriftMs)
+                text: roomText.syncDrift.arg(roomText.signedMs(dialog.syncDriftMs))
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 font.family: dialog.contract.bodyFontFamily

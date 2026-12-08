@@ -123,17 +123,26 @@ QtObject {
         return qsTr("Até %n pessoas além de você", "Pessoas que cabem na sala além do anfitrião", count);
     }
 
+    readonly property string noRoleHolders: qsTr("Ninguém com este cargo")
+
     function roleHolders(count) {
+        if (count === 0)
+            return noRoleHolders;
         return qsTr("%n pessoas com este cargo", "Pessoas com um cargo da sala", count);
+    }
+
+    // Milliseconds with one sign style everywhere: +35, 0 and −120 (U+2212, never the hyphen).
+    function signedMs(milliseconds) {
+        if (milliseconds > 0)
+            return "+" + milliseconds;
+        if (milliseconds < 0)
+            return "−" + (-milliseconds);
+        return String(milliseconds);
     }
 
     // The guest's output offset with its sign: +10 ms, 0 ms, −10 ms.
     function outputOffsetText(milliseconds) {
-        if (milliseconds > 0)
-            return outputOffsetValue.arg("+" + milliseconds);
-        if (milliseconds < 0)
-            return outputOffsetValue.arg("−" + (-milliseconds));
-        return outputOffsetValue.arg(milliseconds);
+        return outputOffsetValue.arg(signedMs(milliseconds));
     }
 
     function peopleCount(count) {

@@ -161,6 +161,12 @@ AuroraDialog {
     }
     // Another track in the details takes the feedback of the last copy away.
     onPathTextChanged: clearFeedback()
+    // Collapsed or rewritten diagnostics take their copy feedback away too.
+    onDiagnosticsExpandedChanged: {
+        if (!diagnosticsExpanded)
+            diagnosticsCopied = false;
+    }
+    onDiagnosticsTextChanged: diagnosticsCopied = false
 
     Connections {
         target: root.closeItem

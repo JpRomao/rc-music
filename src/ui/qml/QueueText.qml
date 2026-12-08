@@ -2,7 +2,10 @@ import QtQuick
 
 QtObject {
     readonly property string drawerEyebrow: qsTr("Reprodução")
+    readonly property string noTracks: qsTr("Nenhuma faixa")
     function trackCount(count) {
+        if (count === 0)
+            return noTracks;
         return qsTr("%n faixa", "Contagem de faixas da fila", count);
     }
     readonly property string durationMinutes: qsTr("%1 min")

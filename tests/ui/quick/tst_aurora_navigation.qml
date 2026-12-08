@@ -109,6 +109,12 @@ TestCase {
             return true;
         }
     }
+    PlaylistsText {
+        id: playlistWords
+    }
+    QueueText {
+        id: queueWords
+    }
     QtObject {
         id: fakeSearch
         property bool available: true
@@ -989,6 +995,41 @@ TestCase {
         verify(!playlistCount.visible);
         compare(library.Accessible.description, "128 faixas");
         compare(playlists.Accessible.description, "2 playlists");
+    }
+
+    // Zero reads as a phrase, not as "0 faixa": the sidebar, a playlist and the queue.
+    function test_emptyCountsReadNaturally() {
+        mountNavigationBackends();
+        const library = findChild(shell, "library");
+        const playlists = findChild(shell, "playlists");
+        const saved = fakePlaylists.playlists;
+        try {
+            for (const [count, text] of [[0, "Nenhuma faixa"], [1, "1 faixa"], [2, "2 faixas"]]) {
+                fakeLibrary.count = count;
+                compare(library.Accessible.description, text);
+            }
+            const one = {
+                id: "a",
+                name: "Uma",
+                count: 0
+            };
+            const two = {
+                id: "b",
+                name: "Outra",
+                count: 0
+            };
+            for (const [list, text] of [[[], "Nenhuma playlist"], [[one], "1 playlist"], [[one, two], "2 playlists"]]) {
+                fakePlaylists.playlists = list;
+                compare(playlists.Accessible.description, text);
+            }
+        } finally {
+            fakePlaylists.playlists = saved;
+            fakeLibrary.count = 128;
+        }
+        for (const [count, text] of [[0, "Nenhuma faixa"], [1, "1 faixa"], [2, "2 faixas"]]) {
+            compare(playlistWords.trackCount(count), text);
+            compare(queueWords.trackCount(count), text);
+        }
     }
 
     function test_navegarMarksTheExternalWindow() {

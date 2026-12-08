@@ -503,6 +503,18 @@ TestCase {
         compare(list.cacheBuffer, 0);
         compare(backend.calls.length, 0);
     }
+    // An empty playlist reads "Nenhuma faixa", in its row and on its card; one track stays "1 faixa".
+    function test_emptyCountsReadNaturally() {
+        for (const [count, text] of [[0, "Nenhuma faixa"], [1, "1 faixa"]]) {
+            useFavorites(count, false);
+            if (!page() || !page().visible)
+                openPanel();
+            const row = rowAt("playlists-list", 0);
+            tryCompare(findChild(row, "playlist-row-meta"), "text", text);
+            compare(row.Accessible.name, "Favoritas 日本 %2, " + text);
+            tryCompare(findChild(findChild(shell, "playlist-card"), "playlist-detail-meta"), "text", text);
+        }
+    }
     function test_cardShowsTheOpenPlaylist() {
         useFavorites(3, false);
         openPanel();
@@ -1728,7 +1740,7 @@ TestCase {
             }
         ];
         backend.selectedPlaylistId = "2";
-        tryCompare(findChild(shell, "playlist-detail-meta"), "text", "0 faixa");
+        tryCompare(findChild(shell, "playlist-detail-meta"), "text", "Nenhuma faixa");
         verify(!findChild(shell, "playlist-play").enabled, "an empty playlist cannot play");
     }
     function test_enterAndDoubleClickPlayTheEntryNow() {

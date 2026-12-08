@@ -906,6 +906,70 @@ TestCase {
         testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
     }
 
+    // "Diagnóstico copiado." goes away when the diagnostics collapse and when their text changes, as the path
+    // feedback goes away when the path changes.
+    function test_diagnosticsCopiedClearsWhenCollapsedOrChanged() {
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+        const presenter = testLocalPlayerPresenter; // qmllint disable unqualified
+        const shell = createTemporaryObject(localShellComponent, null);
+        verify(shell);
+        shell.width = 1440;
+        shell.height = 900;
+        openLocalDetails(shell, "C:/Música/Retornos visíveis.mp3");
+        testScenarioDriver.publishCompleteLocalMetadata(); // qmllint disable unqualified
+        tryVerify(function () {
+            return presenter.hasDetailsDiagnostics;
+        });
+        const panel = openDetailsPanel(shell);
+        const toggle = child(panel, "details-diagnostics-toggle");
+        const copied = child(panel, "details-diagnostics-copied");
+        const diagnostics = child(panel, "details-diagnostics-value");
+        toggle.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryVerify(function () {
+            return diagnostics.visible;
+        });
+        child(panel, "details-copy-diagnostics").Accessible.pressAction();
+        verify(copied.visible);
+
+        // Collapsing hides it, and expanding again does not bring it back.
+        toggle.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryVerify(function () {
+            return !diagnostics.visible;
+        });
+        verify(!copied.visible, "Collapsing the diagnostics hides their feedback");
+        keyClick(Qt.Key_Return);
+        tryVerify(function () {
+            return diagnostics.visible;
+        });
+        verify(!copied.visible, "Expanding again shows no old feedback");
+
+        // New diagnostics for the same file (opened again, read again) hide it too.
+        child(panel, "details-copy-diagnostics").Accessible.pressAction();
+        verify(copied.visible);
+        const path = child(panel, "details-file-path-value").text;
+        const before = diagnostics.text;
+        testScenarioDriver.enqueueLocalSelection(["C:/Música/Retornos visíveis.mp3"]); // qmllint disable unqualified
+        verify(presenter.openAudio());
+        tryVerify(function () {
+            return testScenarioDriver.localLoadCount() === 2; // qmllint disable unqualified
+        }, 5000, "The same file is read again");
+        testScenarioDriver.publishSanitizedLocalMetadata(false); // qmllint disable unqualified
+        tryCompare(diagnostics, "text", "Título foi ajustado para exibição.\nUm valor inválido de Número da faixa foi ignorado.\nUm valor inválido de Ano foi ignorado.");
+        verify(diagnostics.text !== before);
+        compare(child(panel, "details-file-path-value").text, path);
+        verify(panel.opened);
+        verify(!copied.visible, "New diagnostics hide the feedback of the old ones");
+
+        keyClick(Qt.Key_Escape);
+        tryVerify(function () {
+            return !panel.visible;
+        });
+        shell.destroy();
+        testScenarioDriver.resetLocalScenario(); // qmllint disable unqualified
+    }
+
     // The flickable that scrolls a text box: the nearest ancestor with a vertical content position.
     function scrollerOf(item) {
         let parent = item.parent;
