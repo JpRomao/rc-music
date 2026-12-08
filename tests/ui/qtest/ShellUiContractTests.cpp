@@ -120,6 +120,9 @@ class PrefixTranslator final : public QTranslator {
     const auto matches = [&](const char* pattern) {
         return QRegularExpression{QString::fromLatin1(pattern)}.match(prefix).hasMatch();
     };
+    // The path of a script imported by the file is a resource name, not text on the screen.
+    if (matches(R"(^\s*import\s+$)"))
+        return true;
     if (matches(R"((?:===|!==|==|!=)\s*$)") || matches(R"(^\s*(?:textRole|valueRole|primaryObjectName)\s*:\s*$)") ||
         matches(R"(\bQt\.openUrlExternally\(\s*$)")) {
         return true;
@@ -840,6 +843,8 @@ void ShellUiContractTests::distinguishesTechnicalDataFromVisibleText_data() {
         << QStringLiteral("readonly property string currentPage: opened ? \"queue\" : \"Início\"")
         << QStringLiteral("Início") << false;
     QTest::newRow("visible-workspace-code") << QStringLiteral("text: \"home\"") << QStringLiteral("home") << false;
+    QTest::newRow("script-import") << QStringLiteral("import \"LyricsRecordingRows.js\" as LyricsRecordingRows")
+                                   << QStringLiteral("LyricsRecordingRows.js") << true;
     QTest::newRow("visible-artwork-code")
         << QStringLiteral("text: \"cover-track\"") << QStringLiteral("cover-track") << false;
 }
