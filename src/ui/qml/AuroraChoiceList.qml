@@ -5,38 +5,38 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MusicPlayer.M0
 
-// Lista de escolha única: cada linha tem rádio, título, selos, detalhe, texto à direita e, com hasMore, um ⋯.
-// A lista é uma parada de Tab só. O cursor (currentIndex) fica separado da escolha (selectedKey): setas, Home e
-// End movem o cursor; Enter, Espaço e o clique escolhem. O ⋯, o botão direito, a tecla Menu e Shift+F10 pedem o
-// menu da linha sem escolher. A lista não grava a escolha: quem a usa atualiza selectedKey em onChosen.
+// Single-choice list: each row has a radio, title, badges, detail, trailing text and, with hasMore, a ⋯.
+// The list is a single Tab stop. The cursor (currentIndex) is separate from the choice (selectedKey): arrows, Home and
+// End move the cursor; Enter, Space and click choose. The ⋯, right button, Menu key and Shift+F10 request the
+// row menu without choosing. The list does not store the choice: whoever uses it updates selectedKey in onChosen.
 ListView {
     id: root
 
     required property ShellUiContract contract
     required property string controlId
     required property string label
-    // Uma entrada por linha, com key, title, detail, chips (cada um com text e tone), trailingText e hasMore.
+    // One entry per row, with key, title, detail, chips (each with text and tone), trailingText and hasMore.
     property var rows: []
-    // A chave marcada; a chave vazia vale como qualquer outra, e uma chave que não existe deixa tudo desmarcado.
+    // The checked key; the empty key counts like any other, and a key that does not exist leaves everything unchecked.
     property string selectedKey: ""
     property bool compact: false
     property int maximumVisibleRows: 5
     property string titleObjectName: controlId + "-title"
-    // Nome do ⋯ de cada linha, com %1 no lugar do título da linha.
+    // Name of each row's ⋯, with %1 in place of the row title.
     property string moreText: controlsText.moreActionsFor
-    // Verdadeiro enquanto o menu pedido pela última linha está aberto: o ⋯ dela continua à vista.
+    // True while the menu requested by the last row is open: its ⋯ stays in view.
     property bool moreMenuOpen: false
 
     readonly property int rowHeight: compact ? 46 : 58
     readonly property int rowCount: rows ? rows.length : 0
     readonly property int visibleRows: Math.min(rowCount, maximumVisibleRows)
-    // A barra só aparece quando a lista rola, e então as linhas acabam onde ela começa.
+    // The bar only appears when the list scrolls, and then the rows end where it begins.
     readonly property real rowWidth: width - (verticalBar.visible ? verticalBar.width : 0)
 
-    // Chave da linha do cursor, para ele seguir a linha quando as linhas mudam.
+    // Key of the cursor row, so the cursor follows the row when the rows change.
     property string cursorKey: ""
     property bool cursorKept: false
-    // Chave da linha que pediu o menu por último.
+    // Key of the row that requested the menu last.
     property string moreKey: ""
 
     signal chosen(int index, string key)
@@ -67,15 +67,15 @@ ListView {
         if (reveal)
             positionViewAtIndex(next, ListView.Contain);
     }
-    // Leva o cursor à linha da chave; sem ela, à marcada; sem marcada, à primeira.
+    // Takes the cursor to the row of the key; without it, to the checked one; without a checked one, to the first.
     function restoreCursor(key) {
         let index = indexOfKey(key);
         if (index < 0)
             index = indexOfKey(selectedKey);
         moveCursor(index < 0 ? 0 : index, true);
     }
-    // Depois de uma troca de linhas ou ao ganhar o foco: o cursor segue a linha onde a pessoa o deixou; se ela não o
-    // moveu, ou a linha saiu, fica na marcada, que pode ainda não ter chegado, sem se prender a ela.
+    // After a row swap or on gaining focus: the cursor follows the row where the person left it; if they did not
+    // move it, or the row is gone, it stays on the checked one, which may not have arrived yet, without sticking to it.
     function syncCursor(reveal) {
         const kept = cursorKept ? indexOfKey(cursorKey) : -1;
         if (kept >= 0) {
@@ -113,13 +113,13 @@ ListView {
     }
 
     objectName: controlId
-    // O modelo é o número de linhas, e cada linha lê a sua entrada de rows: linhas novas com o mesmo número só
-    // atualizam as que existem, que guardam o cursor, o ⋯ do menu aberto e a rolagem.
+    // The model is the number of rows, and each row reads its entry from rows: new rows with the same number only
+    // update the existing ones, which keep the cursor, the open menu's ⋯ and the scroll position.
     model: rowCount
     spacing: 2
     implicitHeight: visibleRows > 0 ? visibleRows * rowHeight + (visibleRows - 1) * spacing : 0
     clip: true
-    // Sem cache, como toda lista virtualizada com foco: só as linhas à vista e a do cursor existem.
+    // No cache, like any virtualized list with focus: only the rows in view and the cursor's row exist.
     cacheBuffer: 0
     boundsBehavior: Flickable.StopAtBounds
     keyNavigationEnabled: false
@@ -132,8 +132,8 @@ ListView {
     Accessible.focused: activeFocus
 
     onModelChanged: syncCursor(activeFocus)
-    // Com o mesmo número de linhas o modelo não muda; com outro, onModelChanged sincroniza depois da troca. Aqui
-    // rowCount pode ainda ter o número antigo, então a conta vem de rows.
+    // With the same number of rows the model does not change; with another, onModelChanged syncs after the swap. Here
+    // rowCount may still have the old number, so the count comes from rows.
     onRowsChanged: {
         if (count === (rows ? rows.length : 0))
             syncCursor(activeFocus);
@@ -205,9 +205,9 @@ ListView {
         readonly property var chips: entry.chips !== undefined ? entry.chips : []
         readonly property bool hasMore: entry.hasMore === true
         readonly property bool marked: key === root.selectedKey
-        // Quando a janela fecha, a lista pode sumir antes das linhas, e o hover, o cursor e o tema que mudam ainda
-        // reavaliam o que depende deles. Por isso o que vem da lista fica nestas cópias, que só a lista reavalia, e o
-        // resto da linha lê só a própria linha.
+        // When the window closes, the list may disappear before the rows, and the hover, cursor and theme that change still
+        // re-evaluate what depends on them. So what comes from the list lives in these copies, which only the list re-evaluates, and the
+        // rest of the row reads only its own row.
         readonly property ShellUiContract contract: root.contract
         readonly property bool listFocused: root.activeFocus
         readonly property bool listEnabled: root.enabled
@@ -264,7 +264,7 @@ ListView {
                     return interaction.tint(row.contract.hoverColor);
                 return row.hovered ? row.contract.hoverColor : Qt.rgba(0, 0, 0, 0);
             }
-            // Em alto contraste a marcada leva o contorno na cor de destaque do sistema, e o hover, na cor do texto.
+            // In high contrast the checked row gets the outline in the system accent color, and the hover, in the text color.
             border.width: row.contract.highContrast && (row.marked || row.hovered) ? 2 : 0
             border.color: row.marked ? interaction.ink(row.contract.accentColor) : row.contract.textPrimaryColor
         }
@@ -368,7 +368,7 @@ ListView {
                 Layout.alignment: Qt.AlignVCenter
             }
 
-            // O ⋯ só existe nas linhas com hasMore; o espaço dele fica reservado para o texto não pular.
+            // The ⋯ only exists on rows with hasMore; its space stays reserved so the text does not jump.
             Loader {
                 id: moreLoader
                 active: row.hasMore

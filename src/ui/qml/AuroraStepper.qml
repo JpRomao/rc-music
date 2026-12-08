@@ -2,18 +2,18 @@ import QtQuick
 import QtQuick.Controls
 import MusicPlayer.M0
 
-// Campo numérico com botões de menos e mais: botões nas pontas e o valor editável no centro.
+// Numeric field with minus and plus buttons: buttons at the ends and the editable value in the center.
 SpinBox {
     id: control
 
     required property ShellUiContract contract
     required property string controlId
     required property string label
-    // Texto do catálogo de quem usa, como s ou ms; vazio não acrescenta nada.
+    // Text from the catalog of whoever uses it, such as s or ms; empty adds nothing.
     property string suffix: ""
-    // Função que recebe o valor e devolve o texto mostrado, vinda do catálogo de quem usa; nula mostra o valor e o sufixo.
+    // Function that receives the value and returns the shown text, from the catalog of whoever uses it; null shows the value and the suffix.
     property var formatValue: null
-    // Descrição acessível, por exemplo o que o valor ajusta.
+    // Accessible description, for example what the value adjusts.
     property string description: ""
 
     readonly property bool fieldFocused: control.activeFocus || input.activeFocus
@@ -39,7 +39,7 @@ SpinBox {
             return control.formatValue(value);
         return suffix.length > 0 ? String(value) + " " + suffix : String(value);
     }
-    // Aceita o sinal antes do número: mais, hífen ou o menos tipográfico (U+2212).
+    // Accepts the sign before the number: plus, hyphen or the typographic minus (U+2212).
     valueFromText: (text, locale) => {
         const found = text.match(/[+\-−]?[0-9]+/);
         return found ? parseInt(found[0].replace(/−/, "-"), 10) : control.value;
@@ -61,7 +61,7 @@ SpinBox {
         activeFocusOnTab: control.editable
         // The validator takes the catalog text around the number, so numbers are only preferred, not enforced.
         inputMethodHints: Qt.ImhPreferNumbers
-        // Um número só, com sinal opcional, cercado do texto sem dígitos do catálogo: o texto mostrado volta a ser aceito.
+        // A single number, with optional sign, surrounded by the catalog's text without digits: the shown text is accepted again.
         validator: RegularExpressionValidator {
             regularExpression: /^[^0-9+\-−]*[+\-−]?[0-9]*[^0-9]*$/
         }
@@ -122,7 +122,7 @@ SpinBox {
         }
     }
 
-    // O anel marca o centro editável, entre os botões de menos e mais.
+    // The ring marks the editable center, between the minus and plus buttons.
     AuroraFocusRing {
         target: control
         contract: control.contract
@@ -135,7 +135,7 @@ SpinBox {
         id: interaction
         contract: control.contract
         enabled: control.enabled
-        // O centro é o campo: o hover dos botões de menos e mais não o tinge.
+        // The center is the field: the hover of the minus and plus buttons does not tint it.
         hovered: control.hovered && !control.up.hovered && !control.down.hovered
     }
 }

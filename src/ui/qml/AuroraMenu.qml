@@ -2,16 +2,16 @@ import QtQuick
 import QtQuick.Controls
 import MusicPlayer.M0
 
-// Menu elevado Aurora: fundo com sombra, entrada em fade e itens de 40 px.
+// Aurora elevated menu: shadowed background, fade entry and 40 px items.
 Menu {
     id: menu
 
     required property ShellUiContract contract
-    // Ícone do item que abre este menu, quando ele é um submenu.
+    // Icon of the item that opens this menu, when it is a submenu.
     property string iconName
     // Accessible description of the item that opens this menu, when it is a submenu (for example, why it is off).
     property string itemDescription
-    // Largura do item mais largo; cada item tem no mínimo 200.
+    // Width of the widest item; each item has a minimum of 200.
     readonly property real widestItem: {
         let widest = 200;
         for (let i = 0; i < count; ++i) {
@@ -92,13 +92,13 @@ Menu {
 
     padding: 6
     popupType: Popup.Item
-    // Acompanha o item mais largo, com teto na largura da janela.
+    // Follows the widest item, capped at the window width.
     implicitWidth: Math.min(widestItem + leftPadding + rightPadding, Overlay.overlay ? Overlay.overlay.width : Number.POSITIVE_INFINITY)
 
     delegate: AuroraMenuItem {
-        // Dentro do delegate o id aponta para o tipo base do Menu.
+        // Inside the delegate the id points to the Menu's base type.
         contract: menu.contract // qmllint disable missing-property
-        // Item criado de uma Action leva o objectName dela como controlId; o de um submenu, o do submenu.
+        // An item created from an Action takes its objectName as controlId; one from a submenu, the submenu's.
         controlId: action ? action.objectName : (subMenu ? subMenu.objectName : "") // qmllint disable missing-property
         iconName: subMenu ? subMenu.iconName : "" // qmllint disable missing-property
         Accessible.description: menu.submenuDescription(subMenu) // qmllint disable missing-property

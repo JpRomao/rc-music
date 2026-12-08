@@ -1,7 +1,7 @@
 import QtQuick
 import MusicPlayer.M0
 
-// Retorno em linha, como a confirmação de cópia: ícone e texto na cor do tom.
+// Inline feedback, like the copy confirmation: icon and text in the tone color.
 Row {
     id: root
 

@@ -6,10 +6,10 @@ import QtQuick.Layouts
 import MusicPlayer.M0
 import "LyricsRecordingRows.js" as LyricsRecordingRows
 
-// A letra de uma faixa baixada: busca, resultados em lista, colar e o lote do Letras. O × só fecha a prévia, sem
-// concluir a revisão; quem abriu recebe o foco de volta pelo restoreFocusItem.
-// Um botão principal por vez: a ação do aviso de recuperação enquanto ele está à vista; senão salvar, quando há o
-// que salvar, ou buscar.
+// The lyrics of a downloaded track: search, results in a list, paste and the Letras batch. The × only closes the preview, without
+// completing the review; whoever opened it gets focus back through restoreFocusItem.
+// One primary button at a time: the recovery notice's action while it is in view; otherwise save, when there is
+// something to save, or search.
 AuroraDialog {
     id: root
     LyricsText {
@@ -35,7 +35,7 @@ AuroraDialog {
     property string draftToken: ""
     property var discardTarget: null
     property bool discardRevoked: false
-    // O botão do aviso que abriu a confirmação de descarte; o foco volta a ele.
+    // The notice button that opened the discard confirmation; focus goes back to it.
     property Item discardOpener: null
     readonly property bool requestCurrent: requestOwner !== null && requestOwner === backend && previewToken.length > 0 && requestOwner.hasRequest && requestOwner.requestToken === previewToken
     readonly property bool actionsCurrent: opened && enabled && requestCurrent
@@ -66,9 +66,9 @@ AuroraDialog {
     readonly property bool retrySaveShown: requestCurrent && requestOwner.canRetrySave === true
     readonly property bool discardShown: pendingDiscardToken.length > 0
     readonly property bool recoveryShown: retrySaveShown || discardShown
-    // Já há o que salvar: salvar vira a ação principal, e a busca fica tonal.
+    // There is already something to save: save becomes the primary action, and search becomes tonal.
     readonly property bool saveReady: versionFieldsEditable && (pasteMode ? draftReady || (stagedVersions.length > 0 && draftEmpty) : versionKind.length > 0 && nameField.text.trim().length > 0 && (recordingMode ? recordingSaveReady : metadataCurrent && requestOwner?.canSave === true && selectedCandidate !== null))
-    // A faixa do pedido, abaixo do título.
+    // The request's track, below the title.
     readonly property string requestSubtitle: requestCurrent ? [requestOwner.title, requestOwner.artist].map(value => value.trim()).filter(value => value.length > 0).join(" · ") : ""
 
     controlId: "download-lyrics-panel"
@@ -79,7 +79,7 @@ AuroraDialog {
     subtitle: requestSubtitle
     closeObjectName: "download-lyrics-close"
     scrollObjectName: "download-lyrics-scroll"
-    // O foco volta a restoreFocusItem quando o diálogo fecha.
+    // Focus goes back to restoreFocusItem when the dialog closes.
     restoresFocus: false
     initialFocusItem: pasteMode ? pastedField.input : titleField.input
     focus: true
@@ -120,7 +120,7 @@ AuroraDialog {
         const title = titleField.text.trim();
         const artist = artistField.text.trim();
         closeRecordingSearch();
-        // Uma busca aceita começa a lista na primeira linha, como ao abrir; uma recusada guarda a escolha.
+        // An accepted search starts the list at the first row, as on open; a refused one keeps the choice.
         const previous = selectedCandidateIndex;
         selectedCandidateIndex = -1;
         const accepted = owner.retry(title, artist) === true;
@@ -152,7 +152,7 @@ AuroraDialog {
         if (recordingSearchSupported)
             requestOwner.cancelRecordingSearch(previewToken);
     }
-    // Uma linha das versões encontradas: o rótulo do binding, sem selos.
+    // A row of the found versions: the binding's label, without badges.
     function candidateRow(candidate, index) {
         return {
             key: String(index),
@@ -175,7 +175,7 @@ AuroraDialog {
             warning: AuroraChip.Warning
         });
     }
-    // O que ainda falta escolher antes da prévia e de salvar o outro resultado.
+    // What is still missing to choose before the preview and before saving the other result.
     function nextRecordingChoiceText() {
         if (!recordingMode || recordingRows.length === 0)
             return "";
@@ -294,7 +294,7 @@ AuroraDialog {
             });
         }
     }
-    // Uma nova lista de versões encontradas mantém a escolha enquanto ela existe; senão, escolhe a primeira, como ao abrir.
+    // A new list of found versions keeps the choice while it exists; otherwise, it chooses the first, as on open.
     onCandidateRowsChanged: {
         if (selectedCandidateIndex < 0 || selectedCandidateIndex >= candidateRows.length)
             selectedCandidateIndex = candidateRows.length > 0 ? 0 : -1;
@@ -330,7 +330,7 @@ AuroraDialog {
         });
     }
 
-    // A recuperação de um salvamento que falhou: o aviso leva o status e as ações; o status abaixo some.
+    // Recovery from a save that failed: the notice carries the status and the actions; the status below disappears.
     AuroraNotice {
         id: recoveryNotice
         contract: root.contract
@@ -355,7 +355,7 @@ AuroraDialog {
                 root.openDiscardConfirmation(null);
         }
     }
-    // O estado do pedido.
+    // The request state.
     Text {
         objectName: "download-lyrics-status"
         width: parent ? parent.width : implicitWidth
@@ -369,7 +369,7 @@ AuroraDialog {
         Accessible.role: Accessible.StaticText
         Accessible.name: text
     }
-    // Título e artista da busca: duas colunas, uma quando o corpo tem menos de 480 px.
+    // Title and artist of the search: two columns, one when the body is under 480 px.
     GridLayout {
         width: parent ? parent.width : implicitWidth
         visible: !root.pasteMode
@@ -457,7 +457,7 @@ AuroraDialog {
             Layout.fillWidth: true
         }
     }
-    // O que a busca envia, ao lado de um cadeado.
+    // What the search sends, next to a padlock.
     RowLayout {
         id: notice
         objectName: "download-lyrics-notice"
@@ -515,7 +515,7 @@ AuroraDialog {
             Layout.fillWidth: true
         }
     }
-    // Os outros resultados: o próximo passo, as gravações e o formato da escolhida.
+    // The other results: the next step, the recordings and the chosen one's format.
     Text {
         objectName: "download-lyrics-recording-hint"
         width: parent ? parent.width : implicitWidth
@@ -548,7 +548,7 @@ AuroraDialog {
             }
         }
     }
-    // Nenhum formato fica escolhido até a pessoa escolher um.
+    // No format is chosen until the person chooses one.
     RowLayout {
         width: parent ? parent.width : implicitWidth
         visible: !root.pasteMode && root.recordingMode && root.selectedFormats.length > 0
@@ -584,7 +584,7 @@ AuroraDialog {
             value: root.selectedRecordingFormat
         }
     }
-    // As versões encontradas, com a primeira escolhida.
+    // The found versions, with the first chosen.
     AuroraFieldLabel {
         contract: root.contract
         secondary: true
@@ -627,7 +627,7 @@ AuroraDialog {
             value: TextEdit.PlainText
         }
     }
-    // Letra licenciada: o crédito e o link do provedor, e o texto só para leitura, sem seleção.
+    // Licensed lyrics: the credit and the provider's link, and the text read-only, without selection.
     RowLayout {
         width: parent ? parent.width : implicitWidth
         visible: !root.pasteMode && !root.recordingMode && root.protectedLyrics
@@ -671,7 +671,7 @@ AuroraDialog {
         Accessible.role: Accessible.StaticText
         Accessible.name: text
     }
-    // Colar a letra, com a página do Letras como origem.
+    // Pasting the lyrics, with the Letras page as the source.
     AuroraFieldLabel {
         contract: root.contract
         secondary: true
@@ -708,14 +708,14 @@ AuroraDialog {
         enabled: visible && root.versionFieldsEditable && root.stagedVersions.length === 0
         onToggled: root.pasteFromLetras = checked
 
-        // A caixinha segue a escolha, que salvar desfaz.
+        // The checkbox follows the choice, which saving undoes.
         Binding {
             target: pageSource
             property: "checked"
             value: root.pasteFromLetras
         }
     }
-    // A nova versão: nome, idioma, escrita e o tipo, que nunca é deduzido.
+    // The new version: name, language, script and the type, which is never inferred.
     ColumnLayout {
         width: parent ? parent.width : implicitWidth
         visible: root.metadataVisible
@@ -804,12 +804,12 @@ AuroraDialog {
             enabled: root.versionFieldsEditable
         }
     }
-    // O lote do Letras: versões coladas uma após a outra e salvas juntas.
+    // The Letras batch: versions pasted one after another and saved together.
     Text {
         objectName: "download-lyrics-staged"
         width: parent ? parent.width : implicitWidth
         visible: root.pasteMode && root.stagedVersions.length > 0
-        // Os nomes das versões do lote: é o que salvar vai gravar.
+        // The names of the batch's versions: this is what saving will write.
         text: lyricsText.stagedVersions.arg(root.stagedVersions.map(version => version.name).join(", "))
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
@@ -879,7 +879,7 @@ AuroraDialog {
         }
     ]
 
-    // Descartar o salvamento que falhou: a confirmação se revoga se o alvo muda e devolve o foco a quem a abriu.
+    // Discarding the failed save: the confirmation is revoked if the target changes and returns focus to whoever opened it.
     AuroraConfirmDialog {
         id: discardConfirmation
         contract: root.contract
@@ -889,7 +889,7 @@ AuroraDialog {
         consequence: lyricsText.discardAttemptAdvice
         confirmText: lyricsText.abandon
         confirmEnabled: discardConfirmation.opened && root.discardTargetCurrent && !root.discardRevoked
-        // A resposta do backend decide se fecha; o foco volta pelo onClosed.
+        // The backend's answer decides whether it closes; focus goes back through onClosed.
         closesOnConfirm: false
         restoresFocus: false
         onAboutToShow: {

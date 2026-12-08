@@ -2,17 +2,17 @@ import QtQuick
 import QtQuick.Controls
 import MusicPlayer.M0
 
-// Interruptor liga/desliga. O texto visível fica na linha de quem usa; label é o nome acessível.
+// On/off switch. The visible text stays on the row of whoever uses it; label is the accessible name.
 Switch {
     id: control
 
     required property ShellUiContract contract
     required property string controlId
     required property string label
-    // Motivo do desabilitado, lido pelo leitor de tela.
+    // Reason for the disabled state, read by the screen reader.
     property string description
 
-    // Cor do contorno e do polegar desligados.
+    // Color of the outline and the thumb when off.
     readonly property color offColor: {
         if (contract.highContrast)
             return interaction.inactive ? contract.disabledTextColor : contract.textPrimaryColor;
@@ -28,7 +28,7 @@ Switch {
     Accessible.checked: checked
     Accessible.focusable: enabled
     Accessible.focused: activeFocus
-    // O leitor de tela não aciona um controle desabilitado.
+    // The screen reader does not trigger a disabled control.
     Accessible.onPressAction: {
         if (control.enabled)
             control.activate();
@@ -81,7 +81,7 @@ Switch {
         Rectangle {
             id: thumb
             objectName: "switch-thumb"
-            // Posição final com o interruptor ligado; exposta para os testes.
+            // Final position with the switch on; exposed for the tests.
             readonly property real checkedX: track.width - 3 - 18
             readonly property real uncheckedX: 5
             width: control.checked ? 18 : 14

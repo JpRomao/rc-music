@@ -6,10 +6,10 @@ import QtQuick.Dialogs as NativeDialogs
 import QtQuick.Layouts
 import MusicPlayer.M0
 
-// Versões da letra: uma lista de escolha única em que a marcada é a versão em uso. Buscar no LRCLIB e Adicionar
-// versão ficam no topo, com um ⋯ para Salvar letra atual e Gerar romaji; Editar versão e Excluir versão… ficam no ⋯
-// de cada versão e no botão direito, e agem só sobre a versão da linha que abriu o menu. A recuperação de uma
-// gravação pendente é um aviso em faixa no topo do corpo.
+// Lyrics versions: a single-choice list in which the checked one is the version in use. Buscar no LRCLIB and Adicionar
+// versão are at the top, with a ⋯ for Salvar letra atual and Gerar romaji; Editar versão and Excluir versão… are in the ⋯
+// of each version and on the right button, and act only on the version of the row that opened the menu. Recovery of a
+// pending save is a banner notice at the top of the body.
 AuroraDialog {
     id: root
     LyricsText {
@@ -53,13 +53,13 @@ AuroraDialog {
     property var confirmOwner: null
     property string confirmTrack: ""
     property var confirmTarget: null
-    // Quem abriu a confirmação (o botão do aviso ou a lista): o foco volta a ele.
+    // Whoever opened the confirmation (the notice button or the list): focus goes back to it.
     property Item confirmOpener: null
-    // A versão da linha que abriu o menu da linha, com o dono e a faixa daquele momento.
+    // The version of the row that opened the row menu, with the owner and the track of that moment.
     property var menuTarget: null
     property var menuOwner: null
     property string menuTrack: ""
-    // O item de menu escolhido; o que abre uma janela só a abre depois que o menu fechou.
+    // The chosen menu item; the one that opens a window only opens it after the menu closed.
     enum MenuAction {
         NoAction,
         SaveCurrent,
@@ -141,7 +141,7 @@ AuroraDialog {
     subtitle: managingQueue || !supported ? "" : [lyrics.title ?? "", lyrics.artist ?? ""].map(part => String(part)).filter(part => part.length > 0).join(" · ")
     closeObjectName: "lyrics-variant-close"
     scrollObjectName: "lyrics-variants-scroll"
-    // O foco volta pelas regras de quem abriu (LyricsPanel).
+    // Focus goes back by the rules of whoever opened it (LyricsPanel).
     restoresFocus: false
     initialFocusItem: canSelect && variantList.rowCount > 0 ? variantList : (recoveryNotice.visible && recoveryNotice.primaryButton.enabled ? recoveryNotice.primaryButton : closeItem)
 
@@ -190,12 +190,12 @@ AuroraDialog {
         if (editing && formDialog.visible)
             formDialog.close();
     }
-    // A versão em edição saiu: o formulário se revoga. Depois, não dentro da troca.
+    // The version being edited is gone: the form is revoked. Afterwards, not inside the swap.
     onStoredVariantsChanged: {
         if (editing && formDialog.visible && variantForId(editId) === null)
             Qt.callLater(root.closeStaleEdit);
     }
-    // A versão do menu da linha saiu ou mudou: o menu fecha sem agir. Depois, não dentro da troca.
+    // The row menu's version is gone or changed: the menu closes without acting. Afterwards, not inside the swap.
     onRowMenuCurrentChanged: {
         if (!rowMenuCurrent && rowMenu.visible)
             Qt.callLater(root.closeStaleRowMenu);
@@ -323,7 +323,7 @@ AuroraDialog {
         });
         return result;
     }
-    // Uma versão salva, e não as linhas fixas da letra do arquivo e de Sem letra.
+    // A saved version, and not the fixed rows of the file's lyrics and of Sem letra.
     function savedRow(row) {
         return managingQueue || (row.id.length > 0 && row.id !== noLyricsId);
     }
@@ -337,8 +337,8 @@ AuroraDialog {
         }
         return null;
     }
-    // A confirmação de excluir vale para a versão que a abriu, enquanto ela existe com o mesmo nome e a escolha não
-    // muda por fora.
+    // The delete confirmation applies to the version that opened it, while it exists with the same name and the choice does not
+    // change from outside.
     function targetCurrent() {
         if (confirmTarget === null || confirmTarget.selection !== selectedId)
             return false;
@@ -374,7 +374,7 @@ AuroraDialog {
         else
             lyrics.selectVariant(variantId);
     }
-    // O foco vai à lista, com o cursor na versão; sem lista utilizável, ao ×.
+    // Focus goes to the list, with the cursor on the version; without a usable list, to the ×.
     function focusList(variantId) {
         if (variantList.enabled && variantList.rowCount > 0) {
             variantList.restoreCursor(variantId);
@@ -393,7 +393,7 @@ AuroraDialog {
         moreAction = LyricsVariantsPanel.NoAction;
         moreMenu.openFrom(moreButton, moreButton, 0, moreButton.height, keyboard);
     }
-    // O menu da linha guarda a versão da linha que o abriu; o foco volta à lista, com o cursor nessa linha.
+    // The row menu keeps the version of the row that opened it; focus goes back to the list, with the cursor on that row.
     function openRowMenu(variantId, opener, keyboard) {
         if (!canEdit || childDialogOpen || !opener)
             return;
@@ -407,7 +407,7 @@ AuroraDialog {
         menuOwner = lyrics;
         menuTrack = actionTrack;
         rowAction = LyricsVariantsPanel.NoAction;
-        // O menu pende da lista, no ponto do ⋯: uma linha nova ou trocada não leva o menu com ela.
+        // The menu hangs from the list, at the ⋯ point: a new or swapped row does not take the menu with it.
         const place = opener.mapToItem(variantList, opener.width - rowMenu.implicitWidth, opener.height);
         rowMenu.openFrom(variantList, variantList, place.x, place.y, keyboard);
     }
@@ -516,7 +516,7 @@ AuroraDialog {
     function canEditRow(id) {
         return canEdit && editAvailable && variantForId(id) !== null;
     }
-    // Edita a versão da linha, que pode não ser a em uso.
+    // Edits the row's version, which may not be the one in use.
     function requestEdit(id) {
         if (!canEditRow(id) || childDialogOpen)
             return;
@@ -569,7 +569,7 @@ AuroraDialog {
             lrcImportRejected = false;
         }
     }
-    // O texto da recusa: a do arquivo LRC, ou a do backend para o modo do formulário.
+    // The refusal text: the LRC file's, or the backend's for the form's mode.
     function formErrorText() {
         if (lrcImportRejected)
             return lyricsText.lrcImportRejected;
@@ -581,7 +581,7 @@ AuroraDialog {
             return lyricsText.queuedRejected;
         return lyricsText.addRejected;
     }
-    // O conselho para o texto da letra no modo do formulário; sem campo de texto, nenhum.
+    // The advice for the lyrics text in the form's mode; without a text field, none.
     function contentAdvice() {
         if (!textEntryMode)
             return "";
@@ -609,7 +609,7 @@ AuroraDialog {
         if (visible && enabled && !busy && supported && lyrics.variantsCanRetrySave)
             lyrics.retryVariantsSave();
     }
-    // Pede a confirmação de excluir a versão da linha; a escolha não muda.
+    // Requests the confirmation to delete the row's version; the choice does not change.
     function requestRemoval(id, opener) {
         const row = variantForId(id);
         if (!canEdit || row === null || childDialogOpen)
@@ -667,7 +667,7 @@ AuroraDialog {
         if (accepted)
             confirmation.close();
     }
-    // 1. A recuperação de uma gravação pendente: o aviso leva o status e as ações; o status abaixo some.
+    // 1. Recovery of a pending save: the notice carries the status and the actions; the status below disappears.
     AuroraNotice {
         id: recoveryNotice
         contract: root.contract
@@ -689,7 +689,7 @@ AuroraDialog {
         // The secondary action has no single opener to give the focus back to: it takes the focus holder.
         onSecondaryTriggered: root.requestReload(null)
     }
-    // 2. As ações do topo; o ⋯ guarda Salvar letra atual e Gerar romaji e some se os dois somem.
+    // 2. The top actions; the ⋯ holds Salvar letra atual and Gerar romaji and disappears if both disappear.
     Flow {
         width: parent ? parent.width : implicitWidth
         spacing: 8
@@ -738,7 +738,7 @@ AuroraDialog {
             onClicked: root.openMoreMenu(moreButton.lastActivationByKeyboard)
         }
     }
-    // 3. O status, o do romaji e a dica de salvar a letra carregada.
+    // 3. The status, the romaji's and the hint to save the loaded lyrics.
     Text {
         objectName: "lyrics-variants-status"
         width: parent ? parent.width : implicitWidth
@@ -776,7 +776,7 @@ AuroraDialog {
         Accessible.role: Accessible.StaticText
         Accessible.name: text
     }
-    // 4. Mais de um resultado online: a escolha e a prévia numa superfície.
+    // 4. More than one online result: the choice and the preview on one surface.
     RowLayout {
         width: parent ? parent.width : implicitWidth
         visible: root.showOnlineCandidates
@@ -829,7 +829,7 @@ AuroraDialog {
             Accessible.role: Accessible.StaticText
         }
     }
-    // 5. As versões: a marcada é a em uso; só as salvas têm selo e ⋯.
+    // 5. The versions: the checked one is the one in use; only the saved ones have a badge and ⋯.
     AuroraChoiceList {
         id: variantList
         contract: root.contract
@@ -844,7 +844,7 @@ AuroraDialog {
         onChosen: (index, key) => root.chooseVariant(key)
         onMoreRequested: (index, key, opener, keyboard) => root.openRowMenu(key, opener, keyboard)
     }
-    // 6. Como escolher, editar e excluir; na fila, escolher não usa a versão no player.
+    // 6. How to choose, edit and delete; in the queue, choosing does not use the version in the player.
     Text {
         objectName: "lyrics-variants-hint"
         width: parent ? parent.width : implicitWidth
@@ -856,8 +856,8 @@ AuroraDialog {
         font.pixelSize: root.contract.typeCaption
         wrapMode: Text.WordWrap
     }
-    // O formulário de versão, com as peças de campo do Aurora e o rótulo acima de cada campo. O × e o Esc cancelam
-    // o formulário; a ordem de Tab é a visual.
+    // The version form, with Aurora's field pieces and the label above each field. The × and Esc cancel
+    // the form; the Tab order is the visual one.
     AuroraDialog {
         id: formDialog
         contract: root.contract
@@ -871,7 +871,7 @@ AuroraDialog {
         subtitleObjectName: "lyrics-variant-queued-target"
         closeObjectName: "lyrics-variant-cancel"
         scrollObjectName: "lyrics-variant-form-scroll"
-        // O foco volta a quem abriu o formulário, pelas regras do onClosed.
+        // Focus goes back to whoever opened the form, by the onClosed rules.
         restoresFocus: false
         initialFocusItem: nameField.input
         onAboutToHide: root.cancelLrcImport()
@@ -909,7 +909,7 @@ AuroraDialog {
                     addButton.forceActiveFocus(Qt.TabFocusReason);
             }
         }
-        // 1. Importar um arquivo LRC, só ao adicionar.
+        // 1. Import an LRC file, only when adding.
         AuroraButton {
             id: importLrcButton
             contract: root.contract
@@ -921,7 +921,7 @@ AuroraDialog {
             enabled: visible && root.formCurrent && !root.lrcPickerArmed && root.lrcImportToken.length === 0
             onClicked: root.chooseLrcFile()
         }
-        // 2. O nome.
+        // 2. The name.
         ColumnLayout {
             width: parent ? parent.width : implicitWidth
             spacing: 4
@@ -941,7 +941,7 @@ AuroraDialog {
                 enabled: root.formCurrent
             }
         }
-        // 3. Idioma e escrita lado a lado; numa coluna quando o corpo é estreito.
+        // 3. Language and script side by side; in one column when the body is narrow.
         GridLayout {
             width: parent ? parent.width : implicitWidth
             columns: width < 480 ? 1 : 2
@@ -990,7 +990,7 @@ AuroraDialog {
                 }
             }
         }
-        // 4. O tipo.
+        // 4. The type.
         ColumnLayout {
             width: parent ? parent.width : implicitWidth
             spacing: 4
@@ -1011,7 +1011,7 @@ AuroraDialog {
                 valueRole: "value"
             }
         }
-        // 5. A origem, que o app não abre.
+        // 5. The source, which the app does not open.
         ColumnLayout {
             width: parent ? parent.width : implicitWidth
             visible: root.textEntryMode
@@ -1032,7 +1032,7 @@ AuroraDialog {
                 enabled: root.formCurrent
             }
         }
-        // 6. O texto; o conselho do modo aparece com o campo vazio.
+        // 6. The text; the mode's advice appears with the field empty.
         ColumnLayout {
             width: parent ? parent.width : implicitWidth
             visible: root.textEntryMode
@@ -1052,7 +1052,7 @@ AuroraDialog {
                 wraps: true
                 enabled: root.formCurrent
             }
-            // O conselho do modo, inteiro e à vista com o campo preenchido; o leitor de tela o ouve no campo.
+            // The mode's advice, whole and in view with the field filled; the screen reader hears it on the field.
             Text {
                 objectName: "lyrics-variant-content-advice"
                 Layout.fillWidth: true
@@ -1071,7 +1071,7 @@ AuroraDialog {
                 value: root.contentAdvice()
             }
         }
-        // 7. Texto gerado automaticamente e 8. permitir alterar os tempos, só ao editar.
+        // 7. Automatically generated text and 8. allow changing the timings, only when editing.
         AuroraCheckBox {
             id: generatedField
             width: parent ? parent.width : implicitWidth
@@ -1090,7 +1090,7 @@ AuroraDialog {
             enabled: root.formCurrent
             text: lyricsText.allowTimingChanges
         }
-        // 9. A recusa do backend ou do arquivo LRC, com o texto do modo.
+        // 9. The backend's or the LRC file's refusal, with the mode's text.
         AuroraFeedback {
             objectName: "lyrics-variant-form-error"
             contract: root.contract
@@ -1146,7 +1146,7 @@ AuroraDialog {
         consequence: root.confirmConsequence()
         confirmText: root.confirmMode === "reload" ? (root.noTrackToReload ? lyricsText.abandon : lyricsText.reload) : lyricsText.deleteAction
         confirmEnabled: root.confirmCurrent
-        // A resposta do backend decide se fecha; o foco volta a quem abriu.
+        // The backend's answer decides whether it closes; focus goes back to whoever opened it.
         closesOnConfirm: false
         restoresFocus: false
         onAboutToShow: {
@@ -1166,7 +1166,7 @@ AuroraDialog {
             target.forceActiveFocus(Qt.TabFocusReason);
         }
     }
-    // Salvar letra atual e Gerar romaji agem quando o menu fecha; o foco volta ao ⋯.
+    // Salvar letra atual and Gerar romaji act when the menu closes; focus goes back to the ⋯.
     AuroraMenu {
         id: moreMenu
         objectName: "lyrics-variants-more-menu"
@@ -1202,7 +1202,7 @@ AuroraDialog {
             onTriggered: root.moreAction = LyricsVariantsPanel.Romaji
         }
     }
-    // Editar versão e Excluir versão… agem só sobre a versão da linha que abriu o menu, quando o menu fecha.
+    // Editar versão and Excluir versão… act only on the version of the row that opened the menu, when the menu closes.
     AuroraMenu {
         id: rowMenu
         objectName: "lyrics-variant-row-menu"

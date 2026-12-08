@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import MusicPlayer.M0
 
-// Item de menu Aurora: ícone, texto, atalho à direita e seta quando abre submenu.
+// Aurora menu item: icon, text, right-aligned shortcut and arrow when it opens a submenu.
 MenuItem {
     id: item
 
@@ -15,7 +15,7 @@ MenuItem {
     readonly property bool hasSubMenu: subMenu !== null
     readonly property color restInk: danger ? contract.errorColor : contract.textPrimaryColor
 
-    // Largura pelo conteúdo (ícone, texto, atalho e seta), com mínimo de 200.
+    // Width from the content (icon, text, shortcut and arrow), with a minimum of 200.
     implicitWidth: Math.max(200, contentItem.implicitWidth + leftPadding + rightPadding)
     implicitHeight: contract.controlTargetMinimum
     leftPadding: 12
@@ -36,14 +36,14 @@ MenuItem {
             click();
     }
 
-    // O destaque do mouse usa hoverColor; o item atual do teclado ganha o anel interno.
+    // The mouse highlight uses hoverColor; the keyboard's current item gets the inner ring.
     background: Rectangle {
         objectName: "menu-item-background"
         radius: item.contract.radiusControl
         color: item.highlighted && (item.contract.highContrast || !item.visualFocus) ? (item.contract.highContrast ? item.contract.accentColor : item.contract.hoverColor) : "transparent"
     }
 
-    // Seta do submenu: o Menu posiciona o indicador de seta do MenuItem.
+    // Submenu arrow: the Menu positions the MenuItem's arrow indicator.
     arrow: ShellIcon {
         objectName: "menu-item-caret"
         iconName: item.hasSubMenu ? "caret-right" : ""

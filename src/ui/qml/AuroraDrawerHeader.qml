@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import MusicPlayer.M0
 
-// Cabeçalho de gaveta: rótulo, título com serifa, subtítulo e botão de fechar.
+// Drawer header: label, serif title, subtitle and close button.
 Item {
     id: root
 
@@ -18,7 +18,7 @@ Item {
 
     signal closeRequested
 
-    // A raiz não é acessível; o nome fica no objectName, e o botão de fechar tem o seu.
+    // The root is not accessible; the name stays in the objectName, and the close button has its own.
     objectName: controlId
     implicitWidth: layout.implicitWidth
     implicitHeight: Math.max(layout.implicitHeight, contract.controlTargetMinimum)

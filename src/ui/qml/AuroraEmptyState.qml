@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import MusicPlayer.M0
 
-// Tela vazia: ícone num círculo, título, dica e até duas ações.
+// Empty screen: icon in a circle, title, hint and up to two actions.
 ColumnLayout {
     id: root
 
@@ -13,8 +13,8 @@ ColumnLayout {
     property string hint
     property string primaryActionText
     property string secondaryActionText
-    // Nomes do título e da dica. Um estado vazio sempre criado ao lado de outro, como o da sala ao lado da casa,
-    // troca os dois para não responder pelo nome do outro.
+    // Names of the title and the hint. An empty state always created next to another, like the room's next to the home's,
+    // swaps the two so it does not answer by the other's name.
     property string titleObjectName: "empty-title"
     property string hintObjectName: "empty-hint"
     property alias primaryButton: primary
@@ -23,7 +23,7 @@ ColumnLayout {
     signal primaryTriggered
     signal secondaryTriggered
 
-    // A raiz não é acessível; o nome fica no objectName, e cada botão tem o seu.
+    // The root is not accessible; the name stays in the objectName, and each button has its own.
     objectName: controlId
     spacing: 8
 

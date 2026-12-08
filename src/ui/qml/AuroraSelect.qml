@@ -3,19 +3,19 @@ import QtQuick
 import QtQuick.Controls
 import MusicPlayer.M0
 
-// Caixa de seleção com o visual do campo Aurora e um menu como popup.
+// Select box with the Aurora field look and a menu as a popup.
 ComboBox {
     id: control
 
     required property ShellUiContract contract
     required property string controlId
     required property string label
-    // Explicação extra ou motivo do desabilitado, lida pelo leitor de tela.
+    // Extra explanation or reason for the disabled state, read by the screen reader.
     property string description
-    // Marca de foco com o foco ativo, como no campo, ou com o menu aberto.
+    // Focus mark with active focus, as in the field, or with the menu open.
     readonly property bool marked: activeFocus || popup.visible
-    // A opção destacada veio do teclado: ela ganha o anel interno em vez do hoverColor.
-    // Liga com qualquer tecla, desliga quando o mouse passa por uma opção.
+    // The highlighted option came from the keyboard: it gets the inner ring instead of hoverColor.
+    // Turns on with any key, turns off when the mouse passes over an option.
     property bool keyboardHighlight: false
 
     objectName: controlId
@@ -135,7 +135,7 @@ ComboBox {
         implicitHeight: Math.min(contentItem.implicitHeight + topPadding + bottomPadding, 320)
         padding: 4
         popupType: Popup.Item
-        // Entra e sai em fade, como o menu; com movimento reduzido a duração é 0.
+        // Fades in and out, like the menu; with reduced motion the duration is 0.
         enter: Transition {
             NumberAnimation {
                 property: "opacity"
@@ -152,7 +152,7 @@ ComboBox {
                 duration: control.contract.panelTransitionMs
             }
         }
-        // Aberto pelo teclado, o item atual já mostra o anel; pelo mouse, não.
+        // Opened by the keyboard, the current item already shows the ring; by the mouse, it does not.
         onAboutToShow: control.keyboardHighlight = control.visualFocus
 
         contentItem: ListView {

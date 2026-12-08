@@ -13,7 +13,7 @@ ColumnLayout {
     property string description: ""
     // Legacy (dialog) hosts keep their historical bold title.
     property bool editorial: true
-    // Só o título: janelas compactas dispensam a chamada e a descrição.
+    // Title only: compact windows drop the headline and the description.
     property bool titleOnly: false
     property int legacyTitleSize: contract.typeTitle
     default property alias actions: actionRow.data

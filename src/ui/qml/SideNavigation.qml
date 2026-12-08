@@ -308,7 +308,7 @@ Rectangle {
             Item {
                 Layout.fillHeight: true
             }
-            // O fixture congelado mantém o botão de tema aqui; o Aurora o tem no topo.
+            // The frozen fixture keeps the theme button here; Aurora has it at the top.
             Loader {
                 id: themeLoader
                 active: !root.editorial

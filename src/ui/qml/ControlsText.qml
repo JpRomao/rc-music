@@ -6,14 +6,14 @@ QtObject {
     readonly property string moreActions: qsTr("Mais ações")
     readonly property string moreActionsFor: qsTr("Mais ações para %1")
 
-    // Dica de um controle: o nome e, quando existe, a descricao (motivo ou atalho).
+    // Tooltip of a control: the name and, when it exists, the description (reason or shortcut).
     function toolTip(name: string, description: string): string {
         if (description.length === 0)
             return name;
         return navigation.fillTwo(qsTr("%1 — %2"), name, description);
     }
 
-    // Nome acessivel de um aviso: titulo e texto, quando existem os dois.
+    // Accessible name of a notice: title and text, when both exist.
     function noticeName(title: string, text: string): string {
         if (title.length === 0 || text.length === 0)
             return title + text;

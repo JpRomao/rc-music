@@ -1,11 +1,11 @@
 import QtQuick
 import MusicPlayer.M0
 
-// Confirmacao Aurora: pergunta, consequencia, Cancelar e confirmar.
-// O foco abre em Cancelar; confirmar emite o sinal e, por padrao, fecha. Com
-// closesOnConfirm falso o dono espera a resposta, mostra errorText se ela falhar
-// e chama close(). O Popup nao carrega Accessible, entao a consequencia (e o erro)
-// e a descricao dos botoes.
+// Aurora confirmation: question, consequence, Cancelar and confirm.
+// Focus opens on Cancelar; confirming emits the signal and, by default, closes. With
+// closesOnConfirm false the owner waits for the answer, shows errorText if it fails
+// and calls close(). The Popup carries no Accessible, so the consequence (and the error)
+// is the buttons' description.
 AuroraDialog {
     id: dialog
 

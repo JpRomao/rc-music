@@ -1,15 +1,15 @@
 import QtQuick
 import MusicPlayer.M0
 
-// Avatar redondo sem efeitos gráficos: uma capa na cor do fundo esconde os
-// cantos quadrados da imagem. Sem imagem, ou se ela falhar, mostra um disco.
+// Round avatar without graphical effects: a cover in the background color hides the image's square
+// corners. With no image, or if it fails, it shows a disc.
 Item {
     id: root
 
     required property ShellUiContract contract
     property url source
     property int size: 40
-    // Cor da capa dos cantos: tem de ser a cor do fundo de quem hospeda o avatar.
+    // Color of the corner cover: it must be the background color of whoever hosts the avatar.
     property color backgroundColor: contract.surfaceColor
     property bool selected: false
 

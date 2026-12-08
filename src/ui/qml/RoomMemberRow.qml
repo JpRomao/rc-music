@@ -2,13 +2,13 @@ import QtQuick
 import QtQuick.Layouts
 import MusicPlayer.M0
 
-// Uma pessoa na sala: avatar, apelido, os chips (anfitrião, cargo, você), a diferença de sincronia e, para o
-// anfitrião olhando outra pessoa, o botão de cargo e permissões. A impressão digital é só a chave: nunca aparece.
+// A person in the room: avatar, nickname, the chips (host, role, you), the sync difference and, for the
+// host looking at another person, the role and permissions button. The fingerprint is only the key: it never shows.
 Item {
     id: root
 
     required property ShellUiContract contract
-    // Os papéis de uma linha de room.members.
+    // The roles of a row of room.members.
     required property string fingerprint
     required property string nickname
     required property url avatarSource
@@ -19,7 +19,7 @@ Item {
     property string roleName: ""
     property bool actionsShown: false
     readonly property bool roleShown: roleName.length > 0 && !isHost
-    // O botão ⋯: o teclado volta a ele quando o diálogo desta pessoa fecha.
+    // The ⋯ button: the keyboard goes back to it when this person's dialog closes.
     readonly property alias actionsButton: actions
 
     signal actionsRequested(Item opener)

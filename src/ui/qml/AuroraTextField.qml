@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MusicPlayer.M0
 
-// Campo preenchido, sem contorno: a linha na base marca o estado (normal, foco, erro)
-// e o anel de foco aparece em volta do campo com foco ativo.
+// Filled field, without outline: the line at the base marks the state (normal, focus, error)
+// and the focus ring appears around the field with active focus.
 ColumnLayout {
     id: root
 

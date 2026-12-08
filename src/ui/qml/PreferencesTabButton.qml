@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MusicPlayer.M0
 
-// Aba da coluna das Configurações: ícone e nome da seção. A marcada usa o tom da Seleção; as outras ficam sem fundo.
-// Cada aba é uma parada de Tab; ↑ e ↓ pedem a aba vizinha, que quem monta a coluna foca e escolhe.
+// Tab of the Configurações column: icon and section name. The checked one uses the Seleção tone; the others have no background.
+// Each tab is a Tab stop; ↑ and ↓ request the neighboring tab, which whoever assembles the column focuses and chooses.
 AbstractButton {
     id: control
 
@@ -12,7 +12,7 @@ AbstractButton {
     required property string controlId
     required property string iconName
 
-    // Fundo tonal: a marcada sempre, as outras só sob o ponteiro; nunca em alto contraste.
+    // Tonal background: the checked one always, the others only under the pointer; never in high contrast.
     readonly property bool hasFill: !contract.highContrast && (checked || hovered || down)
     readonly property color inkColor: {
         if (contract.highContrast && interaction.inactive)
@@ -45,7 +45,7 @@ AbstractButton {
     Accessible.checked: checked
     Accessible.focusable: enabled
     Accessible.focused: activeFocus
-    // O leitor de tela não aciona uma aba desabilitada.
+    // The screen reader does not trigger a disabled tab.
     Accessible.onPressAction: {
         if (control.enabled)
             control.clicked();
@@ -72,7 +72,7 @@ AbstractButton {
         objectName: "tab-background"
         radius: control.contract.radiusControl
         color: control.hasFill ? interaction.tint(control.checked ? control.contract.selectionColor : control.contract.hoverColor) : "transparent"
-        // Em alto contraste não há fundo tonal: a marcada ganha contorno, e o hover, contorno na cor de destaque.
+        // In high contrast there is no tonal background: the checked one gets an outline, and the hover, an outline in the accent color.
         border.width: control.contract.highContrast && (control.checked || control.hovered) ? 2 : 0
         border.color: control.checked ? control.contract.textPrimaryColor : control.contract.accentColor
     }

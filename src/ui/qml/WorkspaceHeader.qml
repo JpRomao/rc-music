@@ -7,7 +7,7 @@ Rectangle {
     objectName: "workspace-header"
     required property ShellUiContract contract
     property string pageTitle: ""
-    // Só o Aurora tem o botão aqui; o fixture congelado o mantém na lateral.
+    // Only Aurora has the button here; the frozen fixture keeps it in the side navigation.
     property bool themeButtonActive: true
     property bool darkTheme: false
     property bool exiting: false

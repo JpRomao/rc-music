@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import MusicPlayer.M0
 
-// Caixinha de marcar com texto que quebra de linha; altura de pelo menos 40.
+// Checkbox with text that wraps; at least 40 tall.
 CheckBox {
     id: control
 
@@ -23,7 +23,7 @@ CheckBox {
     Accessible.checked: checked
     Accessible.focusable: enabled
     Accessible.focused: activeFocus
-    // O leitor de tela não aciona um controle desabilitado.
+    // The screen reader does not trigger a disabled control.
     Accessible.onPressAction: {
         if (control.enabled)
             control.activate();
@@ -42,7 +42,7 @@ CheckBox {
     font.family: contract.bodyFontFamily
     font.pixelSize: contract.typeBody
 
-    // Enter e Return alternam, como no interruptor.
+    // Enter and Return toggle, as on the switch.
     Keys.onReturnPressed: event => {
         activate();
         event.accepted = true;

@@ -1,10 +1,10 @@
 import QtQuick
 import MusicPlayer.M0
 
-// Anel de foco: 3 px em focusColor, separado do alvo por uma folga de 2 px,
-// visível só com foco ativo. Pensado para ser filho do alvo; quem marca outra
-// área ajusta areaX, areaY, areaWidth e areaHeight, nas coordenadas do pai do anel.
-// Com inside, o anel fica por dentro da área, para itens colados (menus e listas).
+// Focus ring: 3 px in focusColor, separated from the target by a 2 px gap,
+// visible only with active focus. Meant to be a child of the target; whoever marks another
+// area adjusts areaX, areaY, areaWidth and areaHeight, in the coordinates of the ring's parent.
+// With inside, the ring stays inside the area, for flush items (menus and lists).
 Rectangle {
     id: root
     required property Item target
@@ -14,7 +14,7 @@ Rectangle {
     property real areaY: 0
     property real areaWidth: target.width
     property real areaHeight: target.height
-    // Quando o anel aparece; por padrão, com o foco ativo do alvo.
+    // When the ring shows; by default, with the target's active focus.
     property bool shown: target.activeFocus
     property bool inside: false
 

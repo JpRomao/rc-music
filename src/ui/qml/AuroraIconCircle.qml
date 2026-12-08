@@ -1,7 +1,7 @@
 import QtQuick
 import MusicPlayer.M0
 
-// Círculo com um ícone (64 px e ícone de 28 por padrão): a peça de cima dos estados vazio e de erro.
+// Circle with an icon (64 px, icon of 28 by default): the top piece of the empty and error states.
 Rectangle {
     id: root
 

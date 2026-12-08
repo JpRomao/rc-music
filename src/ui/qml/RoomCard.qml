@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import MusicPlayer.M0
 
-// Cartão da página Ouvir junto: fundo de superfície, raio 12, margens internas de 20 e um título opcional.
-// Em alto contraste, contorno de 2 px e sem sombra. Quem o põe na página deixa a margem ringBleed em volta.
+// Card of the Ouvir junto page: surface background, radius 12, inner margins of 20 and an optional title.
+// In high contrast, 2 px outline and no shadow. Whoever places it on the page leaves the ringBleed margin around it.
 Rectangle {
     id: root
 
@@ -12,7 +12,7 @@ Rectangle {
     property string controlId: ""
     default property alias content: column.data
     readonly property real padding: 20
-    // Largura útil, entre as margens internas.
+    // Usable width, between the inner margins.
     readonly property real contentWidth: Math.max(0, width - 2 * padding)
 
     objectName: controlId

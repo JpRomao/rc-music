@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import MusicPlayer.M0
 
-// Chip do perfil no pé da lateral Aurora: avatar, apelido e a legenda do perfil.
-// Na lateral compacta só o avatar aparece; o nome fica no nome acessível e na dica.
+// Profile chip at the foot of the Aurora side navigation: avatar, nickname and the profile caption.
+// In the compact side navigation only the avatar shows; the name stays in the accessible name and the tooltip.
 AbstractButton {
     id: root
 

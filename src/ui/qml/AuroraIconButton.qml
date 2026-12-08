@@ -9,22 +9,22 @@ AbstractButton {
     required property string controlId
     required property string iconName
     property bool tonal: false
-    // Acento: círculo ou quadrado cheio em accentColor, com o ícone em accentTextColor.
+    // Accent: full circle or square in accentColor, with the icon in accentTextColor.
     property bool accent: false
-    // Elevado: fundo de superfície elevada com sombra, para sobrepor a uma capa.
+    // Elevated: elevated surface background with shadow, to overlay a cover.
     property bool raised: false
     property bool round: false
-    // Tamanho desenhado; a área de toque continua com o mínimo do contrato.
+    // Drawn size; the touch area keeps the contract's minimum.
     property int drawnSize: 40
     property int iconSize: 20
-    // Motivo do desabilitado ou atalho: vai para o leitor de tela e para a dica.
+    // Reason for the disabled state, or shortcut: goes to the screen reader and the tooltip.
     property string description
-    // Falso num botão de abrir e fechar: ele segue marcável para o leitor de tela, mas o ícone já diz o estado,
-    // então o ligado não ganha ponto nem preenchimento.
+    // False on an open/close button: it stays checkable for the screen reader, but the icon already says the state,
+    // so the checked state gets no dot or fill.
     property bool drawsChecked: true
     readonly property bool shownChecked: checked && drawsChecked
 
-    // Desabilitado em alto contraste: troca de cor em vez de esmaecer.
+    // Disabled in high contrast: the color changes instead of fading.
     readonly property bool hcDisabled: contract.highContrast && interaction.inactive
     readonly property bool outlined: contract.highContrast && (tonal || raised) && !shownChecked && !accent
     readonly property bool hasFill: {
@@ -34,7 +34,7 @@ AbstractButton {
             return shownChecked || outlined || accent;
         return tonal || accent || raised || shownChecked || hovered || down;
     }
-    // Só vale com hasFill; sem preenchimento o fundo fica sem cor.
+    // Only applies with hasFill; without a fill the background has no color.
     readonly property color fillColor: {
         if (contract.highContrast)
             return shownChecked || accent ? contract.accentColor : contract.canvasColor;
@@ -66,7 +66,7 @@ AbstractButton {
     Accessible.checked: checked
     Accessible.focusable: enabled
     Accessible.focused: activeFocus
-    // O leitor de tela não aciona um controle desabilitado.
+    // The screen reader does not trigger a disabled control.
     Accessible.onPressAction: {
         if (control.enabled)
             control.activate();
@@ -78,8 +78,8 @@ AbstractButton {
     implicitHeight: contract.controlTargetMinimum
     width: implicitWidth
     height: implicitHeight
-    // A dica nomeia o botão só de ícone também para quem usa o teclado. É uma dica própria, em texto puro:
-    // o nome pode trazer um título da web, e a dica compartilhada leria marcação nele (e carregaria imagens).
+    // The tooltip names the icon-only button also for keyboard users. It is its own tooltip, in plain text:
+    // the name may carry a web title, and the shared tooltip would read markup in it (and load images).
     readonly property ToolTip toolTip: tip
     // True when the last activation came from Space, Enter or Return, false when it came from the pointer. Read it
     // in onClicked to decide whether a menu opened by the button focuses its first item.
@@ -148,7 +148,7 @@ AbstractButton {
         height: control.drawnSize
         radius: control.round ? width / 2 : control.contract.radiusControl
         color: control.hasFill ? control.fillColor : "transparent"
-        // Em alto contraste a variante de acento cheia leva sempre o contorno, mesmo sem hover.
+        // In high contrast the full accent variant always gets the outline, even without hover.
         border.width: control.hcDisabled || control.outlined || (control.contract.highContrast && (control.accent || (control.hovered && !control.shownChecked))) ? 2 : 0
         border.color: control.hcDisabled ? control.contract.disabledTextColor : (control.contract.highContrast && control.hovered && !control.accent ? control.contract.accentColor : control.contract.textPrimaryColor)
 
@@ -175,7 +175,7 @@ AbstractButton {
         radius: 2
         x: (control.width - width) / 2
         y: control.height - height - 4
-        // Desabilitado em alto contraste, o ponto é a única marca de ligado: ganha a cor de desabilitado.
+        // Disabled in high contrast, the dot is the only checked mark: it gets the disabled color.
         color: control.contract.highContrast ? interaction.ink(control.contract.accentTextColor) : control.contract.accentColor
         visible: control.shownChecked
     }

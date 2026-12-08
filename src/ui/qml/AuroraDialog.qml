@@ -4,11 +4,11 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MusicPlayer.M0
 
-// Dialogo modal Aurora: veu na janela inteira, superficie elevada, titulo
-// (com sobretitulo, subtitulo e item a esquerda opcionais), conteudo rolavel
-// e acoes alinhadas a direita. Devolve o foco a quem abriu.
-// Cabecalho, corpo e rodape ficam numa so coluna, na ordem visual: e essa a
-// ordem de Tab e de leitura.
+// Aurora modal dialog: scrim over the whole window, elevated surface, title
+// (with optional overline, subtitle and leading item), scrollable content
+// and right-aligned actions. Returns focus to whoever opened it.
+// Header, body and footer sit in a single column, in visual order: that is the
+// Tab and reading order.
 Dialog {
     id: dialog
 
@@ -16,43 +16,43 @@ Dialog {
     required property string controlId
     property bool closable: true
     property int preferredWidth: 480
-    // Altura que o diálogo não passa, além da janela; sem teto, só a janela limita.
+    // Height the dialog does not exceed, besides the window; without a cap, only the window limits it.
     property real maximumHeight: Infinity
-    // Linha curta acima do título e frase abaixo dele, ambas do catálogo de quem usa; vazias, somem.
+    // Short line above the title and sentence below it, both from the catalog of whoever uses it; empty, they disappear.
     property string eyebrow: ""
     property string subtitle: ""
-    // Nome do subtítulo, para quem o fixa com o id de hoje.
+    // Name of the subtitle, for whoever pins it with today's id.
     property string subtitleObjectName: "dialog-subtitle"
     property int titleSize: contract.typeSection
-    // Item à esquerda do bloco de título, como um avatar; vazio, não ocupa espaço.
+    // Item to the left of the title block, such as an avatar; empty, it takes no space.
     property alias headerLeading: leadingSlot.data
     property string closeText: controlsText.close
     property string closeObjectName: controlId + "-close"
     property string scrollObjectName: "dialog-scroll"
     readonly property alias closeItem: closeButton
-    // Falso quando quem usa devolve o foco por conta própria ao fechar. Mesmo falso, se o foco ainda estiver no
-    // diálogo ao fechar, o Qt o devolve sozinho: ao popup aberto de baixo ou ao item que tinha o foco na janela.
-    // O diálogo devolve o foco uma vez só: previousFocus fica nulo depois de usado.
+    // False when whoever uses it returns focus on its own on close. Even when false, if focus is still in the
+    // dialog on close, Qt returns it by itself: to the popup open below or to the item that had focus in the window.
+    // The dialog returns focus only once: previousFocus is null after use.
     property bool restoresFocus: true
-    // Conteudo do corpo, que rola quando passa da altura disponivel.
+    // Body content, which scrolls when it exceeds the available height.
     default property alias content: bodyColumn.data
-    // Botoes do rodape, alinhados a direita.
+    // Footer buttons, right-aligned.
     property alias actions: footerRow.data
 
     property Item previousFocus: null
-    // Controle que recebe o foco ao abrir. Vazio, vale o primeiro controle do
-    // corpo, depois o botao de fechar e por fim a primeira acao do rodape.
+    // Control that receives focus on open. Empty, it is the first control of the
+    // body, then the close button and finally the footer's first action.
     property Item initialFocusItem: null
 
     readonly property real margin: 24
-    // Espaço do anel de foco em volta de um controle: folga de 2 px mais o anel.
+    // Space of the focus ring around a control: 2 px of slack plus the ring.
     readonly property real ringRoom: contract.focusRingWidth + 2
 
     ControlsText {
         id: controlsText
     }
 
-    // Popup não leva Accessible; o controlId fica no objectName.
+    // Popup carries no Accessible; the controlId stays in the objectName.
     objectName: controlId
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -86,9 +86,9 @@ Dialog {
         const next = area.nextItemInFocusChain(true);
         return next && contains(area, next) ? next : null;
     }
-    // Rola o corpo até o controle com foco, com o anel, ficar inteiro na vista.
-    // Um controle com rolagem própria (a área de texto) nomeia o quadro, que é o que
-    // aparece; o texto atrás dele cresce com o conteúdo. A rolagem fica nos limites.
+    // Scrolls the body until the focused control, with its ring, is fully in view.
+    // A control with its own scrolling (the text area) names the frame, which is what
+    // shows; the text behind it grows with the content. The scroll stays within the limits.
     function reveal(item) {
         if (!item || !contains(bodyColumn, item))
             return;
@@ -145,10 +145,10 @@ Dialog {
             contract: dialog.contract
             radius: parent.radius
         }
-        // Uma pressão no diálogo fica nele. Um controle feito de handler, como uma opção da chave, aceita o ponto sem
-        // segurá-lo; sem esta guarda, a pressão seguiria até os handlers de baixo: do diálogo de baixo ou da janela.
-        // A guarda segura o ponto que ninguém do diálogo segurou e não o cede a handler nenhum; os controles e a
-        // rolagem do diálogo, que pegam o ponto antes ou o tomam como item, seguem iguais.
+        // A press on the dialog stays in it. A control made of a handler, like a key option, accepts the point without
+        // holding it; without this guard, the press would continue to the handlers below: the dialog below or the window.
+        // The guard holds the point nobody in the dialog held and yields it to no handler; the controls and the
+        // dialog's scrolling, which take the point first or grab it as an item, stay the same.
         TapHandler {
             acceptedButtons: Qt.AllButtons
             gesturePolicy: TapHandler.WithinBounds
@@ -156,7 +156,7 @@ Dialog {
         }
     }
 
-    // Cabecalho e rodape vivem dentro do conteudo, nao nas areas do Dialog.
+    // Header and footer live inside the content, not in the Dialog's areas.
     header: null
     footer: null
 
@@ -205,8 +205,8 @@ Dialog {
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
-                // O título quebra linha: a pergunta da confirmação nomeia o que some.
-                // Três linhas com reticências são só uma guarda.
+                // The title wraps: the confirmation question names what goes away.
+                // Three lines with an ellipsis are only a guard.
                 Text {
                     objectName: "dialog-title"
                     text: dialog.title
@@ -251,7 +251,7 @@ Dialog {
         ScrollView {
             id: scroll
             objectName: dialog.scrollObjectName
-            // O Tab num diálogo alto leva o controle com foco para dentro da vista.
+            // Tab in a tall dialog brings the focused control into view.
             readonly property Item focusedItem: Window.activeFocusItem
             onFocusedItemChanged: dialog.reveal(focusedItem)
             clip: true
@@ -265,7 +265,7 @@ Dialog {
             Layout.fillWidth: true
             Layout.fillHeight: true
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-            // A barra corre na margem direita, fora do corpo, como a do estilo.
+            // The bar runs on the right margin, outside the body, like the style's.
             ScrollBar.vertical: AccessibleScrollBar {
                 objectName: "dialog-scrollbar"
                 contract: dialog.contract
@@ -275,8 +275,8 @@ Dialog {
                 height: scroll.availableHeight
             }
 
-            // A rolagem recorta no seu interior: o corpo fica recuado o bastante
-            // para o anel de foco dos controles caber dentro do recorte.
+            // The scroll clips in its interior: the body is inset enough
+            // for the controls' focus ring to fit inside the clip.
             Column {
                 id: bodyColumn
                 x: dialog.ringRoom

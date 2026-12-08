@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MusicPlayer.M0
 
-// Aviso em linha sobre o fundo Seleção, com até duas ações.
+// Inline notice over the Seleção background, with up to two actions.
 Control {
     id: root
 

@@ -3,32 +3,32 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import MusicPlayer.M0
 
-// Chave segmentada: um grupo de opções exclusivas, no padrão de grupo de rádio.
-// Só a opção escolhida entra na ordem de Tab; as setas movem e escolhem.
-// Quem espelha um estado externo deve guiar currentIndex com um elemento Binding
-// e gravar o novo valor de volta em onActivated, pois a escolha atribui currentIndex.
+// Segmented switch: a group of exclusive options, in the radio group pattern.
+// Only the chosen option enters the Tab order; the arrows move and choose.
+// Whoever mirrors an external state should drive currentIndex with a Binding element
+// and write the new value back in onActivated, since choosing assigns currentIndex.
 FocusScope {
     id: root
 
     required property ShellUiContract contract
     required property string controlId
     required property string label
-    // Lista de textos, um por opção.
+    // List of texts, one per option.
     required property var options
-    // -1 deixa a chave sem escolha: nenhuma opção marcada, e a primeira é a parada de Tab até a escolha.
+    // -1 leaves the switch without a choice: no option checked, and the first is the Tab stop until a choice is made.
     property int currentIndex: 0
     readonly property bool hasChoice: currentIndex >= 0 && currentIndex < options.length
-    // Para onde Shift+Tab leva a partir da opção escolhida; vazio segue a ordem da janela.
+    // Where Shift+Tab goes from the chosen option; empty follows the window order.
     property Item backtabItem: null
-    // Largura máxima da chave. Quando a soma das larguras naturais passa dela, as opções dividem a largura por igual
-    // e o texto quebra por palavra, sem reticências; todas crescem até a altura do texto mais alto.
+    // Maximum width of the switch. When the sum of the natural widths exceeds it, the options split the width equally
+    // and the text wraps by word, without ellipsis; all grow to the height of the tallest text.
     property real maximumWidth: Infinity
     // The limit as the layout uses it: a negative one counts as no room, never as less.
     readonly property real effectiveMaximumWidth: Math.max(0, maximumWidth)
     // The narrowest an option gets when the options share a small width: the padding of its label and a little text.
     readonly property real minimumWrappedOptionWidth: 48
 
-    // Soma das larguras das opções sem quebra de linha, medida por um texto oculto de cada uma.
+    // Sum of the option widths without line wrapping, measured by a hidden text for each.
     readonly property real naturalWidth: {
         let total = 0;
         for (const child of row.children) {
@@ -64,12 +64,12 @@ FocusScope {
     Accessible.id: controlId
     Accessible.name: label
 
-    // Escolhe a opção e leva o foco até ela; só avisa quando a escolha muda.
+    // Chooses the option and takes focus to it; only signals when the choice changes.
     function select(index) {
         if (!enabled || index < 0 || index >= options.length)
             return;
         const changed = index !== currentIndex;
-        // O foco muda antes: a opção que o perde não pode largar a ordem de Tab com foco.
+        // Focus changes first: the option that loses it cannot leave the Tab order with focus.
         const target = repeater.itemAt(index);
         if (target)
             target.forceActiveFocus(Qt.TabFocusReason);
@@ -110,7 +110,7 @@ FocusScope {
                     objectName: root.controlId + "-" + option.index
                     width: root.wraps ? Math.max(root.minimumWrappedOptionWidth, root.effectiveMaximumWidth / root.options.length) : naturalWidth
                     height: root.optionHeight
-                    // Uma opção com foco fica na ordem de Tab mesmo se a escolha mudar por fora.
+                    // An option with focus stays in the Tab order even if the choice changes from outside.
                     activeFocusOnTab: chosen || activeFocus || (!root.hasChoice && option.index === 0)
                     KeyNavigation.backtab: root.backtabItem
                     Accessible.role: Accessible.RadioButton
@@ -168,8 +168,8 @@ FocusScope {
                         }
                     }
 
-                    // Mede a largura natural do rótulo; o rótulo visível pode quebrar linha, e medir por ele
-                    // ligaria a largura da opção, e a do próprio rótulo, ao texto quebrado.
+                    // Measures the label's natural width; the visible label may wrap, and measuring by it
+                    // would tie the option's width, and the label's own, to the wrapped text.
                     // It is measured in the chosen (bold) weight for every option, so the wrap decision
                     // does not change when the choice moves.
                     Text {
@@ -185,8 +185,8 @@ FocusScope {
                         id: segmentLabel
                         objectName: "segment-label"
                         anchors.horizontalCenter: parent.horizontalCenter
-                        // Sem quebra, a largura vem do texto oculto: ler a implícita do próprio rótulo, que ainda
-                        // quebra quando a decisão muda, fecharia um laço.
+                        // Without wrapping, the width comes from the hidden text: reading the label's own implicit width, which still
+                        // wraps when the decision changes, would close a loop.
                         width: root.wraps ? Math.max(0, option.width - 32) : naturalLabel.implicitWidth
                         y: (parent.height - height) / 2 - 2
                         text: String(option.modelData)
@@ -205,7 +205,7 @@ FocusScope {
                         }
                     }
 
-                    // A marca fica sob a última linha, na largura da linha mais larga quando o texto quebra.
+                    // The mark sits under the last line, at the width of the widest line when the text wraps.
                     Rectangle {
                         objectName: "state-mark"
                         width: root.wraps ? segmentLabel.contentWidth : segmentLabel.width

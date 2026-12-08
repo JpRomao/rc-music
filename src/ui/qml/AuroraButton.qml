@@ -23,12 +23,12 @@ Button {
     property bool iconOnly: false
     // Quiet with the error ink, for a discreet destructive action such as clearing the queue.
     property bool errorInk: false
-    // Motivo do desabilitado ou atalho, lido pelo leitor de tela.
+    // Reason for the disabled state, or shortcut, read by the screen reader.
     property string description
 
     readonly property bool filled: kind === AuroraButton.Primary || kind === AuroraButton.DangerFilled
     readonly property bool outlined: contract.highContrast && !filled && kind !== AuroraButton.Quiet
-    // Desabilitado em alto contraste: troca de cor em vez de esmaecer.
+    // Disabled in high contrast: the color changes instead of fading.
     readonly property bool hcDisabled: contract.highContrast && interaction.inactive
     readonly property bool hasFill: {
         if (hcDisabled)
@@ -37,7 +37,7 @@ Button {
             return filled || outlined;
         return kind !== AuroraButton.Quiet || hovered || down;
     }
-    // Só vale com hasFill; sem preenchimento o fundo fica sem cor.
+    // Only applies with hasFill; without a fill the background has no color.
     readonly property color fillColor: {
         if (contract.highContrast)
             return filled ? contract.accentColor : contract.canvasColor;
@@ -73,7 +73,7 @@ Button {
     Accessible.description: description
     Accessible.focusable: enabled
     Accessible.focused: activeFocus
-    // O leitor de tela não aciona um botão desabilitado.
+    // The screen reader does not trigger a disabled button.
     Accessible.onPressAction: {
         if (control.enabled)
             control.clicked();
@@ -146,7 +146,7 @@ Button {
         enabled: control.enabled
         hovered: control.hovered
         pressed: control.down
-        // O texto em errorColor sobre Seleção ou Hover cairia abaixo de 4,5:1 com a camada inteira.
+        // Text in errorColor over Seleção or Hover would fall below 4.5:1 with the full layer.
         layerScale: control.kind === AuroraButton.Danger || control.errorInk ? 0.5 : 1
     }
 

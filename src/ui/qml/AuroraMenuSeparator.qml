@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import MusicPlayer.M0
 
-// Separador de menu: linha de 1 px com 6 px de margem vertical.
+// Menu separator: 1 px line with 6 px of vertical margin.
 MenuSeparator {
     id: separator
 

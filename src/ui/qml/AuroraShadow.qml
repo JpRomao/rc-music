@@ -2,13 +2,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import MusicPlayer.M0
 
-// Sombra em camadas feita de retângulos translúcidos, sem módulo de efeitos.
-// Vai como filho do fundo da superfície e fica atrás dele.
+// Layered shadow made of translucent rectangles, without an effects module.
+// Goes as a child of the surface background and stays behind it.
 Item {
     id: root
 
     required property ShellUiContract contract
-    // Raio da superfície que projeta a sombra.
+    // Radius of the surface that casts the shadow.
     property real radius: 0
 
     objectName: "surface-shadow"

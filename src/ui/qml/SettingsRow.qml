@@ -1,33 +1,33 @@
 import QtQuick
 import MusicPlayer.M0
 
-// Linha de uma seção das Configurações: à esquerda, o nome e a explicação; à direita, o controle, ao centro.
-// Empilhada (stacked, ou mais estreita que 480 px), o controle desce para baixo do nome, à esquerda.
-// A linha não é parada de Tab nem tem nome acessível: cada controle tem o seu.
+// A row of a Configurações section: on the left, the name and the explanation; on the right, the control, centered.
+// Stacked (stacked, or narrower than 480 px), the control drops below the name, on the left.
+// The row is not a Tab stop and has no accessible name: each control has its own.
 Item {
     id: root
 
     required property ShellUiContract contract
     property string label
-    // Vazia, some.
+    // Empty, it disappears.
     property string description
     property string controlId
     property string rowObjectName: "preferences-row-" + controlId
-    // A última linha da seção não tem divisor.
+    // The section's last row has no divider.
     property bool last: false
     property bool stacked: false
     default property alias control: slot.data
-    // Uma ação da linha toda, à direita do nome e antes do controle na ordem de Tab.
-    // Só cabe na linha empilhada: com ela, a linha sempre empilha.
+    // An action for the whole row, to the right of the name and before the control in the Tab order.
+    // It only fits in the stacked row: with it, the row always stacks.
     property alias accessory: accessorySlot.data
 
     readonly property bool stackedLayout: stacked || width < 480 || accessorySlot.children.length > 0
-    // Largura que o controle pode usar: a linha inteira quando empilhada, metade dela lado a lado.
+    // Width the control can use: the whole row when stacked, half of it side by side.
     readonly property real controlWidth: stackedLayout ? width : Math.floor(width / 2)
     readonly property real verticalPadding: 14
     readonly property real gap: stackedLayout ? 10 : 24
     readonly property real sideBySideHeight: Math.max(texts.height, slot.height)
-    // Altura da linha do nome na linha empilhada: o nome ou a ação ao lado, o que for mais alto.
+    // Height of the name line in the stacked row: the name or the action beside it, whichever is taller.
     readonly property real headHeight: Math.max(texts.height, accessorySlot.height)
     readonly property real accessoryWidth: accessorySlot.width > 0 ? accessorySlot.width + gap : 0
 
