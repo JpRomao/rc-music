@@ -416,7 +416,7 @@ QVariant DownloadJobsModel::data(const QModelIndex& index, const int role) const
                 return tr("A validação foi interrompida. Não é possível confirmar a aprovação do áudio; "
                           "reinicie o RC Music para verificar novamente. Nada foi adicionado à fila.");
             if (validation_phase_ == ValidationPhase::Pending)
-                return tr("Validando o MP3 local; nada será importado ou alterado.");
+                return tr("Validando o MP3 local; nada será adicionado à fila nem alterado.");
             if (validation_phase_ == ValidationPhase::ReleasePending)
                 return tr("Liberando a validação e os arquivos…");
             if (validation_phase_ == ValidationPhase::PreparingImport)

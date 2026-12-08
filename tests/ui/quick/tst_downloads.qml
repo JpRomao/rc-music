@@ -2844,7 +2844,7 @@ TestCase {
         jobs.setProperty(0, "canValidateMedia", false);
         jobs.setProperty(0, "validationBusy", true);
         jobs.setProperty(0, "canReleaseValidation", true);
-        jobs.setProperty(0, "validationText", "Validando MP3 local; nada será adicionado à fila.");
+        jobs.setProperty(0, "validationText", "Validando o MP3 local; nada será adicionado à fila nem alterado.");
         verify(waitForPolish(shell));
         verify(!findChild(row, "download-review-status").visible, "Validation supersedes its stale observation text");
         menu = openCardMenu(row);

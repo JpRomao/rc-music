@@ -1399,8 +1399,7 @@ void PlayerDownloadImportTests::activityNoticeSaysTheRetiredReceiptsWaitForTheSe
     QVERIFY(binding.start());
     binding.poll();
     QCOMPARE(controller.state(), DownloadAdmissionControllerState::Ready);
-    QCOMPARE(binding.statusText(),
-             QStringLiteral("Aguardando a sessão confirmar a liberação de vagas para importação"));
+    QCOMPARE(binding.statusText(), QStringLiteral("Aguardando a sessão liberar vagas para adicionar à fila"));
     QCOMPARE(binding.warningText(), QStringLiteral("As vagas para adicionar à fila continuam reservadas. Use Tentar "
                                                    "salvar novamente no aviso sobre a sessão."));
 }

@@ -2227,6 +2227,8 @@ class DownloadApplicationBindingTests final : public QObject {
         const auto loads = h.io.loads;
         QVERIFY(h.binding.renewNamespace());
         QCOMPARE(h.controller.state(), DownloadAdmissionControllerState::Ready);
+        QCOMPARE(h.binding.warningText(),
+                 QStringLiteral("Registros de faixas adicionadas sem download correspondente foram mantidos."));
         QVERIFY(!h.binding.canRenewNamespace());
         QVERIFY(!h.binding.canRetryStartup());
         QVERIFY(!h.binding.renewNamespace());
@@ -2843,6 +2845,8 @@ class DownloadApplicationBindingTests final : public QObject {
         h.binding.poll();
         h.playerPoll();
         QCOMPARE(h.platform.exits, 1);
+        QCOMPARE(h.binding.warningText(),
+                 QStringLiteral("O histórico final não foi confirmado; o último estado salvo foi mantido."));
     }
     void blockedStartupPreservesHistoryAndCanExitAfterDrainWithoutWriting() {
         Harness h;

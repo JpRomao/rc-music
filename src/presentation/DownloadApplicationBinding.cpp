@@ -1483,7 +1483,7 @@ void DownloadApplicationBinding::refreshProjection() {
         if (impl_->recoveryBusy())
             next.status = tr("Novos downloads aguardam a liberação dos arquivos em recuperação");
         else if (retiring_imports)
-            next.status = tr("Aguardando a sessão confirmar a liberação de vagas para importação");
+            next.status = tr("Aguardando a sessão liberar vagas para adicionar à fila");
         else
             next.status = tr("Histórico de downloads carregado");
         if (retiring_imports && presenter->preferenceWarning() == PlayerPresenter::PreferenceWarning::SaveFailed &&
@@ -1541,11 +1541,11 @@ void DownloadApplicationBinding::refreshProjection() {
     }
     const auto saved = impl_->controller.saveStatus();
     if (state == DownloadAdmissionControllerState::Stopped && saved && *saved != DownloadCheckpointSaveStatus::Saved)
-        next.warning = tr("O histórico final não foi confirmado; o último estado salvo foi preservado.");
+        next.warning = tr("O histórico final não foi confirmado; o último estado salvo foi mantido.");
     if (next.warning.isEmpty()) {
         const auto recovery = impl_->controller.recoveryReport();
         if (!recovery.session_only_job_ids.empty())
-            next.warning = tr("Recibos de importação sem download correspondente foram preservados.");
+            next.warning = tr("Registros de faixas adicionadas sem download correspondente foram mantidos.");
         else if (std::any_of(recovery.items.begin(), recovery.items.end(), [](const DownloadRecoveryItem& item) {
                      return item.disposition == DownloadRecoveryDisposition::Unconfirmed ||
                             item.disposition == DownloadRecoveryDisposition::Interrupted;

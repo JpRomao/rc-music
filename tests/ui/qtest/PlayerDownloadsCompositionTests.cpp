@@ -828,8 +828,7 @@ class PlayerDownloadsCompositionTests final : public QObject {
                 QCOMPARE(player.autosave.savedRevision(), imported_revision);
                 QVERIFY(waitFor([&] {
                     return binding->statusText() ==
-                           DownloadApplicationBinding::tr(
-                               "Aguardando a sessão confirmar a liberação de vagas para importação");
+                           DownloadApplicationBinding::tr("Aguardando a sessão liberar vagas para adicionar à fila");
                 }));
                 const auto retired = fresh_session.load();
                 QCOMPARE(retired.status, SessionLoadStatus::Loaded);

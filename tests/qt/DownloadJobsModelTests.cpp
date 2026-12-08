@@ -1363,6 +1363,15 @@ class DownloadJobsModelTests final : public QObject {
         {
             RecoveryModelHarness h;
             QVERIFY(h.restored);
+            h.model.setValidationAvailable(true);
+            QVERIFY(h.reviewed(id, DownloadRecoveryReviewOutcome::OwnedFinalCandidate));
+            QVERIFY(h.model.beginValidation(id));
+            QCOMPARE(validationText(h),
+                     QStringLiteral("Validando o MP3 local; nada será adicionado à fila nem alterado."));
+        }
+        {
+            RecoveryModelHarness h;
+            QVERIFY(h.restored);
             validated(h);
             QCOMPARE(validationText(h),
                      QStringLiteral("MP3 validado, mas ainda fora da fila. Quando terminar, use Liberar validação; "
