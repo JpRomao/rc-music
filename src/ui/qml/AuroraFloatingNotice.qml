@@ -23,6 +23,9 @@ Control {
     // Anima a barra; com movimento reduzido, quem usa passa falso e a barra fica parada à vista.
     property bool running: false
     property string barObjectName: controlId + "-bar"
+    // Os nomes da linha de contagens e do conselho; quem usa pode dar os seus.
+    property string textObjectName: "floating-notice-text"
+    property string adviceObjectName: "floating-notice-advice"
     // Botões AuroraButton (Quiet ou Tonal) à direita do título.
     default property alias actions: actionsRow.data
 
@@ -147,7 +150,7 @@ Control {
             }
         }
         Text {
-            objectName: "floating-notice-text"
+            objectName: root.textObjectName
             visible: text.length > 0
             text: root.text
             textFormat: Text.PlainText
@@ -158,7 +161,7 @@ Control {
             Layout.fillWidth: true
         }
         Text {
-            objectName: "floating-notice-advice"
+            objectName: root.adviceObjectName
             visible: text.length > 0
             text: root.advice
             textFormat: Text.PlainText

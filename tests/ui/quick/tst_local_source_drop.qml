@@ -17,6 +17,22 @@ TestCase {
 
     property var shell
 
+    QtObject {
+        id: fakeLyrics
+        property string title: "Cantiga"
+        property string artist: "Artista"
+        property string album: "Disco"
+        property int durationMs: 180000
+        property string statusText: ""
+        property string currentLine: "Primeiro verso"
+        property string nextLine: "Segundo verso"
+        property string plainText: ""
+        property bool hasSyncedLyrics: true
+        property bool busy: false
+        property bool canSearch: true
+        property bool lyricsCopyProtected: false
+    }
+
     function scenePoint(item, x, y) {
         return item.mapToItem(null, x, y);
     }
@@ -190,6 +206,19 @@ TestCase {
             return status.visible && cancel.visible && cancel.enabled;
         });
         compare(cancel.Accessible.role, Accessible.Button);
+        compare(cancel.text, "Cancelar");
+        compare(cancel.Accessible.name, "Cancelar importação");
+        compare(dismiss.text, "Fechar");
+        compare(dismiss.Accessible.name, "Fechar resumo da importação");
+        const recover = findChild(shell, "source-import-recover");
+        verify(recover);
+        for (const button of [cancel, dismiss, recover]) {
+            verify(button.text !== "×" && button.text !== "✓", button.objectName + " shows a word, not a glyph");
+            verify(button.text.length > 0, button.objectName + " has a visible label");
+        }
+        const bar = findChild(shell, "source-import-busy-indicator");
+        verify(bar && bar.visible);
+        compare(bar.Accessible.role, Accessible.ProgressBar);
         verify(!dismiss.visible);
         tryCompare(stateLayer, "height", stateHeightBeforeImport);
 
@@ -328,7 +357,7 @@ TestCase {
         verify(status.visible);
         compare(progress.text, "Adicionados: 0 · Examinados: 0 · Ignorados: 1");
         verify(advice.visible);
-        verify(advice.text.includes("arquivos ou pastas locais"));
+        compare(advice.text, "Escolha arquivos ou pastas deste computador.");
         verify(recover.visible && recover.enabled);
         compare(recover.Accessible.name, "Escolher outros arquivos");
         compare(testScenarioDriver.lastAccessibleAnnouncementPoliteness(), Accessible.Assertive); // qmllint disable unqualified
@@ -378,13 +407,112 @@ TestCase {
             return status.visible && status.accessibilityAnnouncement.length > 0;
         });
         compare(progress.text, "Adicionados: 2 · Examinados: 4 · Ignorados: 3");
-        verify(advice.visible && advice.text.includes("não puderam ser lidos"));
+        verify(advice.visible);
+        compare(advice.text, "Alguns itens não são áudios que o RC Music toca ou não puderam ser lidos.");
         verify(recover.visible && recover.enabled);
         compare(testScenarioDriver.accessibleAnnouncementCount(), 1); // qmllint disable unqualified
         compare(testScenarioDriver.lastAccessibleAnnouncement(), status.accessibilityAnnouncement); // qmllint disable unqualified
         compare(testScenarioDriver.lastAccessibleAnnouncementPoliteness(), Accessible.Assertive); // qmllint disable unqualified
         verify(status.accessibilityAnnouncement.includes("2"));
         verify(status.accessibilityAnnouncement.includes("3"));
+    }
+
+    function test_cardFloatsAboveTheVerseLineWithoutPushingThePage_data() {
+        return [
+            {
+                tag: "720x520 with the verse line",
+                width: 720,
+                height: 520,
+                line: true
+            },
+            {
+                tag: "720x520 without the verse line",
+                width: 720,
+                height: 520,
+                line: false
+            },
+            {
+                tag: "1440x900 with the verse line",
+                width: 1440,
+                height: 900,
+                line: true
+            },
+            {
+                tag: "1440x900 without the verse line",
+                width: 1440,
+                height: 900,
+                line: false
+            }
+        ];
+    }
+
+    function test_cardFloatsAboveTheVerseLineWithoutPushingThePage(data) {
+        shell.width = data.width;
+        shell.height = data.height;
+        tryCompare(shell.contentItem, "width", data.width);
+        tryCompare(shell.contentItem, "height", data.height);
+        seedQueue(["C:/Música/Primeira.mp3"]);
+        tryCompare(testLocalPlayerPresenter, "sourceImportState", PlayerPresenter.Idle); // qmllint disable unqualified
+        if (data.line)
+            shell.lyrics = fakeLyrics;
+        const panel = findChild(shell, "lyrics-panel");
+        const footer = findChild(shell, "player-footer");
+        const stateLayer = findChild(shell, "state-layer");
+        tryVerify(function () {
+            return panel.lineVisible === data.line && findChild(shell, "lyrics-line").visible === data.line;
+        });
+        verify(waitForPolish(shell));
+        const stateHeightBeforeImport = stateLayer.height;
+        verify(stateHeightBeforeImport > 0);
+
+        const center = Qt.point(shell.width / 2, shell.height / 2);
+        compare(beginUrlDragAt(center, ["C:/Música/Discografia"]), Qt.CopyAction);
+        compare(dropAt(center), Qt.CopyAction);
+        tryCompare(testLocalPlayerPresenter, "sourceImportState", PlayerPresenter.Discovering); // qmllint disable unqualified
+        const card = findChild(shell, "source-import-status");
+        tryVerify(function () {
+            return card.visible && card.height > 0;
+        });
+        verify(waitForPolish(shell));
+
+        const topLeft = card.mapToItem(shell.contentItem, 0, 0);
+        verify(topLeft.x >= 0 && topLeft.y >= 0, "the card starts inside the window");
+        verify(topLeft.x + card.width <= shell.width && topLeft.y + card.height <= shell.height, "the card ends inside the window");
+        const edge = shell.width <= testShellUiContract.compactWidth ? 16 : 32; // qmllint disable unqualified
+        compare(shell.width - (topLeft.x + card.width), edge);
+        compare(card.width, Math.min(380, stateLayer.width));
+        const anchorY = data.line ? panel.mapToItem(shell.contentItem, 0, 0).y : footer.mapToItem(shell.contentItem, 0, 0).y;
+        compare(topLeft.y + card.height, anchorY - 12);
+        verify(topLeft.y + card.height <= footer.mapToItem(shell.contentItem, 0, 0).y, "the card never covers the player");
+        compare(stateLayer.height, stateHeightBeforeImport);
+
+        // The summary keeps the same place, and growing advice still does not push the page.
+        completeSource(1, 0, 1);
+        tryCompare(testLocalPlayerPresenter, "sourceImportState", PlayerPresenter.CompletedWithIssues); // qmllint disable unqualified
+        verify(waitForPolish(shell));
+        const summaryTopLeft = card.mapToItem(shell.contentItem, 0, 0);
+        verify(summaryTopLeft.y >= 0);
+        compare(summaryTopLeft.y + card.height, anchorY - 12);
+        compare(shell.width - (summaryTopLeft.x + card.width), edge);
+        compare(stateLayer.height, stateHeightBeforeImport);
+    }
+
+    function test_dropOverlayUsesTheLargeRadius() {
+        const overlay = findChild(shell, "source-drop-overlay");
+        const prompt = findChild(shell, "source-drop-prompt");
+        verify(overlay && prompt);
+        const center = Qt.point(shell.width / 2, shell.height / 2);
+        compare(beginUrlDragAt(center, ["C:/Música/Raio.mp3"]), Qt.CopyAction);
+        tryVerify(function () {
+            return overlay.visible;
+        });
+        compare(overlay.radius, testShellUiContract.radiusLarge); // qmllint disable unqualified
+        compare(overlay.radius, 16);
+        compare(prompt.radius, testShellUiContract.radiusMedium); // qmllint disable unqualified
+        testScenarioDriver.cancelDrag(shell); // qmllint disable unqualified
+        tryVerify(function () {
+            return !overlay.visible;
+        });
     }
 
     function test_highContrastDropFeedbackUsesOpaqueSystemPairs() {

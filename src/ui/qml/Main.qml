@@ -1092,9 +1092,12 @@ ApplicationWindow {
     SourceImportStatus {
         id: sourceImportStatus
         parent: window.contentItem
-        x: mainLayout.x
-        y: Math.max(mainLayout.y, (audioSelectionStatus.visible ? mainLayout.y + audioSelectionStatus.y : playerFooter.y) - height - window.uiContract.spacingUnit * 2)
-        width: mainLayout.width
+        // A floating card out of the layout, so it never pushes the page: 12 px above the verse line (above the player
+        // without it, above the file selection status while it shows), 32 px from the right edge (16 compact).
+        readonly property real anchorY: audioSelectionStatus.visible ? mainLayout.y + audioSelectionStatus.y : (lyricsPanel.visible && lyricsPanel.lineVisible ? mainLayout.y + lyricsPanel.y : playerFooter.y)
+        width: Math.min(380, mainLayout.width)
+        x: window.width - width - (window.width <= window.uiContract.compactWidth ? 16 : 32)
+        y: Math.max(mainLayout.y, anchorY - height - 12)
         z: 30
         contract: window.uiContract
         presenter: window.presenter
@@ -1244,7 +1247,7 @@ ApplicationWindow {
             color: window.uiContract.highContrast ? "transparent" : Qt.alpha(window.uiContract.accentColor, 0.12)
             border.width: window.uiContract.highContrast ? 4 : 2
             border.color: window.uiContract.focusColor
-            radius: window.uiContract.radiusMedium
+            radius: window.uiContract.radiusLarge
             z: 1
             Accessible.ignored: true
 

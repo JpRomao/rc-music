@@ -103,7 +103,7 @@ TestCase {
         tryCompare(presenter, "audioFileSelectionFailed", true);
         const status = findChild(shell, "audio-file-selection-status");
         verify(status && status.visible);
-        compare(status.text, "Não foi possível abrir o seletor. Tente abrir ou adicionar arquivos novamente.");
+        compare(status.text, "Não foi possível abrir a janela de arquivos. Tente novamente.");
         verify(!presenter.queueLoaded);
         tryVerify(function () {
             return opener.enabled && opener.activeFocus;

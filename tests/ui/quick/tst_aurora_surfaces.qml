@@ -500,6 +500,17 @@ TestCase {
         verify(child(n, "source-import-busy-indicator").visible);
         verify(!findChild(n, "import-notice-bar"));
     }
+    function test_floatingNoticeTextsCanTakeOtherNames() {
+        const n = open(floatingNoticeHost, {
+            textObjectName: "source-import-progress",
+            adviceObjectName: "source-import-advice",
+            advice: "Escolha outra pasta."
+        });
+        compare(child(n, "source-import-progress").text, "Adicionados: 1");
+        compare(child(n, "source-import-advice").text, "Escolha outra pasta.");
+        verify(!findChild(n, "floating-notice-text"));
+        verify(!findChild(n, "floating-notice-advice"));
+    }
     function test_floatingNoticeBarRunsOnlyWhenAsked() {
         const n = open(floatingNoticeHost, {
             running: true

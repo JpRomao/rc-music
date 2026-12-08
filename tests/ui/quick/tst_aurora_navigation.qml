@@ -434,7 +434,10 @@ TestCase {
         compare(shell.font.pixelSize, 14);
         const importStatus = findChild(shell, "source-import-status");
         const footer = findChild(shell, "player-footer");
-        tryCompare(importStatus, "y", footer.y - importStatus.height - productContract.spacingUnit * 2);
+        // The import card floats 12 px above the player (no verse line here), 32 px from the window's right edge.
+        tryCompare(importStatus, "y", footer.y - importStatus.height - 12);
+        compare(importStatus.width, 380);
+        compare(importStatus.x + importStatus.width, shell.width - 32);
         compare(findChild(shell, "now").contentItem.font.family, "Segoe UI");
         const transportIcons = {
             "player-shuffle": "shuffle",
