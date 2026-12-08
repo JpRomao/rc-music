@@ -4,7 +4,7 @@ import MusicPlayer.M0
 
 // The tray notices of the Aurora shell: standard dialogs over the local presenter, with the tray from the driver.
 // Continuing marks the close notice as seen for the rest of the presenter's life, and exiting cannot be undone:
-// both happen only in the last case, which the alphabetical order runs at the end.
+// both happen on a dedicated presenter from the driver's scenarios, never on the shared one.
 TestCase {
     id: testCase
     name: "WindowNoticeDialog"
@@ -69,7 +69,28 @@ TestCase {
         verify(!presenter.exiting);
         compare(presenter.windowNotice, PlayerPresenter.NoNotice);
     }
+    // The dedicated presenters of the case, with the objects built over them, released in the cleanup.
+    property var scenarios: []
+    function openScenario() {
+        const scenario = driver.createDownloadsScenario();
+        verify(scenario);
+        const entry = {
+            "scenario": scenario,
+            "objects": []
+        };
+        scenarios.push(entry);
+        return entry;
+    }
     function cleanup() {
+        while (scenarios.length > 0) {
+            const entry = scenarios.pop();
+            for (const object of entry.objects) {
+                if (object)
+                    object.destroy();
+            }
+            wait(0);
+            verify(driver.releaseDownloadsScenario(entry.scenario));
+        }
         presenter.cancelWindowNotice();
         driver.setHighContrast(false, false);
         driver.setTrayAvailable(true);
@@ -95,9 +116,9 @@ TestCase {
         return shell;
     }
     // Closes the window and waits for the notice the presenter asks for.
-    function openNotice(shell, expected) {
+    function openNotice(shell, expected, noticePresenter) {
         shell.close();
-        compare(presenter.windowNotice, expected);
+        compare((noticePresenter || presenter).windowNotice, expected);
         const notice = child(shell, "window-notice");
         tryVerify(function () {
             return notice.opened;
@@ -138,6 +159,7 @@ TestCase {
 
         const notice = openNotice(shell, PlayerPresenter.TrayCloseNotice);
         verify(shell.windowNoticeVisible);
+        verify(!shell.windowShortcutsEnabled, "The window shortcuts read the notice");
         compare(shell.windowNotice, notice);
         verify(!dropArea.enabled, "Dropping stays off under the notice");
         verify(!band.interactionAllowed, "The settings band waits for the notice");
@@ -398,14 +420,14 @@ TestCase {
     }
 
     function test_exitLeavesTheFocusWhereItIs() {
-        const scenario = driver.createDownloadsScenario();
-        verify(scenario);
-        const exitingPresenter = scenario.presenter;
+        const entry = openScenario();
+        const exitingPresenter = entry.scenario.presenter;
         verify(!exitingPresenter.exiting);
         const host = createTemporaryObject(noticeHostComponent, testCase, {
             "noticePresenter": exitingPresenter
         });
         verify(host);
+        entry.objects.push(host);
         host.requestActivate();
         tryVerify(function () {
             return host.active;
@@ -438,28 +460,39 @@ TestCase {
         compare(exitingPresenter.windowNotice, PlayerPresenter.NoNotice);
         waitClosed(notice);
         verify(!host.fallback.activeFocus, "The exit moved the focus to the fallback");
-
-        host.destroy();
-        wait(0);
-        verify(driver.releaseDownloadsScenario(scenario));
     }
 
-    // Runs last: continuing marks the notice as seen and the exit cannot be undone.
-    function test_zContinueAndExitLeaveTheFocusRight() {
-        const shell = createShell(1440, 900);
+    // Continuing marks the notice as seen and the exit cannot be undone, so both run on a dedicated presenter.
+    function test_continueAndExitLeaveTheFocusRight() {
+        const entry = openScenario();
+        const presenter = entry.scenario.presenter;
+        const scenario = entry.scenario;
+        scenario.setTrayAvailable(true);
+        verify(presenter.setTrayNoticeEnabled(true) || presenter.trayNoticeEnabled);
+        const shell = createTemporaryObject(localShellComponent, null, {
+            "presenter": presenter
+        });
+        verify(shell);
+        entry.objects.push(shell);
+        shell.width = 1440;
+        shell.height = 900;
+        shell.requestActivate();
+        tryVerify(function () {
+            return shell.active;
+        });
         const preferencesButton = child(shell, "preferences");
         const opener = focusOpener(shell);
-        const hides = driver.platformHideCalls();
-        const notice = openNotice(shell, PlayerPresenter.TrayCloseNotice);
+        const hides = scenario.localHideCalls();
+        const notice = openNotice(shell, PlayerPresenter.TrayCloseNotice, presenter);
         mouseClick(child(shell, "window-notice-confirm"));
         waitClosed(notice);
         compare(presenter.windowNotice, PlayerPresenter.NoNotice);
-        compare(driver.platformHideCalls(), hides + 1);
+        compare(scenario.localHideCalls(), hides + 1);
         verify(opener.activeFocus, "Continue: " + focusName(shell));
 
         // During the exit the focus stays where Qt leaves it: neither the opener nor the settings button.
-        driver.setTrayAvailable(false);
-        openNotice(shell, PlayerPresenter.TrayUnavailableNotice);
+        scenario.setTrayAvailable(false);
+        openNotice(shell, PlayerPresenter.TrayUnavailableNotice, presenter);
         const confirm = child(shell, "window-notice-confirm");
         verify(confirm.activeFocus);
         verify(presenter.requestExit());

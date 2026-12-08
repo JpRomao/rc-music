@@ -1150,6 +1150,12 @@ class DownloadsQuickScenario final : public QObject {
     [[nodiscard]] music_player::m0::PlayerPresenter* presenter() const noexcept { return presenter_.get(); }
     [[nodiscard]] QObject* driver() const noexcept { return driver_.get(); }
     Q_INVOKABLE int localExitCalls() const noexcept { return platform_.exit_calls; }
+    // The scenario's own tray and hide calls, apart from the shared fixture platform.
+    Q_INVOKABLE void setTrayAvailable(const bool available) {
+        platform_.tray_available = available;
+        presenter_->refreshPlatformAvailability();
+    }
+    Q_INVOKABLE int localHideCalls() const noexcept { return platform_.hide_calls; }
     Q_INVOKABLE void bindPlaylistExitState(QObject* playlists) {
         const QPointer<QObject> binding{playlists};
         presenter_->setPlaylistExitPreparationProbe([binding] {
