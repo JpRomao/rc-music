@@ -268,6 +268,19 @@ Em 2026-09-06:
 
 Essas contagens descrevem as execuções observadas, não constantes usadas para aceitar inventários ou suites vazias. Nenhum código C++/QML foi alterado neste incremento.
 
+## Testes Quick, uma entrada CTest por arquivo
+
+Cada `tests/ui/quick/tst_*.qml` tem a sua entrada `rc_music.ui.quick.<nome>`, criada por `rc_music_add_quick_test` em `tests/ui/CMakeLists.txt` a partir de um `GLOB` com `CONFIGURE_DEPENDS`. A entrada única `rc_music.ui.quick` não existe mais. Cada entrada tem `TIMEOUT 600` e falha com `Totals: 0 passed`.
+
+```powershell
+# Toda a suíte Quick, dois arquivos por vez.
+ctest --test-dir out/product/tests -L quick -j2 --output-on-failure --no-tests=error
+# Um arquivo.
+ctest --test-dir out/product/tests -R '^rc_music\.ui\.quick\.tst_library$' --output-on-failure --no-tests=error
+```
+
+`rc_music.ui.quick-registration` (um script CMake, `tests/ui/QuickRegistrationCheck.cmake`) falha com `missing Quick entries: <lista>` se um arquivo não tiver entrada, e com `Quick files without a TestCase: <lista>` se um arquivo não declarar `TestCase`: sem `TestCase` o executável não imprime nada e sai com 0, e o CTest leria isso como aprovação. Arquivo novo exige reconfigurar o build. Com `SCALE <fator>`, a função registra `rc_music.ui.quick-scale<fator>.<nome>` com `QT_SCALE_FACTOR` definido.
+
 ## Limites
 
 Os comandos usam dependências locais já provisionadas, mesmo quando seus diretórios conservam nomes históricos `out/m0` ou `q`. Não executam o harness M0, A/B, checks do protótipo descartado, download, instalação, empacotamento, benchmarks, Linux, Computer Use ou ensaios de dispositivos/áudio pessoal. O check documental pode ler registros históricos para validar links e contratos; isso não executa seus experimentos.

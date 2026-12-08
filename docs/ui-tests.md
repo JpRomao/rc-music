@@ -142,7 +142,7 @@ Resultado do marco do fim das peças (`develop.ps1 validate`): as etapas de form
 
 As três condições foram corrigidas em 2026-11-22:
 
-- `rc_music.ui.quick` tem prazo de 360 s. A suíte inteira levou 108 s com a máquina livre, cerca de 160 s dentro do `validate` e 309 s com a máquina ocupada. O prazo só pega um processo travado; cada `tryCompare` tem o próprio limite.
+- Cada arquivo Quick tem a sua entrada `rc_music.ui.quick.<nome>`, com prazo de 600 s (veja “Testes Quick, uma entrada CTest por arquivo” em [development-commands.md](development-commands.md)). Toda a suíte é `ctest -L quick -j2`; um arquivo é `-R '^rc_music\.ui\.quick\.tst_<nome>$'`. O prazo só pega um processo travado; cada `tryCompare` tem o próprio limite. (Registro antigo: a entrada única tinha prazo de 360 s, com 108 s na máquina livre.)
 - `test_headerHeroAndFooterUseSeparateResponsiveRegions` confere o layout e o tamanho da captura sempre, e só grava `aurora-redesign-<linha>.png` com `RC_MUSIC_UI_ARTIFACT_DIR` definido.
 - `roomHostLeadsEachStartOnceOverQueuedConfirmations` espera o player da sala receber a confirmação do backend, que chega pela fila de eventos, antes de avançar o relógio da sala. Se o timer de 300 ms soltava a faixa no fim de uma espera, a confirmação ficava na fila, e a sala via o player parado na posição da âncora depois dela. Então reancorava duas vezes por desvio. Uma sonda que forçava essa ordem reproduziu a falha (2 estados a mais) e passou com a correção.
 

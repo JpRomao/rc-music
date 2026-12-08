@@ -1,0 +1,45 @@
+# Fails when a tst_*.qml file in QUICK_DIR has no rc_music.ui.quick.<name> ctest entry, or declares no TestCase.
+# The second check exists because a file without a TestCase prints nothing and exits 0, which ctest reads as a pass.
+# Usage: cmake -D QUICK_DIR=<dir> -D CTEST=<ctest> -D BUILD_DIR=<build dir> -P QuickRegistrationCheck.cmake
+foreach(required IN ITEMS QUICK_DIR CTEST BUILD_DIR)
+    if(NOT DEFINED ${required})
+        message(FATAL_ERROR "QuickRegistrationCheck: ${required} is not set")
+    endif()
+endforeach()
+
+file(GLOB quick_files RELATIVE "${QUICK_DIR}" "${QUICK_DIR}/tst_*.qml")
+if(NOT quick_files)
+    message(FATAL_ERROR "QuickRegistrationCheck: no tst_*.qml found in ${QUICK_DIR}")
+endif()
+
+execute_process(COMMAND "${CTEST}" --test-dir "${BUILD_DIR}" -N -L quick
+    OUTPUT_VARIABLE listing ERROR_VARIABLE listing_error RESULT_VARIABLE listing_result)
+if(NOT listing_result EQUAL 0)
+    message(FATAL_ERROR "QuickRegistrationCheck: ctest -N failed (${listing_result}): ${listing_error}")
+endif()
+string(REPLACE "\r" "" listing "${listing}")
+
+set(missing "")
+set(empty "")
+foreach(file IN LISTS quick_files)
+    cmake_path(GET file STEM name)
+    file(READ "${QUICK_DIR}/${file}" source)
+    if(NOT source MATCHES "TestCase[ 	
+]*{")
+        list(APPEND empty "${name}")
+    endif()
+    string(FIND "${listing}" ": rc_music.ui.quick.${name}\n" found)
+    if(found EQUAL -1)
+        list(APPEND missing "${name}")
+    endif()
+endforeach()
+if(missing)
+    list(JOIN missing " " missing_text)
+    message(FATAL_ERROR "missing Quick entries: ${missing_text}")
+endif()
+if(empty)
+    list(JOIN empty " " empty_text)
+    message(FATAL_ERROR "Quick files without a TestCase: ${empty_text}")
+endif()
+list(LENGTH quick_files count)
+message(STATUS "All ${count} Quick files have a ctest entry")

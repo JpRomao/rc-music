@@ -372,14 +372,35 @@ target_link_libraries(rc_music_ui_quick_tests PRIVATE
 target_compile_definitions(rc_music_ui_quick_tests PRIVATE RC_MUSIC_TEST_UI_VARIANT
     QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/quick")
 rc_music_configure_cpp(rc_music_ui_quick_tests)
-add_test(NAME rc_music.ui.quick COMMAND rc_music_ui_quick_tests
-    -input "${CMAKE_CURRENT_SOURCE_DIR}/quick" -import "${QT_QML_OUTPUT_DIRECTORY}" -o -,txt)
-# The whole Quick suite runs in one process: about 110 s idle with 205 tests (2026-11-22), 570 s with 1048 tests
-# (2026-11-28, slice 5, one process, idle host) and slower on a busy one. The limit only catches a hung process;
-# each tryCompare keeps its own deadline.
-set_tests_properties(rc_music.ui.quick PROPERTIES LABELS "ui;qt;quick" TIMEOUT 1200
-    ENVIRONMENT "${ui_environment}"
-    ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+# One ctest entry per Quick file, so a failure points at one file and -j runs files in parallel.
+# SCALE <factor> registers rc_music.ui.quick-scale<factor>.<name> with QT_SCALE_FACTOR set (device pixel ratio).
+# "Totals: 0 passed" fails an entry: a file without a TestCase must not count as a pass.
+function(rc_music_add_quick_test file)
+    cmake_parse_arguments(PARSE_ARGV 1 quick "" "SCALE" "")
+    cmake_path(GET file STEM name)
+    set(test_environment "${ui_environment}")
+    if(DEFINED quick_SCALE)
+        set(test_name "rc_music.ui.quick-scale${quick_SCALE}.${name}")
+        list(APPEND test_environment "QT_SCALE_FACTOR=${quick_SCALE}")
+    else()
+        set(test_name "rc_music.ui.quick.${name}")
+    endif()
+    add_test(NAME ${test_name} COMMAND rc_music_ui_quick_tests
+        -input "${CMAKE_CURRENT_SOURCE_DIR}/quick/${file}" -import "${QT_QML_OUTPUT_DIRECTORY}" -o -,txt)
+    set_tests_properties(${test_name} PROPERTIES LABELS "ui;qt;quick" TIMEOUT 600
+        FAIL_REGULAR_EXPRESSION "Totals: 0 passed"
+        ENVIRONMENT "${test_environment}"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+endfunction()
+file(GLOB quick_test_files RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/quick" CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/quick/tst_*.qml")
+foreach(quick_test_file IN LISTS quick_test_files)
+    rc_music_add_quick_test(${quick_test_file})
+endforeach()
+add_test(NAME rc_music.ui.quick-registration COMMAND "${CMAKE_COMMAND}"
+    -D "QUICK_DIR=${CMAKE_CURRENT_SOURCE_DIR}/quick" -D "CTEST=${CMAKE_CTEST_COMMAND}" -D "BUILD_DIR=${CMAKE_BINARY_DIR}"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/QuickRegistrationCheck.cmake")
+set_tests_properties(rc_music.ui.quick-registration PROPERTIES LABELS "ui;qt;registration" TIMEOUT 60)
 
 add_ui_test(rc_music_ui_shell_platform_binding_tests rc_music.ui.shell-platform-binding
     qtest/ShellPlatformBindingTests.cpp rc_music_test_ui m0_qt_shell_platform Qt6::Widgets)
