@@ -178,7 +178,8 @@ AuroraDialog {
             font.pixelSize: dialog.contract.typeBody
             color: dialog.contract.textSecondaryColor
         }
-        DialogFieldLabel {
+        AuroraFieldLabel {
+            contract: dialog.contract
             objectName: "room-initial-role-label"
             text: roomText.initialRole
         }
@@ -231,7 +232,8 @@ AuroraDialog {
                         delegate: RoleButton {}
                     }
                 }
-                DialogFieldLabel {
+                AuroraFieldLabel {
+                    contract: dialog.contract
                     objectName: "room-new-role-name-label"
                     Layout.topMargin: 4
                     text: roomText.newRoleName
@@ -264,7 +266,8 @@ AuroraDialog {
                 visible: dialog.selectedRole !== null
                 spacing: 12
 
-                DialogFieldLabel {
+                AuroraFieldLabel {
+                    contract: dialog.contract
                     objectName: "room-role-name-label"
                     text: roomText.roleNameField.arg(dialog.selectedName)
                 }
@@ -434,15 +437,4 @@ AuroraDialog {
         }
     }
 
-    // Visible name above a field: it repeats the accessible name, so readers skip it.
-    component DialogFieldLabel: Text {
-        Layout.fillWidth: true
-        textFormat: Text.PlainText
-        wrapMode: Text.Wrap
-        font.family: dialog.contract.bodyFontFamily
-        font.pixelSize: dialog.contract.typeCaption
-        font.weight: Font.DemiBold
-        color: dialog.contract.textPrimaryColor
-        Accessible.ignored: true
-    }
 }

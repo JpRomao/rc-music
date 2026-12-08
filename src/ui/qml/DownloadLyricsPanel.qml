@@ -394,7 +394,9 @@ AuroraDialog {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             spacing: 4
-            FieldLabel {
+            AuroraFieldLabel {
+                contract: root.contract
+                secondary: true
                 text: lyricsText.trackTitle
             }
             AuroraTextField {
@@ -411,7 +413,9 @@ AuroraDialog {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             spacing: 4
-            FieldLabel {
+            AuroraFieldLabel {
+                contract: root.contract
+                secondary: true
                 text: lyricsText.artist
             }
             AuroraTextField {
@@ -595,7 +599,9 @@ AuroraDialog {
         }
     }
     // As versões encontradas, com a primeira escolhida.
-    FieldLabel {
+    AuroraFieldLabel {
+        contract: root.contract
+        secondary: true
         width: parent ? parent.width : implicitWidth
         text: lyricsText.foundVersion
         visible: candidateList.visible && root.candidateRows.length > 0
@@ -680,7 +686,9 @@ AuroraDialog {
         Accessible.name: text
     }
     // Colar a letra, com a página do Letras como origem.
-    FieldLabel {
+    AuroraFieldLabel {
+        contract: root.contract
+        secondary: true
         width: parent ? parent.width : implicitWidth
         text: lyricsText.pastedLyricsOrLrc
         visible: root.pasteMode
@@ -726,7 +734,9 @@ AuroraDialog {
         width: parent ? parent.width : implicitWidth
         visible: root.metadataVisible
         spacing: 4
-        FieldLabel {
+        AuroraFieldLabel {
+            contract: root.contract
+            secondary: true
             text: lyricsText.versionName
         }
         AuroraTextField {
@@ -750,7 +760,9 @@ AuroraDialog {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             spacing: 4
-            FieldLabel {
+            AuroraFieldLabel {
+                contract: root.contract
+                secondary: true
                 text: lyricsText.optionalLanguage
             }
             AuroraTextField {
@@ -768,7 +780,9 @@ AuroraDialog {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             spacing: 4
-            FieldLabel {
+            AuroraFieldLabel {
+                contract: root.contract
+                secondary: true
                 text: lyricsText.optionalScript
             }
             AuroraTextField {
@@ -787,7 +801,9 @@ AuroraDialog {
         width: parent ? parent.width : implicitWidth
         visible: root.metadataVisible
         spacing: 4
-        FieldLabel {
+        AuroraFieldLabel {
+            contract: root.contract
+            secondary: true
             text: lyricsText.versionKind
         }
         AuroraSelect {
@@ -877,15 +893,6 @@ AuroraDialog {
         }
     ]
 
-    component FieldLabel: Text {
-        Layout.fillWidth: true
-        textFormat: Text.PlainText
-        wrapMode: Text.WordWrap
-        color: root.contract.textSecondaryColor
-        font.family: root.contract.bodyFontFamily
-        font.pixelSize: root.contract.typeBody
-        Accessible.ignored: true
-    }
     // Descartar o salvamento que falhou: a confirmação se revoga se o alvo muda e devolve o foco a quem a abriu.
     AuroraConfirmDialog {
         id: discardConfirmation

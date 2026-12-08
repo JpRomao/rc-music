@@ -694,4 +694,62 @@ TestCase {
             }
         }
     }
+    Component {
+        id: fieldLabelHostComponent
+        Window {
+            property var props: ({})
+            property alias label: hosted
+            width: 480
+            height: 120
+            visible: true
+            color: testCase.contract.canvasColor
+            ColumnLayout {
+                width: 300
+                AuroraFieldLabel {
+                    id: hosted
+                    contract: testCase.contract
+                    text: "Título"
+                }
+            }
+            Component.onCompleted: {
+                for (const key in props)
+                    hosted[key] = props[key];
+            }
+        }
+    }
+    function hostLabel(props) {
+        const window = createTemporaryObject(fieldLabelHostComponent, testCase, {
+            props: props || {}
+        });
+        verify(window);
+        verify(waitForRendering(window.contentItem));
+        return window.label;
+    }
+    function test_fieldLabelStyles() {
+        const primary = hostLabel({
+            secondary: false
+        });
+        compare(primary.font.pixelSize, contract.typeCaption);
+        compare(primary.font.weight, Font.DemiBold);
+        sameColor(primary.color, contract.textPrimaryColor, "primário");
+        compare(primary.wrapMode, Text.Wrap);
+        compare(primary.Accessible.ignored, true);
+        const secondary = hostLabel({
+            secondary: true
+        });
+        compare(secondary.font.pixelSize, contract.typeBody);
+        compare(secondary.font.weight, Font.Normal);
+        sameColor(secondary.color, contract.textSecondaryColor, "secundário");
+        compare(secondary.wrapMode, Text.WordWrap);
+        compare(secondary.Accessible.ignored, true);
+    }
+    function test_fieldLabelFollowsHighContrast() {
+        driver.setHighContrast(true, true);
+        sameColor(hostLabel({
+            secondary: false
+        }).color, contract.textPrimaryColor, "primário");
+        sameColor(hostLabel({
+            secondary: true
+        }).color, contract.textSecondaryColor, "secundário");
+    }
 }

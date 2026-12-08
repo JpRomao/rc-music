@@ -667,16 +667,6 @@ AuroraDialog {
         if (accepted)
             confirmation.close();
     }
-    // O rótulo visível acima de um campo; o campo já o leva como nome acessível.
-    component FieldLabel: Text {
-        Layout.fillWidth: true
-        textFormat: Text.PlainText
-        color: root.contract.textSecondaryColor
-        font.family: root.contract.bodyFontFamily
-        font.pixelSize: root.contract.typeBody
-        wrapMode: Text.WordWrap
-        Accessible.ignored: true
-    }
     // 1. A recuperação de uma gravação pendente: o aviso leva o status e as ações; o status abaixo some.
     AuroraNotice {
         id: recoveryNotice
@@ -737,9 +727,6 @@ AuroraDialog {
         }
         AuroraIconButton {
             id: moreButton
-            // Enter e Espaço abrem o menu pelo teclado; o clique, não.
-            property bool pointerPress: false
-            property bool spacePress: false
             contract: root.contract
             controlId: "lyrics-variant-more"
             iconName: "more"
@@ -748,20 +735,7 @@ AuroraDialog {
             iconSize: 16
             visible: root.saveCurrentShown || root.romajiShown
             text: controlsText.moreActions
-            Keys.onPressed: event => {
-                moreButton.spacePress = event.key === Qt.Key_Space;
-            }
-            onPressed: pointerPress = !spacePress
-            onCanceled: {
-                pointerPress = false;
-                spacePress = false;
-            }
-            onClicked: {
-                const keyboard = !pointerPress;
-                pointerPress = false;
-                spacePress = false;
-                root.openMoreMenu(keyboard);
-            }
+            onClicked: root.openMoreMenu(moreButton.lastActivationByKeyboard)
         }
     }
     // 3. O status, o do romaji e a dica de salvar a letra carregada.
@@ -951,7 +925,9 @@ AuroraDialog {
         ColumnLayout {
             width: parent ? parent.width : implicitWidth
             spacing: 4
-            FieldLabel {
+            AuroraFieldLabel {
+                contract: root.contract
+                secondary: true
                 text: lyricsText.versionName
             }
             AuroraTextField {
@@ -975,7 +951,9 @@ AuroraDialog {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 spacing: 4
-                FieldLabel {
+                AuroraFieldLabel {
+                    contract: root.contract
+                    secondary: true
                     text: lyricsText.optionalLanguage
                 }
                 AuroraTextField {
@@ -994,7 +972,9 @@ AuroraDialog {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 spacing: 4
-                FieldLabel {
+                AuroraFieldLabel {
+                    contract: root.contract
+                    secondary: true
                     text: lyricsText.optionalScript
                 }
                 AuroraTextField {
@@ -1014,7 +994,9 @@ AuroraDialog {
         ColumnLayout {
             width: parent ? parent.width : implicitWidth
             spacing: 4
-            FieldLabel {
+            AuroraFieldLabel {
+                contract: root.contract
+                secondary: true
                 text: lyricsText.versionType
             }
             AuroraSelect {
@@ -1034,7 +1016,9 @@ AuroraDialog {
             width: parent ? parent.width : implicitWidth
             visible: root.textEntryMode
             spacing: 4
-            FieldLabel {
+            AuroraFieldLabel {
+                contract: root.contract
+                secondary: true
                 text: lyricsText.optionalOrigin
             }
             AuroraTextField {
@@ -1053,7 +1037,9 @@ AuroraDialog {
             width: parent ? parent.width : implicitWidth
             visible: root.textEntryMode
             spacing: 4
-            FieldLabel {
+            AuroraFieldLabel {
+                contract: root.contract
+                secondary: true
                 text: lyricsText.lyricsOrLrc
             }
             AuroraTextArea {

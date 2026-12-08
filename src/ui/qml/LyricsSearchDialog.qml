@@ -218,7 +218,9 @@ AuroraDialog {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             spacing: 4
-            LabelText {
+            AuroraFieldLabel {
+                contract: root.contract
+                secondary: true
                 text: lyricsText.trackTitle
             }
             MetadataField {
@@ -233,7 +235,9 @@ AuroraDialog {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             spacing: 4
-            LabelText {
+            AuroraFieldLabel {
+                contract: root.contract
+                secondary: true
                 text: lyricsText.artist
             }
             MetadataField {
@@ -248,7 +252,9 @@ AuroraDialog {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             spacing: 4
-            LabelText {
+            AuroraFieldLabel {
+                contract: root.contract
+                secondary: true
                 text: lyricsText.album
             }
             MetadataField {
@@ -262,7 +268,9 @@ AuroraDialog {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             spacing: 4
-            LabelText {
+            AuroraFieldLabel {
+                contract: root.contract
+                secondary: true
                 text: lyricsText.durationSeconds
             }
             MetadataField {
@@ -422,7 +430,9 @@ AuroraDialog {
         width: parent ? parent.width : implicitWidth
         visible: root.showingResults && root.canApply && root.formatIndex >= 0 && (root.canSave || root.saveRequested)
         spacing: 4
-        LabelText {
+        AuroraFieldLabel {
+            contract: root.contract
+            secondary: true
             text: lyricsText.versionName
         }
         AuroraTextField {
@@ -554,15 +564,6 @@ AuroraDialog {
         }
     ]
 
-    component LabelText: Text {
-        Layout.fillWidth: true
-        textFormat: Text.PlainText
-        color: root.contract.textSecondaryColor
-        font.family: root.contract.bodyFontFamily
-        font.pixelSize: root.contract.typeBody
-        wrapMode: Text.WordWrap
-        Accessible.ignored: true
-    }
 
     // A field that follows the late tags of the track until the person edits it.
     component MetadataField: AuroraTextField {

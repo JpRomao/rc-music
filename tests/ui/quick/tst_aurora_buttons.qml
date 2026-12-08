@@ -544,4 +544,22 @@ TestCase {
         mouseRelease(button);
         verify(pressed >= 4.5, "pressionado: " + pressed);
     }
+    function test_iconButtonReportsKeyboardActivation() {
+        const b = hostIcon({
+            iconName: "more",
+            text: "Mais ações"
+        });
+        b.forceActiveFocus(Qt.TabFocusReason);
+        const seen = [];
+        b.clicked.connect(() => seen.push(b.lastActivationByKeyboard));
+        compare(b.lastActivationByKeyboard, false);
+        keyClick(Qt.Key_Space);
+        keyClick(Qt.Key_Return);
+        keyClick(Qt.Key_Enter);
+        mouseClick(b);
+        keyClick(Qt.Key_Space);
+        mouseClick(b);
+        compare(seen, [true, true, true, false, true, false]);
+        compare(b.lastActivationByKeyboard, false);
+    }
 }

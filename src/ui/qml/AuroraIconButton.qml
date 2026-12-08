@@ -81,6 +81,31 @@ AbstractButton {
     // A dica nomeia o botão só de ícone também para quem usa o teclado. É uma dica própria, em texto puro:
     // o nome pode trazer um título da web, e a dica compartilhada leria marcação nele (e carregaria imagens).
     readonly property ToolTip toolTip: tip
+    // True when the last activation came from Space, Enter or Return, false when it came from the pointer. Read it
+    // in onClicked to decide whether a menu opened by the button focuses its first item.
+    readonly property bool lastActivationByKeyboard: internal.keyboard
+
+    QtObject {
+        id: internal
+
+        property bool keyboard: false
+        property bool spaceDown: false
+    }
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
+            internal.spaceDown = true;
+            internal.keyboard = true;
+        }
+    }
+    Keys.onReleased: event => {
+        if (event.key === Qt.Key_Space && !event.isAutoRepeat)
+            internal.spaceDown = false;
+    }
+    onPressed: {
+        // Space also raises pressed; only a press without Space held is the pointer.
+        if (!internal.spaceDown)
+            internal.keyboard = false;
+    }
 
     Keys.onReturnPressed: event => {
         activate();
@@ -91,6 +116,7 @@ AbstractButton {
         event.accepted = true;
     }
     function activate() {
+        internal.keyboard = true;
         if (checkable) {
             toggle();
             toggled();

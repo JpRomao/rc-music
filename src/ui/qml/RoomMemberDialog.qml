@@ -111,7 +111,8 @@ AuroraDialog {
             }
         }
 
-        DialogFieldLabel {
+        AuroraFieldLabel {
+            contract: dialog.contract
             objectName: "room-member-role-label"
             text: roomText.memberRole.arg(dialog.nickname)
         }
@@ -222,15 +223,4 @@ AuroraDialog {
         }
     ]
 
-    // Visible name above a field: it repeats the accessible name, so readers skip it.
-    component DialogFieldLabel: Text {
-        Layout.fillWidth: true
-        textFormat: Text.PlainText
-        wrapMode: Text.Wrap
-        font.family: dialog.contract.bodyFontFamily
-        font.pixelSize: dialog.contract.typeCaption
-        font.weight: Font.DemiBold
-        color: dialog.contract.textPrimaryColor
-        Accessible.ignored: true
-    }
 }

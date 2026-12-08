@@ -259,29 +259,13 @@ Dialog {
                     }
                     AuroraIconButton {
                         id: moreButton
-                        // Enter and Space open the menu from the keyboard; a click does not.
-                        property bool pointerPress: false
-                        property bool spacePress: false
                         contract: root.contract
                         controlId: "lyrics-drawer-more"
                         iconName: "more"
                         tonal: true
                         text: controlsText.moreActions
                         visible: root.romajiAvailable
-                        Keys.onPressed: event => {
-                            moreButton.spacePress = event.key === Qt.Key_Space;
-                        }
-                        onPressed: pointerPress = !spacePress
-                        onCanceled: {
-                            pointerPress = false;
-                            spacePress = false;
-                        }
-                        onClicked: {
-                            const keyboard = !pointerPress;
-                            pointerPress = false;
-                            spacePress = false;
-                            root.openMoreMenu(keyboard);
-                        }
+                        onClicked: root.openMoreMenu(moreButton.lastActivationByKeyboard)
                     }
                     Item {
                         Layout.fillWidth: true

@@ -372,29 +372,13 @@ PageSurface {
             }
             AuroraIconButton {
                 id: hostMoreButton
-                // Enter and Space open the menu from the keyboard; a click does not.
-                property bool pointerPress: false
-                property bool spacePress: false
                 contract: root.contract
                 controlId: "room-host-more"
                 iconName: "more"
                 drawnSize: 40
                 visible: root.available && root.role === 1
                 text: controlsText.moreActions
-                Keys.onPressed: event => {
-                    hostMoreButton.spacePress = event.key === Qt.Key_Space;
-                }
-                onPressed: pointerPress = !spacePress
-                onCanceled: {
-                    pointerPress = false;
-                    spacePress = false;
-                }
-                onClicked: {
-                    const keyboard = !pointerPress;
-                    pointerPress = false;
-                    spacePress = false;
-                    root.openHostMenu(keyboard);
-                }
+                onClicked: root.openHostMenu(hostMoreButton.lastActivationByKeyboard)
             }
             AuroraButton {
                 id: leaveButton
@@ -539,7 +523,8 @@ PageSurface {
                 controlId: "room-host-form"
                 title: roomText.create
 
-                FieldLabel {
+                AuroraFieldLabel {
+                    contract: root.contract
                     objectName: "room-capacity-label"
                     text: roomText.capacity
                 }
@@ -556,7 +541,8 @@ PageSurface {
                     formatValue: count => roomText.peopleCount(count)
                     enabled: !root.busy
                 }
-                FieldLabel {
+                AuroraFieldLabel {
+                    contract: root.contract
                     objectName: "room-duration-label"
                     Layout.topMargin: root.contract.spacingUnit
                     text: roomText.duration
@@ -602,7 +588,8 @@ PageSurface {
                 controlId: "room-join-form"
                 title: roomText.joinStart
 
-                FieldLabel {
+                AuroraFieldLabel {
+                    contract: root.contract
                     objectName: "room-link-field-label"
                     text: roomText.linkField
                 }
@@ -1142,7 +1129,8 @@ PageSurface {
                         }
                     }
                     // S9.1: the output offset is a preference of the player; the Preferences page shows it too.
-                    FieldLabel {
+                    AuroraFieldLabel {
+                        contract: root.contract
                         objectName: "room-guest-output-offset-label"
                         Layout.topMargin: root.contract.spacingUnit
                         visible: root.presenter !== null
@@ -1305,18 +1293,6 @@ PageSurface {
         required property string roleName
         required property bool present
         required property bool blocked
-    }
-
-    // Visible name above a field: it repeats the accessible name, so readers skip it.
-    component FieldLabel: Text {
-        Layout.fillWidth: true
-        textFormat: Text.PlainText
-        wrapMode: Text.Wrap
-        font.family: root.contract.bodyFontFamily
-        font.pixelSize: root.contract.typeCaption
-        font.weight: Font.DemiBold
-        color: root.contract.textPrimaryColor
-        Accessible.ignored: true
     }
 
     // FR-058: the one-time notice before the first room. Accepting opens the asked form; Voltar and Esc go back.
