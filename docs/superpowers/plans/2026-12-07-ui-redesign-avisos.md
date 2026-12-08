@@ -157,10 +157,10 @@ Os comandos são os do [plano 12](2026-11-29-ui-redesign-letras.md) (“Comandos
   - **Desenho:**
     - superfície `surfaceRaisedColor`, raio `radiusLarge` e `AuroraShadow` (como o `AuroraDialog`), com padding 14 × 16 e largura implícita de 380;
     - linha 1: ícone 20 px, título em `bodyFontFamily` peso 600 (elipse, uma linha) e as ações;
-    - linha 2: a barra de 4 px, trilho `borderColor` e preenchimento `accentColor`, raio 2. A barra é indeterminada: um trecho de 30% corre da esquerda para a direita em 1.200 ms, em laço, só com `running`. Parada, ela mostra o trilho com o trecho fixo no início;
+    - linha 2: a barra de 4 px, trilho `dividerColor` e preenchimento `accentColor`, raio 2 (com `borderColor` o trecho fica abaixo de 3:1). A barra é indeterminada: um trecho de 30% corre da esquerda para a direita em 1.200 ms, em laço, só com `running`. Parada, ela mostra o trilho com o trecho fixo no início;
     - linha 3: `text` em `typeCaption`, `textSecondaryColor`;
     - linha 4: `advice` em `typeCaption`, `textPrimaryColor`, com quebra.
-  - **Alto contraste:** fundo `canvasColor`, borda de 2 px `textPrimaryColor`, sem sombra; trilho `textSecondaryColor` e trecho `focusColor`.
+  - **Alto contraste:** fundo `canvasColor`, borda de 2 px `textPrimaryColor`, sem sombra; trilho `canvasColor` com contorno de 1 px `textPrimaryColor` e trecho `accentColor` (o realce do sistema), para que o trecho se distinga do trilho.
   - **Acessibilidade:**
     - raiz `Accessible.role: StaticText`, com o nome dado pelo consumidor (padrão: título, texto e conselho, com “. ”);
     - a barra é `Accessible.role: ProgressBar` sem valor (indeterminada), com nome igual ao título;
@@ -309,7 +309,7 @@ Entre colchetes: só quando visível e habilitado. O cartão entra na ordem pela
     - `busy: false` esconde a barra;
   - `test_floatingNoticeBarRunsOnlyWhenAsked`: com `running: true`, a barra tem `running` verdadeiro e a animação roda. Com `running: false`, ela continua visível e a animação para;
   - `test_floatingNoticeTones`: em `Warning` e `Error`, o ícone tem a cor do tom; em `Info`, `textSecondaryColor`;
-  - `test_floatingNoticeHighContrast`: fundo `canvasColor`, borda de 2 px e sem sombra visível;
+  - `test_floatingNoticeHighContrast`: fundo `canvasColor`, borda de 2 px e sem sombra visível; o trecho da barra tem cor diferente da do trilho;
   - `test_floatingNoticeIsNotATabFence`: com um botão antes e outro depois do aviso, o Tab passa do anterior ao botão do aviso e dele ao seguinte.
 
   Em `tst_color_contrast.qml`: o trecho da barra tem 3:1 sobre o trilho nos dois temas.
