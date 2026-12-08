@@ -1,0 +1,391 @@
+import QtQuick
+import QtTest
+import MusicPlayer.M0
+
+// The tray notices of the Aurora shell: standard dialogs over the local presenter, with the tray from the driver.
+// Continuing marks the close notice as seen for the rest of the presenter's life, and exiting cannot be undone:
+// both happen only in the last case, which the alphabetical order runs at the end.
+TestCase {
+    id: testCase
+    name: "WindowNoticeDialog"
+    when: windowShown
+
+    readonly property var driver: testScenarioDriver // qmllint disable unqualified
+    readonly property PlayerPresenter presenter: testLocalPlayerPresenter // qmllint disable unqualified
+    readonly property ShellUiContract contract: testShellUiContract // qmllint disable unqualified
+
+    Component {
+        id: localShellComponent
+        Main {
+            uiContract: testShellUiContract // qmllint disable unqualified
+            presenter: testLocalPlayerPresenter // qmllint disable unqualified
+        }
+    }
+
+    // The dialog alone, over a fresh presenter whose tray is never there: only its own code moves the focus.
+    Component {
+        id: noticeHostComponent
+        Window {
+            id: host
+            property alias notice: hostedNotice
+            property alias fallback: fallbackButton
+            property PlayerPresenter noticePresenter: null
+            width: 720
+            height: 520
+            visible: true
+            color: testCase.contract.canvasColor
+            AuroraButton {
+                id: fallbackButton
+                contract: testCase.contract
+                controlId: "notice-fallback"
+                text: "Configurações"
+                x: 20
+                y: 20
+            }
+            WindowNoticeDialog {
+                id: hostedNotice
+                contract: testCase.contract
+                presenter: host.noticePresenter
+                fallbackFocusItem: fallbackButton
+            }
+        }
+    }
+
+    function init() {
+        driver.resetLocalScenario();
+        driver.setHighContrast(false, false);
+        driver.setTrayAvailable(true);
+        presenter.cancelWindowNotice();
+        presenter.setTrayNoticeEnabled(true);
+        verify(!presenter.exiting);
+        compare(presenter.windowNotice, PlayerPresenter.NoNotice);
+    }
+    function cleanup() {
+        presenter.cancelWindowNotice();
+        driver.setHighContrast(false, false);
+        driver.setTrayAvailable(true);
+    }
+
+    function child(item, name) {
+        const found = findChild(item, name);
+        verify(found, "missing child " + name);
+        return found;
+    }
+    function sameColor(actual, expected, context) {
+        verify(Qt.colorEqual(actual, expected), context + ": " + actual + " != " + expected);
+    }
+    function createShell(width, height) {
+        const shell = createTemporaryObject(localShellComponent, null);
+        verify(shell);
+        shell.width = width;
+        shell.height = height;
+        shell.requestActivate();
+        tryVerify(function () {
+            return shell.active;
+        });
+        return shell;
+    }
+    // Closes the window and waits for the notice the presenter asks for.
+    function openNotice(shell, expected) {
+        shell.close();
+        compare(presenter.windowNotice, expected);
+        const notice = child(shell, "window-notice");
+        tryVerify(function () {
+            return notice.opened;
+        });
+        return notice;
+    }
+    function waitClosed(notice) {
+        tryVerify(function () {
+            return !notice.visible;
+        });
+        wait(0);
+    }
+    function focusOpener(shell) {
+        const opener = child(shell, "theme-toggle");
+        verify(opener.visible && opener.enabled);
+        opener.forceActiveFocus(Qt.TabFocusReason);
+        verify(opener.activeFocus);
+        return opener;
+    }
+    function focusName(shell) {
+        const focused = shell.activeFocusItem;
+        return String(focused) + ":" + (focused ? focused.objectName : "none");
+    }
+
+    function test_auroraNoticeBlocksShortcutsDropAndBand() {
+        const shell = createShell(1440, 900);
+        driver.enqueueLocalSelection(["C:/Música/Aviso da bandeja.mp3"]);
+        mouseClick(child(shell, "open-audio"));
+        tryCompare(presenter, "playbackState", PlayerPresenter.Loading);
+        driver.publishLocalReady();
+        driver.publishLocalPlaying();
+        tryCompare(presenter, "playbackState", PlayerPresenter.Playing);
+        const dropArea = child(shell, "source-drop-area");
+        const band = child(shell, "preference-persistence-notice");
+        verify(!shell.windowNoticeVisible);
+        verify(dropArea.enabled);
+        verify(band.interactionAllowed);
+
+        const notice = openNotice(shell, PlayerPresenter.TrayCloseNotice);
+        verify(shell.windowNoticeVisible);
+        compare(shell.windowNotice, notice);
+        verify(!dropArea.enabled, "Dropping stays off under the notice");
+        verify(!band.interactionAllowed, "The settings band waits for the notice");
+        // The message takes no keys: Space reaches only the window shortcut, which the notice turns off.
+        const message = child(shell, "window-notice-message");
+        message.forceActiveFocus(Qt.TabFocusReason);
+        const pauses = driver.localPauseCount();
+        keyClick(Qt.Key_Space);
+        compare(driver.localPauseCount(), pauses);
+        compare(presenter.playbackState, PlayerPresenter.Playing);
+        verify(notice.opened);
+
+        verify(presenter.cancelWindowNotice());
+        waitClosed(notice);
+        verify(!shell.windowNoticeVisible);
+        verify(dropArea.enabled);
+        verify(band.interactionAllowed);
+        keyClick(Qt.Key_Space);
+        compare(driver.localPauseCount(), pauses + 1, "Space pauses again once the notice is gone");
+    }
+
+    function test_auroraNoticeReturnsFocusOnEveryWayOut() {
+        const shell = createShell(1440, 900);
+        const preferencesButton = child(shell, "preferences");
+
+        let opener = focusOpener(shell);
+        let notice = openNotice(shell, PlayerPresenter.TrayCloseNotice);
+        const confirm = child(shell, "window-notice-confirm");
+        verify(confirm.activeFocus);
+        keyClick(Qt.Key_Escape);
+        waitClosed(notice);
+        compare(presenter.windowNotice, PlayerPresenter.NoNotice);
+        verify(opener.activeFocus, "Esc: " + focusName(shell));
+
+        notice = openNotice(shell, PlayerPresenter.TrayCloseNotice);
+        mouseClick(child(shell, "window-notice-cancel"));
+        waitClosed(notice);
+        compare(presenter.windowNotice, PlayerPresenter.NoNotice);
+        verify(opener.activeFocus, "Cancel: " + focusName(shell));
+
+        notice = openNotice(shell, PlayerPresenter.TrayCloseNotice);
+        verify(presenter.cancelWindowNotice());
+        waitClosed(notice);
+        verify(opener.activeFocus, "Presenter: " + focusName(shell));
+
+        // Nothing held the focus: it goes to the settings button.
+        shell.contentItem.forceActiveFocus();
+        verify(!opener.activeFocus);
+        notice = openNotice(shell, PlayerPresenter.TrayCloseNotice);
+        keyClick(Qt.Key_Escape);
+        waitClosed(notice);
+        verify(preferencesButton.activeFocus, "Fallback: " + focusName(shell));
+
+        // The opener left while the notice was open: the settings button again.
+        opener = focusOpener(shell);
+        notice = openNotice(shell, PlayerPresenter.TrayCloseNotice);
+        opener.visible = false;
+        verify(presenter.cancelWindowNotice());
+        waitClosed(notice);
+        verify(preferencesButton.activeFocus, "Gone opener: " + focusName(shell));
+        opener.visible = true;
+    }
+
+    function test_checkboxTurnsOffTheSessionNotice() {
+        const shell = createShell(1440, 900);
+        const notice = openNotice(shell, PlayerPresenter.TrayCloseNotice);
+        const enabled = child(shell, "window-notice-enabled");
+        verify(enabled.checked);
+        verify(presenter.trayNoticeEnabled);
+        enabled.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Space);
+        verify(!enabled.checked);
+        verify(!presenter.trayNoticeEnabled);
+        keyClick(Qt.Key_Return);
+        verify(enabled.checked);
+        verify(presenter.trayNoticeEnabled);
+        mouseClick(enabled);
+        verify(!presenter.trayNoticeEnabled);
+        verify(!enabled.checked);
+        // The box follows the presenter, also after the person used it.
+        verify(presenter.setTrayNoticeEnabled(true));
+        verify(enabled.checked);
+        verify(notice.opened);
+    }
+
+    function test_closeNoticeIsAStandardDialog() {
+        const shell = createShell(1440, 900);
+        const notice = openNotice(shell, PlayerPresenter.TrayCloseNotice);
+        compare(notice.controlId, "window-notice");
+        verify(!notice.closable);
+        verify(!notice.closeItem.visible, "The close notice has no close button");
+        compare(notice.preferredWidth, 480);
+        verify(notice.modal);
+        compare(child(notice, "dialog-title").text, "Continuar na bandeja");
+        const message = child(shell, "window-notice-message");
+        compare(message.text, "O RC Music continua aberto na bandeja. Para fechar de vez, use Sair no menu da bandeja.");
+        sameColor(message.color, contract.textPrimaryColor, "message");
+        compare(message.wrapMode, Text.Wrap);
+        compare(message.font.family, contract.bodyFontFamily);
+        compare(message.font.pixelSize, contract.typeBody);
+        const enabled = child(shell, "window-notice-enabled");
+        verify(enabled.visible);
+        verify(enabled.checked);
+        compare(enabled.text, "Continuar avisando até fechar o RC Music");
+        compare(enabled.controlId, "window-notice-enabled");
+        const cancel = child(shell, "window-notice-cancel");
+        const confirm = child(shell, "window-notice-confirm");
+        verify(cancel.visible);
+        compare(cancel.text, "Cancelar");
+        compare(cancel.kind, AuroraButton.Quiet);
+        compare(confirm.text, "Continuar");
+        compare(confirm.kind, AuroraButton.Primary);
+        verify(confirm.activeFocus, "The notice opens on Continue");
+
+        const order = [enabled, cancel, confirm];
+        for (let round = 0; round < 2; ++round) {
+            for (let index = 0; index < order.length; ++index) {
+                keyClick(Qt.Key_Tab);
+                verify(order[index].activeFocus, "Tab " + index + ": " + focusName(shell));
+            }
+        }
+        for (let index = order.length - 2; index >= 0; --index) {
+            keyClick(Qt.Key_Backtab);
+            verify(order[index].activeFocus, "Backtab " + index + ": " + focusName(shell));
+        }
+        keyClick(Qt.Key_Backtab);
+        verify(confirm.activeFocus, "Backtab wraps to Continue");
+    }
+
+    function test_noticeFitsTheMinimumWindow() {
+        const shell = createShell(720, 520);
+        const notice = openNotice(shell, PlayerPresenter.TrayCloseNotice);
+        waitForPolish(notice.contentItem);
+        const surface = notice.background;
+        const corner = surface.mapToItem(null, 0, 0);
+        verify(corner.x >= 0 && corner.y >= 0, "inside the window at the top left");
+        verify(corner.x + surface.width <= shell.width, "inside the window at the right");
+        verify(corner.y + surface.height <= shell.height, "inside the window at the bottom");
+        verify(notice.width <= 480);
+        for (const name of ["window-notice-enabled", "window-notice-cancel", "window-notice-confirm"]) {
+            const control = child(shell, name);
+            const point = control.mapToItem(null, 0, 0);
+            verify(point.x >= 0 && point.y >= 0 && point.x + control.width <= shell.width && point.y + control.height <= shell.height, name + " inside the window");
+        }
+    }
+
+    function test_noticeHighContrast() {
+        driver.setHighContrast(true, false);
+        verify(contract.highContrast);
+        const shell = createShell(1440, 900);
+        const notice = openNotice(shell, PlayerPresenter.TrayCloseNotice);
+        mouseMove(shell.contentItem, 1, 1);
+        sameColor(notice.background.color, contract.canvasColor, "surface");
+        sameColor(notice.background.color, "#010102", "system window color");
+        compare(notice.background.border.width, 2);
+        sameColor(notice.background.border.color, contract.textPrimaryColor, "outline");
+        const enabled = child(shell, "window-notice-enabled");
+        verify(enabled.checked);
+        sameColor(enabled.indicator.color, contract.accentColor, "checked box fill");
+        sameColor(enabled.indicator.color, "#F8F800", "system highlight");
+        sameColor(enabled.indicator.border.color, contract.accentColor, "checked box outline");
+        sameColor(child(enabled, "check-icon").color, contract.accentTextColor, "check mark");
+        sameColor(child(shell, "window-notice-message").color, "#FAFAFA", "system text");
+    }
+
+    function test_unavailableNoticeHasOnlyItsAction() {
+        driver.setTrayAvailable(false);
+        const shell = createShell(1440, 900);
+        const opener = focusOpener(shell);
+        const notice = openNotice(shell, PlayerPresenter.TrayUnavailableNotice);
+        compare(notice.controlId, "window-notice");
+        verify(!notice.closeItem.visible);
+        compare(child(notice, "dialog-title").text, "Bandeja indisponível");
+        compare(child(shell, "window-notice-message").text, "A bandeja do sistema não está disponível. Ao fechar, a janela só é minimizada.");
+        const confirm = child(shell, "window-notice-confirm");
+        compare(confirm.text, "Entendi");
+        compare(confirm.kind, AuroraButton.Primary);
+        verify(confirm.activeFocus);
+        verify(!child(shell, "window-notice-cancel").visible, "No Cancel without the tray");
+        verify(!child(shell, "window-notice-enabled").visible, "No checkbox without the tray");
+        keyClick(Qt.Key_Tab);
+        verify(confirm.activeFocus, "Understood is the only stop");
+        mouseClick(confirm);
+        waitClosed(notice);
+        compare(presenter.windowNotice, PlayerPresenter.NoNotice);
+        verify(opener.activeFocus, "Understood: " + focusName(shell));
+    }
+
+    function test_exitLeavesTheFocusWhereItIs() {
+        const scenario = driver.createDownloadsScenario();
+        verify(scenario);
+        const exitingPresenter = scenario.presenter;
+        verify(!exitingPresenter.exiting);
+        const host = createTemporaryObject(noticeHostComponent, testCase, {
+            "noticePresenter": exitingPresenter
+        });
+        verify(host);
+        host.requestActivate();
+        tryVerify(function () {
+            return host.active;
+        });
+        const notice = host.notice;
+        const confirm = findChild(notice.contentItem, "window-notice-confirm");
+        verify(confirm);
+
+        // Nothing held the focus: closing the notice hands it to the fallback.
+        host.contentItem.forceActiveFocus();
+        verify(exitingPresenter.requestClose());
+        compare(exitingPresenter.windowNotice, PlayerPresenter.TrayUnavailableNotice);
+        tryVerify(function () {
+            return notice.opened && confirm.activeFocus;
+        });
+        verify(exitingPresenter.cancelWindowNotice());
+        waitClosed(notice);
+        verify(host.fallback.activeFocus, "Cancel hands the focus to the fallback");
+
+        // The same notice, closed by the exit: the focus is not moved.
+        host.fallback.focus = false;
+        host.contentItem.forceActiveFocus();
+        verify(!host.fallback.activeFocus);
+        verify(exitingPresenter.requestClose());
+        tryVerify(function () {
+            return notice.opened && confirm.activeFocus;
+        });
+        verify(exitingPresenter.requestExit());
+        verify(exitingPresenter.exiting);
+        compare(exitingPresenter.windowNotice, PlayerPresenter.NoNotice);
+        waitClosed(notice);
+        verify(!host.fallback.activeFocus, "The exit moved the focus to the fallback");
+
+        host.destroy();
+        wait(0);
+        verify(driver.releaseDownloadsScenario(scenario));
+    }
+
+    // Runs last: continuing marks the notice as seen and the exit cannot be undone.
+    function test_zContinueAndExitLeaveTheFocusRight() {
+        const shell = createShell(1440, 900);
+        const preferencesButton = child(shell, "preferences");
+        const opener = focusOpener(shell);
+        const hides = driver.platformHideCalls();
+        const notice = openNotice(shell, PlayerPresenter.TrayCloseNotice);
+        mouseClick(child(shell, "window-notice-confirm"));
+        waitClosed(notice);
+        compare(presenter.windowNotice, PlayerPresenter.NoNotice);
+        compare(driver.platformHideCalls(), hides + 1);
+        verify(opener.activeFocus, "Continue: " + focusName(shell));
+
+        // During the exit the focus stays where Qt leaves it: neither the opener nor the settings button.
+        driver.setTrayAvailable(false);
+        openNotice(shell, PlayerPresenter.TrayUnavailableNotice);
+        const confirm = child(shell, "window-notice-confirm");
+        verify(confirm.activeFocus);
+        verify(presenter.requestExit());
+        verify(presenter.exiting);
+        waitClosed(notice);
+        verify(!opener.activeFocus, "Exit moved the focus to the opener");
+        verify(!preferencesButton.activeFocus, "Exit moved the focus to the settings button");
+    }
+}
