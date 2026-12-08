@@ -1291,4 +1291,99 @@ TestCase {
         compare(p.y + footer.height, shell.height);
         verify(queue.overlayMode, "Aurora shows the queue as a side drawer");
     }
+
+    function test_preferenceBandSitsBetweenHeaderAndPage_data() {
+        return [
+            {
+                tag: "home",
+                width: 1440,
+                height: 900
+            },
+            {
+                tag: "library",
+                width: 1440,
+                height: 900,
+                button: "library",
+                page: "library-panel",
+                firstStop: "library-filter"
+            },
+            {
+                tag: "search",
+                width: 1440,
+                height: 900,
+                button: "search",
+                page: "search-panel",
+                firstStop: "search-mode-0"
+            },
+            {
+                tag: "minimum-window",
+                width: 720,
+                height: 520
+            }
+        ];
+    }
+
+    // The settings and session band: on top of the page, pushing it down only while it shows, and in the Tab order
+    // right after the header and before the page, both ways.
+    function test_preferenceBandSitsBetweenHeaderAndPage(data) {
+        loadSyntheticQueue();
+        shell.width = data.width;
+        shell.height = data.height;
+        tryCompare(shell.contentItem, "width", data.width);
+        tryCompare(shell.contentItem, "height", data.height);
+        fakeProfile.needsSetup = false;
+        shell.profile = fakeProfile;
+        mountNavigationBackends();
+        if (data.button !== undefined) {
+            const page = findChild(shell, data.page);
+            findChild(shell, data.button).Accessible.pressAction();
+            tryVerify(() => page.visible);
+        }
+        const notice = findChild(shell, "preference-persistence-notice");
+        const stateLayer = findChild(shell, "state-layer");
+        const contentArea = stateLayer.parent;
+        verify(!notice.visible);
+        const topBefore = contentArea.mapToItem(shell.contentItem, 0, 0).y;
+
+        // The test harness has no persistence warning to raise; the band's input stands in for the presenter's.
+        notice.warning = PlayerPresenter.UsingDefaults;
+        notice.warningScope = PlayerPresenter.PreferencePersistence;
+        tryVerify(() => notice.visible && notice.height > 0);
+        tryVerify(() => contentArea.mapToItem(shell.contentItem, 0, 0).y === topBefore + notice.height + 16);
+        const noticeTop = notice.mapToItem(shell.contentItem, 0, 0);
+        compare(noticeTop.y, topBefore);
+        compare(noticeTop.x, contentArea.mapToItem(shell.contentItem, 0, 0).x);
+        compare(notice.width, contentArea.width);
+        const primary = findChild(shell, "preference-persistence-notice-primary");
+        const secondary = findChild(shell, "preference-persistence-notice-secondary");
+        for (const action of [primary, secondary]) {
+            verify(action.visible && action.enabled);
+            const at = action.mapToItem(shell.contentItem, 0, 0);
+            verify(at.x >= noticeTop.x && at.x + action.width <= noticeTop.x + notice.width, action.objectName + " fits in the band");
+            verify(at.y + action.height <= noticeTop.y + notice.height, action.objectName + " fits in the band");
+            verify(at.y + action.height <= shell.contentItem.height, action.objectName + " fits in the window");
+        }
+
+        findChild(shell, "theme-toggle").forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        compare(focusName(), "preference-persistence-notice-primary");
+        keyClick(Qt.Key_Tab);
+        compare(focusName(), "preference-persistence-notice-secondary");
+        keyClick(Qt.Key_Tab);
+        if (data.firstStop !== undefined)
+            compare(focusName(), data.firstStop);
+        else
+            verify(isInside(shell.activeFocusItem, stateLayer), "the home follows the band; focus: " + focusName());
+        keyClick(Qt.Key_Backtab);
+        compare(focusName(), "preference-persistence-notice-secondary");
+        keyClick(Qt.Key_Backtab);
+        compare(focusName(), "preference-persistence-notice-primary");
+        keyClick(Qt.Key_Backtab);
+        compare(focusName(), "theme-toggle");
+
+        // Hidden again, the band gives its room back to the page.
+        notice.warning = PlayerPresenter.NoPreferenceWarning;
+        tryVerify(() => !notice.visible);
+        tryVerify(() => contentArea.mapToItem(shell.contentItem, 0, 0).y === topBefore);
+    }
 }

@@ -1691,10 +1691,9 @@ int main(int argc, char* argv[]) {
                                  if (session_recovery_phase == 1) {
                                      if (!QFile::exists(QDir{config_root}.filePath(QStringLiteral("m0-session-retry"))))
                                          return;
-                                     QObject* const retry =
-                                         root != nullptr
-                                             ? root->findChild<QObject*>(QStringLiteral("preference-persistence-retry"))
-                                             : nullptr;
+                                     // A session-only warning shows its own action as the band's primary one.
+                                     const QString name = QStringLiteral("preference-persistence-notice-primary");
+                                     QObject* const retry = root != nullptr ? root->findChild<QObject*>(name) : nullptr;
                                      if (retry == nullptr || !retry->property("visible").toBool() ||
                                          !QMetaObject::invokeMethod(retry, "clicked", Qt::DirectConnection)) {
                                          qCritical() << "The real persistence retry action was not available";
@@ -1724,8 +1723,9 @@ int main(int argc, char* argv[]) {
         if (options.smoke_session_defaults_read) {
             QPointer<QObject> root = engine.rootObjects().constFirst();
             QTimer::singleShot(0, &application, [&application, root, &presenter, &session_defaults_completed] {
+                // A session-only warning shows its own action as the band's primary one.
                 QObject* const dismiss =
-                    root != nullptr ? root->findChild<QObject*>(QStringLiteral("preference-persistence-dismiss"))
+                    root != nullptr ? root->findChild<QObject*>(QStringLiteral("preference-persistence-notice-primary"))
                                     : nullptr;
                 const bool dismissed =
                     dismiss != nullptr && dismiss->property("visible").toBool() &&

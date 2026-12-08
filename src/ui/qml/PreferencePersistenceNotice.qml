@@ -1,6 +1,4 @@
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
 import MusicPlayer.M0 as M0
 
 FocusScope {
@@ -31,13 +29,15 @@ FocusScope {
     readonly property string replacementActionText: replacementActionForScope()
     readonly property string replacementConfirmationTitle: replacementTitleForScope()
     readonly property string replacementConfirmationMessage: replacementMessageForScope()
+    readonly property string warningActionText: warningActionForWarning()
     signal reviewRequested
     signal dismissRequested
     signal retryRequested
     signal replacementConfirmed(string revision)
     visible: warning !== M0.PlayerPresenter.NoPreferenceWarning
     enabled: visible && interactionAllowed
-    implicitHeight: visible ? content.implicitHeight + contract.spacingUnit * 4 : 0
+    // Hidden, the band takes no room in the page's layout.
+    implicitHeight: visible ? band.implicitHeight : 0
     Accessible.role: Accessible.AlertMessage
     Accessible.name: warningTitle + ". " + warningMessage
 
@@ -119,6 +119,28 @@ FocusScope {
         }
     }
 
+    function toneForWarning() {
+        switch (warning) {
+        case M0.PlayerPresenter.RecoveredFromBackup:
+            return AuroraNotice.Info;
+        case M0.PlayerPresenter.SaveFailed:
+            return AuroraNotice.Error;
+        default:
+            return AuroraNotice.Warning;
+        }
+    }
+
+    // The warning's own action: close it, save again or ask to replace the newer data.
+    function warningActionForWarning() {
+        if (dismissAvailable)
+            return labels.dismissWarning;
+        if (retryAvailable)
+            return labels.retrySave;
+        if (replacementAvailable)
+            return replacementActionText;
+        return "";
+    }
+
     function replacementActionForScope() {
         if (warningScope === M0.PlayerPresenter.SessionPersistence)
             return labels.replaceSession;
@@ -181,14 +203,24 @@ FocusScope {
         });
     }
 
-    function contextualAction() {
+    // The band's second button, which shows the warning's action next to the review.
+    function secondaryButton() {
+        const row = band.primaryButton.parent;
+        for (let index = 0; index < row.children.length; ++index) {
+            const child = row.children[index];
+            if (child !== band.primaryButton && child.visible && child.text === band.secondaryActionText)
+                return child;
+        }
+        return null;
+    }
+
+    function triggerWarningAction(opener) {
         if (dismissAvailable)
-            return dismissButton;
-        if (retryAvailable)
-            return retryButton;
-        if (replacementAvailable)
-            return replaceButton;
-        return fallbackFocusItem;
+            dismissRequested();
+        else if (retryAvailable)
+            retryRequested();
+        else if (replacementAvailable)
+            openReplacementConfirmation(opener);
     }
 
     function announceWarning() {
@@ -274,150 +306,53 @@ FocusScope {
     }
     Component.onCompleted: scheduleAnnouncement()
 
+    // The band's actions own the focus while it is inside the band; leaving the band gives it back.
     Connections {
         target: root.Window.window
         function onActiveFocusItemChanged() {
             const item = root.Window.window.activeFocusItem;
-            if (root.visible && root.interactionAllowed && !root.focusRestorePending && item && !root.containsFocusItem(item))
-                root.actionOwnedFocus = false;
+            if (!root.visible || !root.interactionAllowed || root.focusRestorePending || !item)
+                return;
+            root.actionOwnedFocus = root.containsFocusItem(item);
         }
     }
 
-    Rectangle {
-        id: background
-        objectName: "preference-persistence-background"
+    // The root stays the alert and announces it; the band only draws it, so it is not read twice.
+    AuroraNotice {
+        id: band
         anchors.fill: parent
-        color: root.contract.surfaceRaisedColor
-        radius: root.contract.radiusMedium
-        border.width: root.contract.highContrast ? 2 : 1
-        border.color: root.contract.highContrast ? root.contract.focusColor : root.contract.warningColor
+        contract: root.contract
+        controlId: "preference-persistence-notice"
+        tone: root.toneForWarning()
+        title: root.warningTitle
+        text: root.warningMessage
+        primaryActionText: root.reviewAvailable ? labels.reviewPreferences : root.warningActionText
+        secondaryActionText: root.reviewAvailable ? root.warningActionText : ""
         Accessible.ignored: true
+        onPrimaryTriggered: {
+            if (root.reviewAvailable)
+                root.reviewRequested();
+            else
+                root.triggerWarningAction(band.primaryButton);
+        }
+        onSecondaryTriggered: root.triggerWarningAction(root.secondaryButton())
     }
 
-    ColumnLayout {
-        id: content
-        anchors.fill: parent
-        anchors.margins: root.contract.spacingUnit * 2
-        spacing: root.contract.spacingUnit
-
-        Text {
-            objectName: "preference-persistence-title"
-            Layout.fillWidth: true
-            text: root.warningTitle
-            textFormat: Text.PlainText
-            wrapMode: Text.WordWrap
-            color: root.contract.textPrimaryColor
-            font.bold: true
-            Accessible.ignored: true
-        }
-        Text {
-            objectName: "preference-persistence-message"
-            Layout.fillWidth: true
-            text: root.warningMessage
-            textFormat: Text.PlainText
-            wrapMode: Text.WordWrap
-            color: root.contract.textSecondaryColor
-            Accessible.ignored: true
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: root.contract.spacingUnit
-
-            AccessibleTransportButton {
-                id: reviewButton
-                objectName: "preference-persistence-review"
-                contract: root.contract
-                text: labels.reviewPreferences
-                accessibleName: text
-                visible: root.visible && root.reviewAvailable
-                enabled: visible && root.enabled
-                activeFocusOnTab: visible && root.enabled
-                KeyNavigation.tab: root.visible && root.enabled ? root.contextualAction() : null
-                KeyNavigation.backtab: root.visible && root.enabled ? root.fallbackFocusItem : null
-                onClicked: root.reviewRequested()
-                onActiveFocusChanged: {
-                    if (activeFocus)
-                        root.actionOwnedFocus = true;
-                }
-            }
-            Item {
-                Layout.fillWidth: true
-            }
-            AccessibleTransportButton {
-                id: dismissButton
-                objectName: "preference-persistence-dismiss"
-                contract: root.contract
-                text: labels.dismissWarning
-                accessibleName: text
-                visible: root.visible && root.dismissAvailable
-                enabled: visible && root.enabled
-                activeFocusOnTab: root.visible && root.enabled && visible
-                KeyNavigation.tab: root.visible && root.enabled && visible ? root.fallbackFocusItem : null
-                KeyNavigation.backtab: root.visible && root.enabled && visible ? (root.reviewAvailable ? reviewButton : root.fallbackFocusItem) : null
-                onClicked: root.dismissRequested()
-                onActiveFocusChanged: {
-                    if (activeFocus)
-                        root.actionOwnedFocus = true;
-                }
-            }
-            AccessibleActionButton {
-                id: retryButton
-                objectName: "preference-persistence-retry"
-                controlId: objectName
-                contract: root.contract
-                text: labels.retrySave
-                visible: root.visible && root.retryAvailable
-                enabled: visible && root.enabled
-                activeFocusOnTab: root.visible && root.enabled && visible
-                KeyNavigation.tab: root.visible && root.enabled && visible ? root.fallbackFocusItem : null
-                KeyNavigation.backtab: root.visible && root.enabled && visible ? (root.reviewAvailable ? reviewButton : root.fallbackFocusItem) : null
-                onClicked: root.retryRequested()
-                onActiveFocusChanged: {
-                    if (activeFocus)
-                        root.actionOwnedFocus = true;
-                }
-            }
-            AccessibleTransportButton {
-                id: replaceButton
-                objectName: "preference-persistence-replace"
-                contract: root.contract
-                text: root.replacementActionText
-                accessibleName: text
-                visible: root.visible && root.replacementAvailable
-                enabled: visible && root.enabled
-                activeFocusOnTab: root.visible && root.enabled && visible
-                KeyNavigation.tab: root.visible && root.enabled && visible ? root.fallbackFocusItem : null
-                KeyNavigation.backtab: root.visible && root.enabled && visible ? (root.reviewAvailable ? reviewButton : root.fallbackFocusItem) : null
-                onClicked: root.openReplacementConfirmation(replaceButton)
-                onActiveFocusChanged: {
-                    if (activeFocus)
-                        root.actionOwnedFocus = true;
-                }
-            }
-        }
-    }
-
-    Popup {
+    AuroraConfirmDialog {
         id: replacementConfirmation
-        objectName: "preference-replacement-confirmation"
-        parent: root.Window.window ? root.Window.window.contentItem : root
-        width: Math.min(parent.width - root.contract.spacingUnit * 12, 560)
-        x: (parent.width - width) / 2
-        y: (parent.height - height) / 2
-        modal: true
-        dim: false
-        focus: true
-        popupType: Popup.Item
-        closePolicy: Popup.CloseOnEscape
-        padding: root.contract.spacingUnit * 4
+        contract: root.contract
+        controlId: "preference-replacement-confirmation"
+        destructive: true
+        question: root.replacementConfirmationTitle
+        consequence: root.replacementConfirmationMessage
+        confirmText: labels.confirmReplacement
+        cancelText: labels.cancelReplacement
+        // The notice consumes the consent and closes the dialog itself; a stale consent leaves it as it is.
+        closesOnConfirm: false
+        // The focus goes back to the button that opened it, or to the fallback, only while interaction is allowed.
+        restoresFocus: false
 
-        onOpened: {
-            const revision = root.replacementFocusRevision;
-            Qt.callLater(function () {
-                if (revision === root.replacementFocusRevision && replacementConfirmation.opened && root.replacementIntentActive && root.replacementIntentRevision === root.warningRevision && root.interactionAllowed)
-                    cancelButton.forceActiveFocus(Qt.TabFocusReason);
-            });
-        }
+        onConfirmed: root.confirmReplacement()
         onAboutToHide: root.consumeReplacementIntent()
         onClosed: {
             const requested = root.replacementRestoreFocusItem;
@@ -431,69 +366,6 @@ FocusScope {
                     if (root.isUsableFocusTarget(destination))
                         destination.forceActiveFocus(Qt.TabFocusReason);
                 });
-        }
-
-        background: Rectangle {
-            objectName: "preference-replacement-background"
-            color: root.contract.surfaceRaisedColor
-            radius: root.contract.radiusMedium
-            border.width: root.contract.highContrast ? 2 : 1
-            border.color: root.contract.highContrast ? root.contract.focusColor : root.contract.borderColor
-        }
-
-        contentItem: ColumnLayout {
-            spacing: root.contract.spacingUnit * 3
-            Accessible.role: Accessible.Dialog
-            Accessible.name: root.replacementConfirmationTitle
-
-            Text {
-                Layout.fillWidth: true
-                text: root.replacementConfirmationTitle
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
-                color: root.contract.textPrimaryColor
-                font.pixelSize: root.contract.typeTitle
-                font.bold: true
-                Accessible.ignored: true
-            }
-            Text {
-                objectName: "preference-replacement-message"
-                Layout.fillWidth: true
-                text: root.replacementConfirmationMessage
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
-                color: root.contract.textPrimaryColor
-                Accessible.id: objectName
-                Accessible.name: text
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Item {
-                    Layout.fillWidth: true
-                }
-                AccessibleTransportButton {
-                    id: cancelButton
-                    objectName: "preference-replacement-cancel"
-                    contract: root.contract
-                    text: labels.cancelReplacement
-                    accessibleName: text
-                    activeFocusOnTab: replacementConfirmation.opened
-                    KeyNavigation.tab: confirmButton
-                    KeyNavigation.backtab: confirmButton
-                    onClicked: replacementConfirmation.close()
-                }
-                AccessibleActionButton {
-                    id: confirmButton
-                    objectName: "preference-replacement-confirm"
-                    controlId: objectName
-                    contract: root.contract
-                    text: labels.confirmReplacement
-                    activeFocusOnTab: replacementConfirmation.opened
-                    KeyNavigation.tab: cancelButton
-                    KeyNavigation.backtab: cancelButton
-                    onClicked: root.confirmReplacement()
-                }
-            }
         }
     }
 }

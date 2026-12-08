@@ -63,7 +63,7 @@ TestCase {
                     host.replacementRevisions = host.replacementRevisions.concat([revision]);
                     if (host.reenterConfirmationOnSignal) {
                         host.reenterConfirmationOnSignal = false;
-                        testCase.findChild(host, "preference-replacement-confirm").clicked();
+                        testCase.findChild(host, "preference-replacement-confirmation-confirm").clicked();
                     }
                 }
             }
@@ -83,6 +83,59 @@ TestCase {
         return host;
     }
 
+    // The root keeps the id; the AuroraNotice inside it carries the same controlId, so it is looked up below the root.
+    function band(host) {
+        const item = findChild(host.persistenceNotice, "preference-persistence-notice");
+        verify(item);
+        verify(item !== host.persistenceNotice);
+        return item;
+    }
+
+    function bandTitle(host) {
+        return findChild(band(host), "notice-title");
+    }
+
+    function bandMessage(host) {
+        return findChild(band(host), "notice-text");
+    }
+
+    function primary(host) {
+        return findChild(host, "preference-persistence-notice-primary");
+    }
+
+    function secondary(host) {
+        return findChild(host, "preference-persistence-notice-secondary");
+    }
+
+    function confirmationOf(host) {
+        return findChild(host, "preference-replacement-confirmation");
+    }
+
+    function cancelOf(host) {
+        return findChild(host, "preference-replacement-confirmation-cancel");
+    }
+
+    function confirmOf(host) {
+        return findChild(host, "preference-replacement-confirmation-confirm");
+    }
+
+    // The band action showing this text, or null when none shows it.
+    function actionWithText(host, text) {
+        const first = primary(host);
+        const second = secondary(host);
+        if (first.visible && first.text === text)
+            return first;
+        if (second.visible && second.text === text)
+            return second;
+        return null;
+    }
+
+    function replaceAction(host) {
+        const action = actionWithText(host, host.persistenceNotice.replacementActionText);
+        verify(action);
+        return action;
+    }
+
     function verifySafePlainText(item) {
         compare(item.textFormat, Text.PlainText);
         verify(!item.text.includes("C:"));
@@ -96,12 +149,12 @@ TestCase {
             {
                 tag: "backup",
                 warning: M0.PlayerPresenter.RecoveredFromBackup,
-                title: "Preferências recuperadas"
+                title: "Configurações recuperadas"
             },
             {
                 tag: "defaults",
                 warning: M0.PlayerPresenter.UsingDefaults,
-                title: "Preferências padrão restauradas"
+                title: "Configurações voltaram ao padrão"
             }
         ];
     }
@@ -109,8 +162,8 @@ TestCase {
     function test_recoveryWarningsOfferReviewAndDismiss(data) {
         const host = createHost(data.warning);
         const notice = findChild(host, "preference-persistence-notice");
-        const title = findChild(host, "preference-persistence-title");
-        const message = findChild(host, "preference-persistence-message");
+        const title = bandTitle(host);
+        const message = bandMessage(host);
         tryVerify(function () {
             return notice.visible;
         });
@@ -121,12 +174,13 @@ TestCase {
         verify(notice.Accessible.name.includes(title.text));
         verify(notice.Accessible.name.includes(message.text));
 
-        const review = findChild(host, "preference-persistence-review");
-        const dismiss = findChild(host, "preference-persistence-dismiss");
+        const review = primary(host);
+        const dismiss = secondary(host);
         verify(review.visible && review.enabled);
         verify(dismiss.visible && dismiss.enabled);
         compare(review.Accessible.role, Accessible.Button);
-        compare(review.Accessible.name, "Revisar preferências");
+        compare(review.Accessible.name, "Abrir configurações");
+        compare(dismiss.text, "Fechar aviso");
         review.Accessible.pressAction();
         compare(host.preferencesOpened, true);
         verify(notice.visible);
@@ -146,13 +200,13 @@ TestCase {
                 tag: "backup",
                 warning: M0.PlayerPresenter.RecoveredFromBackup,
                 title: "Sessão recuperada",
-                message: "Uma cópia de segurança válida da fila e da posição foi recuperada. Confira a fila antes de retomar a reprodução."
+                message: "A fila e a posição foram recuperadas de uma cópia de segurança. Confira a fila antes de tocar."
             },
             {
                 tag: "defaults",
                 warning: M0.PlayerPresenter.UsingDefaults,
                 title: "Sessão anterior não restaurada",
-                message: "Os dados salvos da fila e da posição eram inválidos. O player iniciou com uma sessão vazia e sem reproduzir áudio."
+                message: "Não foi possível ler a fila e a posição salvas. O RC Music abriu com a fila vazia e sem tocar nada."
             }
         ];
     }
@@ -160,72 +214,78 @@ TestCase {
     function test_sessionRecoveryWarningsAreSpecificAndDismissible(data) {
         const host = createHost(data.warning, M0.PlayerPresenter.SessionPersistence);
         const notice = findChild(host, "preference-persistence-notice");
-        const title = findChild(host, "preference-persistence-title");
-        const message = findChild(host, "preference-persistence-message");
-        const review = findChild(host, "preference-persistence-review");
-        const dismiss = findChild(host, "preference-persistence-dismiss");
+        const title = bandTitle(host);
+        const message = bandMessage(host);
+        const dismiss = primary(host);
 
         verify(notice.visible);
         compare(title.text, data.title);
         compare(message.text, data.message);
-        verify(!title.text.includes("Preferências"));
-        verify(!message.text.includes("preferências"));
+        verify(!title.text.includes("Configurações"));
+        verify(!message.text.includes("configurações"));
         verifySafePlainText(title);
         verifySafePlainText(message);
-        verify(!review.visible);
+        // No review action: the only action is the warning's own.
+        verify(!secondary(host).visible);
+        compare(dismiss.text, "Fechar aviso");
         verify(dismiss.visible && dismiss.enabled);
 
         dismiss.Accessible.pressAction();
         compare(host.dismissCount, 1);
+        compare(host.preferencesOpened, false);
     }
 
     function test_sessionSaveFailureOffersOnlyTheRelevantRetryAction() {
         const host = createHost(M0.PlayerPresenter.SaveFailed, M0.PlayerPresenter.SessionPersistence);
-        compare(findChild(host, "preference-persistence-title").text, "Não foi possível salvar a sessão");
-        verify(!findChild(host, "preference-persistence-review").visible);
-        const retry = findChild(host, "preference-persistence-retry");
+        compare(bandTitle(host).text, "Não foi possível salvar a sessão");
+        verify(!secondary(host).visible);
+        const retry = primary(host);
+        compare(retry.text, "Tentar salvar novamente");
         verify(retry.visible && retry.enabled);
         retry.Accessible.pressAction();
         compare(host.retryCount, 1);
+        compare(host.preferencesOpened, false);
     }
 
     function test_sessionFutureVersionNamesSessionInReplacementFlow() {
         const host = createHost(M0.PlayerPresenter.FutureVersion, M0.PlayerPresenter.SessionPersistence);
-        compare(findChild(host, "preference-persistence-title").text, "Sessão de uma versão mais recente");
-        verify(!findChild(host, "preference-persistence-review").visible);
-        const replace = findChild(host, "preference-persistence-replace");
-        compare(replace.text, "Substituir sessão");
+        compare(bandTitle(host).text, "Sessão de uma versão mais nova");
+        verify(!secondary(host).visible);
+        const replace = primary(host);
+        compare(replace.text, "Substituir sessão…");
         replace.Accessible.pressAction();
-        const confirmation = findChild(host, "preference-replacement-confirmation");
+        const confirmation = confirmationOf(host);
         tryVerify(function () {
             return confirmation.opened;
         });
-        compare(confirmation.contentItem.Accessible.name, "Substituir sessão mais recente?");
-        compare(findChild(host, "preference-replacement-message").text, "Esta ação substitui a fila e a posição salvas por uma versão mais recente do aplicativo e não pode ser desfeita.");
+        compare(confirmation.title, "Substituir a sessão mais nova?");
+        compare(findChild(confirmation, "dialog-title").text, "Substituir a sessão mais nova?");
+        compare(findChild(confirmation, "confirm-consequence").text, "A fila e a posição salvas pela versão mais nova do RC Music serão trocadas pelas atuais. Isso não pode ser desfeito.");
     }
 
     function test_combinedFutureVersionConfirmationNamesPreferencesAndSession() {
         const host = createHost(M0.PlayerPresenter.FutureVersion, M0.PlayerPresenter.CombinedPersistence);
-        const replace = findChild(host, "preference-persistence-replace");
-        compare(replace.text, "Substituir dados locais");
+        const replace = secondary(host);
+        compare(replace.text, "Substituir configurações e sessão…");
         replace.Accessible.pressAction();
-        const confirmation = findChild(host, "preference-replacement-confirmation");
+        const confirmation = confirmationOf(host);
         tryVerify(function () {
             return confirmation.opened;
         });
-        const message = findChild(host, "preference-replacement-message");
-        compare(message.text, "Esta ação substitui as preferências e a sessão (fila e posição) salvas por uma versão mais recente do aplicativo e não pode ser desfeita.");
+        const message = findChild(confirmation, "confirm-consequence");
+        compare(message.text, "As configurações, a fila e a posição salvas pela versão mais nova do RC Music serão trocadas pelas atuais. Isso não pode ser desfeito.");
         verify(!message.text.includes(" ou "));
     }
 
     function test_combinedRecoveryWarningNamesBothDataSets() {
         const host = createHost(M0.PlayerPresenter.RecoveredFromBackup, M0.PlayerPresenter.CombinedPersistence);
-        compare(findChild(host, "preference-persistence-title").text, "Preferências e sessão exigem atenção");
-        compare(findChild(host, "preference-persistence-message").text, "Preferências e sessão foram recuperadas de cópias de segurança válidas. Revise as preferências e confira a fila antes de continuar.");
-        const review = findChild(host, "preference-persistence-review");
+        compare(bandTitle(host).text, "Configurações e sessão precisam de atenção");
+        compare(bandMessage(host).text, "As configurações e a sessão foram recuperadas de cópias de segurança. Confira as configurações e a fila antes de continuar.");
+        const review = primary(host);
         verify(review.visible && review.enabled);
-        compare(review.text, "Revisar preferências");
-        verify(findChild(host, "preference-persistence-dismiss").visible);
+        compare(review.text, "Abrir configurações");
+        verify(secondary(host).visible);
+        compare(secondary(host).text, "Fechar aviso");
     }
 
     function test_mixedFutureVersionRevealsTheOtherSourcesDefaults_data() {
@@ -233,7 +293,7 @@ TestCase {
             {
                 tag: "future-preferences-invalid-session",
                 futureScope: M0.PlayerPresenter.PreferencePersistence,
-                replaceText: "Substituir preferências",
+                replaceText: "Substituir configurações…",
                 defaultsScope: M0.PlayerPresenter.SessionPersistence,
                 defaultsTitle: "Sessão anterior não restaurada",
                 reviewVisible: false
@@ -241,9 +301,9 @@ TestCase {
             {
                 tag: "invalid-preferences-future-session",
                 futureScope: M0.PlayerPresenter.SessionPersistence,
-                replaceText: "Substituir sessão",
+                replaceText: "Substituir sessão…",
                 defaultsScope: M0.PlayerPresenter.PreferencePersistence,
-                defaultsTitle: "Preferências padrão restauradas",
+                defaultsTitle: "Configurações voltaram ao padrão",
                 reviewVisible: true
             }
         ];
@@ -251,20 +311,20 @@ TestCase {
 
     function test_mixedFutureVersionRevealsTheOtherSourcesDefaults(data) {
         const host = createHost(M0.PlayerPresenter.FutureVersion, data.futureScope);
-        const replace = findChild(host, "preference-persistence-replace");
-        compare(replace.text, data.replaceText);
+        verify(actionWithText(host, data.replaceText));
 
         host.requestedWarning = M0.PlayerPresenter.UsingDefaults;
         host.requestedWarningScope = data.defaultsScope;
-        compare(findChild(host, "preference-persistence-title").text, data.defaultsTitle);
-        compare(findChild(host, "preference-persistence-review").visible, data.reviewVisible);
-        verify(findChild(host, "preference-persistence-dismiss").visible);
-        verify(!replace.visible);
+        compare(bandTitle(host).text, data.defaultsTitle);
+        compare(actionWithText(host, "Abrir configurações") !== null, data.reviewVisible);
+        verify(actionWithText(host, "Fechar aviso"));
+        compare(actionWithText(host, data.replaceText), null);
     }
 
     function test_asyncWarningResolutionRestoresFocusWithoutStealingIt() {
         const ownedHost = createHost(M0.PlayerPresenter.SaveFailed);
-        const ownedRetry = findChild(ownedHost, "preference-persistence-retry");
+        const ownedRetry = secondary(ownedHost);
+        compare(ownedRetry.text, "Tentar salvar novamente");
         ownedRetry.forceActiveFocus(Qt.TabFocusReason);
         verify(ownedRetry.activeFocus);
         ownedHost.requestedWarning = M0.PlayerPresenter.NoPreferenceWarning;
@@ -273,7 +333,7 @@ TestCase {
         });
 
         const competingHost = createHost(M0.PlayerPresenter.SaveFailed);
-        const competingRetry = findChild(competingHost, "preference-persistence-retry");
+        const competingRetry = secondary(competingHost);
         competingRetry.forceActiveFocus(Qt.TabFocusReason);
         verify(competingRetry.activeFocus);
         competingHost.competingItem.forceActiveFocus(Qt.TabFocusReason);
@@ -283,7 +343,7 @@ TestCase {
         });
 
         const inactiveHost = createHost(M0.PlayerPresenter.SaveFailed);
-        const inactiveRetry = findChild(inactiveHost, "preference-persistence-retry");
+        const inactiveRetry = secondary(inactiveHost);
         inactiveRetry.forceActiveFocus(Qt.TabFocusReason);
         verify(inactiveRetry.activeFocus);
         inactiveHost.allowInteraction = false;
@@ -299,20 +359,35 @@ TestCase {
     function test_saveFailureOffersReviewAndRetryWithoutDismiss() {
         const host = createHost(M0.PlayerPresenter.SaveFailed);
         const notice = findChild(host, "preference-persistence-notice");
-        const review = findChild(host, "preference-persistence-review");
-        const retry = findChild(host, "preference-persistence-retry");
+        const review = primary(host);
+        const retry = secondary(host);
         verify(notice.visible);
         verify(review.visible && review.enabled);
+        compare(review.text, "Abrir configurações");
         verify(retry.visible && retry.enabled);
-        verify(!findChild(host, "preference-persistence-dismiss").visible);
-        verify(!findChild(host, "preference-persistence-replace").visible);
-        verifySafePlainText(findChild(host, "preference-persistence-message"));
+        compare(retry.text, "Tentar salvar novamente");
+        compare(actionWithText(host, "Fechar aviso"), null);
+        compare(actionWithText(host, "Substituir configurações…"), null);
+        verifySafePlainText(bandMessage(host));
 
         review.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Tab);
         tryVerify(function () {
             return retry.activeFocus;
         });
+        // The band ends at the warning's action: the next Tab leaves it.
+        keyClick(Qt.Key_Tab);
+        tryVerify(function () {
+            return !review.activeFocus && !retry.activeFocus && host.activeFocusItem !== null;
+        });
+        verify(!host.persistenceNotice.containsFocusItem(host.activeFocusItem));
+        retry.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        tryVerify(function () {
+            return review.activeFocus;
+        });
+
+        retry.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Return);
         compare(host.retryCount, 1);
         verify(notice.visible);
@@ -322,22 +397,24 @@ TestCase {
 
     function test_futureVersionRequiresExplicitReplacementConfirmation() {
         const host = createHost(M0.PlayerPresenter.FutureVersion);
-        const replace = findChild(host, "preference-persistence-replace");
+        const replace = secondary(host);
         verify(replace.visible && replace.enabled);
-        verify(!findChild(host, "preference-persistence-dismiss").visible);
-        verify(!findChild(host, "preference-persistence-retry").visible);
+        compare(replace.text, "Substituir configurações…");
+        compare(actionWithText(host, "Fechar aviso"), null);
+        compare(actionWithText(host, "Tentar salvar novamente"), null);
 
         replace.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Return);
-        const confirmation = findChild(host, "preference-replacement-confirmation");
-        const cancel = findChild(host, "preference-replacement-cancel");
-        const confirm = findChild(host, "preference-replacement-confirm");
+        const confirmation = confirmationOf(host);
+        const cancel = cancelOf(host);
+        const confirm = confirmOf(host);
         tryVerify(function () {
             return confirmation.opened && cancel.activeFocus;
         });
         compare(confirmation.modal, true);
-        compare(confirmation.contentItem.Accessible.role, Accessible.Dialog);
-        verifySafePlainText(findChild(host, "preference-replacement-message"));
+        compare(confirmation.title, "Substituir as configurações mais novas?");
+        compare(findChild(confirmation, "dialog-title").Accessible.role, Accessible.Heading);
+        verifySafePlainText(findChild(confirmation, "confirm-consequence"));
         compare(host.replacementCount, 0);
 
         keyClick(Qt.Key_Tab);
@@ -393,10 +470,9 @@ TestCase {
 
     function test_changedWarningIdentityRequiresNewConsent(data) {
         const host = createHost(M0.PlayerPresenter.FutureVersion);
-        const replace = findChild(host, "preference-persistence-replace");
-        const confirmation = findChild(host, "preference-replacement-confirmation");
-        const confirm = findChild(host, "preference-replacement-confirm");
-        replace.Accessible.pressAction();
+        const confirmation = confirmationOf(host);
+        const confirm = confirmOf(host);
+        replaceAction(host).Accessible.pressAction();
         tryVerify(function () {
             return confirmation.opened;
         });
@@ -411,7 +487,7 @@ TestCase {
         compare(host.replacementCount, 0);
         verify(!confirm.activeFocus);
 
-        replace.Accessible.pressAction();
+        replaceAction(host).Accessible.pressAction();
         tryVerify(function () {
             return confirmation.opened;
         });
@@ -422,10 +498,9 @@ TestCase {
 
     function test_confirmationConsumesConsentBeforeReentrantActivation() {
         const host = createHost(M0.PlayerPresenter.FutureVersion);
-        const replace = findChild(host, "preference-persistence-replace");
-        const confirmation = findChild(host, "preference-replacement-confirmation");
-        const confirm = findChild(host, "preference-replacement-confirm");
-        replace.Accessible.pressAction();
+        const confirmation = confirmationOf(host);
+        const confirm = confirmOf(host);
+        replaceAction(host).Accessible.pressAction();
         tryVerify(function () {
             return confirmation.opened;
         });
@@ -439,26 +514,30 @@ TestCase {
 
     function test_cancelledOpeningCannotStealFocusFromCompetingModal() {
         const host = createHost(M0.PlayerPresenter.FutureVersion);
-        const replace = findChild(host, "preference-persistence-replace");
-        const confirmation = findChild(host, "preference-replacement-confirmation");
-        const confirm = findChild(host, "preference-replacement-confirm");
-        // Invalidate in the same turn, before onOpened's deferred focus callback.
-        replace.Accessible.pressAction();
+        const confirmation = confirmationOf(host);
+        const confirm = confirmOf(host);
+        // Invalidate in the same turn, before the dialog finishes opening and moves the focus.
+        replaceAction(host).Accessible.pressAction();
         host.allowInteraction = false;
         host.competingItem.forceActiveFocus(Qt.TabFocusReason);
         wait(0);
-        verify(!confirmation.visible);
+        verify(!confirmation.opened);
         verify(host.competingItem.activeFocus);
+        // Its closing transition ends with the competing item still holding the focus.
+        tryVerify(function () {
+            return !confirmation.visible;
+        });
+        verify(host.competingItem.activeFocus);
+        verify(!confirmation.opened);
         confirm.clicked();
         compare(host.replacementCount, 0);
     }
 
     function test_confirmationNeverStealsFocusAcrossStateOrModalChanges() {
         const host = createHost(M0.PlayerPresenter.FutureVersion);
-        const replace = findChild(host, "preference-persistence-replace");
-        const confirmation = findChild(host, "preference-replacement-confirmation");
+        const confirmation = confirmationOf(host);
 
-        replace.Accessible.pressAction();
+        replaceAction(host).Accessible.pressAction();
         tryVerify(function () {
             return confirmation.opened;
         });
@@ -470,7 +549,7 @@ TestCase {
         compare(host.replacementCount, 0);
 
         host.allowInteraction = true;
-        replace.Accessible.pressAction();
+        replaceAction(host).Accessible.pressAction();
         tryVerify(function () {
             return confirmation.opened;
         });
@@ -490,7 +569,7 @@ TestCase {
         });
         compare(testScenarioDriver.lastAccessibleAnnouncementPoliteness(), Accessible.Assertive); // qmllint disable unqualified
         const announcement = testScenarioDriver.lastAccessibleAnnouncement(); // qmllint disable unqualified
-        verify(announcement.includes("preferências"));
+        verify(announcement.includes("configurações"));
         verify(!announcement.includes("C:"));
         verify(!announcement.toLowerCase().includes("parser"));
         verify(!announcement.toLowerCase().includes(".json"));
@@ -534,31 +613,50 @@ TestCase {
         });
         const announcement = testScenarioDriver.lastAccessibleAnnouncement(); // qmllint disable unqualified
         verify(announcement.includes("sessão"));
-        verify(!announcement.includes("preferências"));
+        verify(!announcement.includes("configurações"));
     }
 
     function test_highContrastSurfacesRemainOpaque() {
         testScenarioDriver.setHighContrast(true, false); // qmllint disable unqualified
         const host = createHost(M0.PlayerPresenter.FutureVersion);
-        const background = findChild(host, "preference-persistence-background");
+        const contract = host.persistenceNotice.contract;
+        const background = band(host).background;
         compare(background.color.a, 1);
+        verify(Qt.colorEqual(background.color, contract.canvasColor));
         compare(background.border.width, 2);
 
-        findChild(host, "preference-persistence-replace").Accessible.pressAction();
-        const confirmationBackground = findChild(host, "preference-replacement-background");
+        replaceAction(host).Accessible.pressAction();
+        const confirmation = confirmationOf(host);
         tryVerify(function () {
-            return confirmationBackground.visible;
+            return confirmation.opened;
         });
+        const confirmationBackground = confirmation.background;
+        verify(confirmationBackground.visible);
         compare(confirmationBackground.color.a, 1);
+        verify(Qt.colorEqual(confirmationBackground.color, contract.canvasColor));
         compare(confirmationBackground.border.width, 2);
         testScenarioDriver.setHighContrast(false, false); // qmllint disable unqualified
     }
 
-    function test_minimumWindowKeepsEveryBannerActionVisible() {
-        const host = createHost(M0.PlayerPresenter.FutureVersion);
+    function test_minimumWindowKeepsEveryBannerActionVisible_data() {
+        return [
+            {
+                tag: "preferences",
+                scope: M0.PlayerPresenter.PreferencePersistence
+            },
+            {
+                tag: "combined",
+                scope: M0.PlayerPresenter.CombinedPersistence
+            }
+        ];
+    }
+
+    function test_minimumWindowKeepsEveryBannerActionVisible(data) {
+        const host = createHost(M0.PlayerPresenter.FutureVersion, data.scope);
         const notice = findChild(host, "preference-persistence-notice");
-        const review = findChild(host, "preference-persistence-review");
-        const replace = findChild(host, "preference-persistence-replace");
+        const review = primary(host);
+        const replace = secondary(host);
+        verify(review.visible && replace.visible);
         verify(notice.width > 0 && notice.height > 0);
         verify(review.width > 0 && review.height > 0);
         verify(replace.width > 0 && replace.height > 0);
@@ -571,5 +669,312 @@ TestCase {
         verify(reviewPosition.x >= noticePosition.x && reviewPosition.y >= noticePosition.y);
         verify(replacePosition.x + replace.width <= noticePosition.x + notice.width);
         verify(replacePosition.y + replace.height <= noticePosition.y + notice.height);
+        // The texts wrap inside the band instead of running past it.
+        const message = bandMessage(host);
+        const messagePosition = message.mapToItem(host.contentItem, 0, 0);
+        verify(messagePosition.x + message.width <= noticePosition.x + notice.width);
+        verify(message.lineCount > 1);
+    }
+
+    // One row per (warning, scope): the tone, both action texts, what each action emits and the whole texts.
+    function test_bandMapsEachWarningToItsToneAndActions_data() {
+        const preferences = M0.PlayerPresenter.PreferencePersistence;
+        const session = M0.PlayerPresenter.SessionPersistence;
+        const combined = M0.PlayerPresenter.CombinedPersistence;
+        const recovered = M0.PlayerPresenter.RecoveredFromBackup;
+        const defaults = M0.PlayerPresenter.UsingDefaults;
+        const future = M0.PlayerPresenter.FutureVersion;
+        const failed = M0.PlayerPresenter.SaveFailed;
+        const review = "Abrir configurações";
+        const dismiss = "Fechar aviso";
+        const retry = "Tentar salvar novamente";
+        const combinedTitle = "Configurações e sessão precisam de atenção";
+        return [
+            {
+                tag: "preferences-recovered",
+                warning: recovered,
+                scope: preferences,
+                tone: Shell.AuroraNotice.Info,
+                title: "Configurações recuperadas",
+                text: "As configurações foram recuperadas de uma cópia de segurança. Se quiser, confira se está tudo certo.",
+                primaryText: review,
+                primaryEmits: "review",
+                secondaryText: dismiss,
+                secondaryEmits: "dismiss"
+            },
+            {
+                tag: "preferences-defaults",
+                warning: defaults,
+                scope: preferences,
+                tone: Shell.AuroraNotice.Warning,
+                title: "Configurações voltaram ao padrão",
+                text: "Não foi possível ler as configurações salvas. O RC Music está usando os valores padrão.",
+                primaryText: review,
+                primaryEmits: "review",
+                secondaryText: dismiss,
+                secondaryEmits: "dismiss"
+            },
+            {
+                tag: "preferences-future",
+                warning: future,
+                scope: preferences,
+                tone: Shell.AuroraNotice.Warning,
+                title: "Configurações de uma versão mais nova",
+                text: "Estas configurações foram salvas por uma versão mais nova do RC Music. Para salvar as suas mudanças, é preciso substituí-las.",
+                primaryText: review,
+                primaryEmits: "review",
+                secondaryText: "Substituir configurações…",
+                secondaryEmits: "replace",
+                question: "Substituir as configurações mais novas?",
+                consequence: "As configurações salvas pela versão mais nova do RC Music serão trocadas pelas atuais. Isso não pode ser desfeito."
+            },
+            {
+                tag: "preferences-save-failed",
+                warning: failed,
+                scope: preferences,
+                tone: Shell.AuroraNotice.Error,
+                title: "Não foi possível salvar as configurações",
+                text: "Suas mudanças valem até você fechar o RC Music, mas ainda não foram salvas.",
+                primaryText: review,
+                primaryEmits: "review",
+                secondaryText: retry,
+                secondaryEmits: "retry"
+            },
+            {
+                tag: "session-recovered",
+                warning: recovered,
+                scope: session,
+                tone: Shell.AuroraNotice.Info,
+                title: "Sessão recuperada",
+                text: "A fila e a posição foram recuperadas de uma cópia de segurança. Confira a fila antes de tocar.",
+                primaryText: dismiss,
+                primaryEmits: "dismiss",
+                secondaryText: "",
+                secondaryEmits: ""
+            },
+            {
+                tag: "session-defaults",
+                warning: defaults,
+                scope: session,
+                tone: Shell.AuroraNotice.Warning,
+                title: "Sessão anterior não restaurada",
+                text: "Não foi possível ler a fila e a posição salvas. O RC Music abriu com a fila vazia e sem tocar nada.",
+                primaryText: dismiss,
+                primaryEmits: "dismiss",
+                secondaryText: "",
+                secondaryEmits: ""
+            },
+            {
+                tag: "session-future",
+                warning: future,
+                scope: session,
+                tone: Shell.AuroraNotice.Warning,
+                title: "Sessão de uma versão mais nova",
+                text: "A fila e a posição foram salvas por uma versão mais nova do RC Music. Para salvar as atuais, é preciso substituí-las.",
+                primaryText: "Substituir sessão…",
+                primaryEmits: "replace",
+                secondaryText: "",
+                secondaryEmits: "",
+                question: "Substituir a sessão mais nova?",
+                consequence: "A fila e a posição salvas pela versão mais nova do RC Music serão trocadas pelas atuais. Isso não pode ser desfeito."
+            },
+            {
+                tag: "session-save-failed",
+                warning: failed,
+                scope: session,
+                tone: Shell.AuroraNotice.Error,
+                title: "Não foi possível salvar a sessão",
+                text: "A fila e a posição valem até você fechar o RC Music, mas ainda não foram salvas.",
+                primaryText: retry,
+                primaryEmits: "retry",
+                secondaryText: "",
+                secondaryEmits: ""
+            },
+            {
+                tag: "combined-recovered",
+                warning: recovered,
+                scope: combined,
+                tone: Shell.AuroraNotice.Info,
+                title: combinedTitle,
+                text: "As configurações e a sessão foram recuperadas de cópias de segurança. Confira as configurações e a fila antes de continuar.",
+                primaryText: review,
+                primaryEmits: "review",
+                secondaryText: dismiss,
+                secondaryEmits: "dismiss"
+            },
+            {
+                tag: "combined-defaults",
+                warning: defaults,
+                scope: combined,
+                tone: Shell.AuroraNotice.Warning,
+                title: combinedTitle,
+                text: "Não foi possível ler as configurações e a sessão salvas. O RC Music está usando os valores padrão, com a fila vazia e sem tocar nada.",
+                primaryText: review,
+                primaryEmits: "review",
+                secondaryText: dismiss,
+                secondaryEmits: "dismiss"
+            },
+            {
+                tag: "combined-future",
+                warning: future,
+                scope: combined,
+                tone: Shell.AuroraNotice.Warning,
+                title: combinedTitle,
+                text: "As configurações e a sessão foram salvas por uma versão mais nova do RC Music. Para salvar as atuais, é preciso substituí-las.",
+                primaryText: review,
+                primaryEmits: "review",
+                secondaryText: "Substituir configurações e sessão…",
+                secondaryEmits: "replace",
+                question: "Substituir configurações e sessão mais novas?",
+                consequence: "As configurações, a fila e a posição salvas pela versão mais nova do RC Music serão trocadas pelas atuais. Isso não pode ser desfeito."
+            },
+            {
+                tag: "combined-save-failed",
+                warning: failed,
+                scope: combined,
+                tone: Shell.AuroraNotice.Error,
+                title: combinedTitle,
+                text: "As mudanças nas configurações e na sessão valem até você fechar o RC Music, mas ainda não foram salvas.",
+                primaryText: review,
+                primaryEmits: "review",
+                secondaryText: retry,
+                secondaryEmits: "retry"
+            }
+        ];
+    }
+
+    // Presses the action on a fresh host and checks that it emits exactly what the row says, and nothing else.
+    function verifyActionEmits(data, actionName, expectedText, emits) {
+        const host = createHost(data.warning, data.scope);
+        const action = actionName === "primary" ? primary(host) : secondary(host);
+        if (expectedText.length === 0) {
+            verify(!action.visible);
+            return;
+        }
+        verify(action.visible && action.enabled);
+        compare(action.text, expectedText);
+        compare(action.Accessible.name, expectedText);
+        const confirmation = confirmationOf(host);
+        action.Accessible.pressAction();
+        compare(host.preferencesOpened, emits === "review");
+        compare(host.dismissCount, emits === "dismiss" ? 1 : 0);
+        compare(host.retryCount, emits === "retry" ? 1 : 0);
+        compare(host.replacementCount, 0);
+        if (emits !== "replace") {
+            verify(!confirmation.visible);
+            return;
+        }
+        tryVerify(function () {
+            return confirmation.opened;
+        });
+        compare(confirmation.question, data.question);
+        compare(confirmation.consequence, data.consequence);
+        compare(findChild(confirmation, "dialog-title").text, data.question);
+        compare(findChild(confirmation, "confirm-consequence").text, data.consequence);
+        compare(cancelOf(host).text, "Cancelar");
+        compare(confirmOf(host).text, "Substituir");
+        cancelOf(host).clicked();
+        tryVerify(function () {
+            return !confirmation.visible;
+        });
+        compare(host.replacementCount, 0);
+    }
+
+    function test_bandMapsEachWarningToItsToneAndActions(data) {
+        const host = createHost(data.warning, data.scope);
+        const item = band(host);
+        verify(item.visible);
+        compare(item.tone, data.tone);
+        compare(item.title, data.title);
+        compare(item.text, data.text);
+        compare(bandTitle(host).text, data.title);
+        compare(bandMessage(host).text, data.text);
+        compare(item.primaryActionText, data.primaryText);
+        compare(item.secondaryActionText, data.secondaryText);
+        compare(host.persistenceNotice.Accessible.name, data.title + ". " + data.text);
+
+        verifyActionEmits(data, "primary", data.primaryText, data.primaryEmits);
+        verifyActionEmits(data, "secondary", data.secondaryText, data.secondaryEmits);
+    }
+
+    function test_bandHasNoYellowBorderAndUsesSelection_data() {
+        return [
+            {
+                tag: "info",
+                warning: M0.PlayerPresenter.RecoveredFromBackup
+            },
+            {
+                tag: "warning",
+                warning: M0.PlayerPresenter.FutureVersion
+            },
+            {
+                tag: "error",
+                warning: M0.PlayerPresenter.SaveFailed
+            }
+        ];
+    }
+
+    function test_bandHasNoYellowBorderAndUsesSelection(data) {
+        const host = createHost(data.warning);
+        const contract = host.persistenceNotice.contract;
+        verify(!contract.highContrast);
+        const item = band(host);
+        verify(item.visible);
+        const background = item.background;
+        verify(Qt.colorEqual(background.color, contract.selectionColor));
+        compare(background.border.width, 0);
+        verify(!Qt.colorEqual(background.color, contract.warningColor));
+        // The band fills the root: no older surface with a warning border is left around it.
+        compare(item.width, host.persistenceNotice.width);
+        compare(item.height, host.persistenceNotice.height);
+        compare(findChild(host, "preference-persistence-background"), null);
+    }
+
+    function test_replacementConfirmationIsDestructive() {
+        const host = createHost(M0.PlayerPresenter.FutureVersion);
+        const confirmation = confirmationOf(host);
+        const cancel = cancelOf(host);
+        const confirm = confirmOf(host);
+        compare(confirmation.destructive, true);
+        compare(confirmation.restoresFocus, false);
+        compare(confirm.kind, Shell.AuroraButton.DangerFilled);
+        compare(cancel.kind, Shell.AuroraButton.Quiet);
+
+        replaceAction(host).Accessible.pressAction();
+        tryVerify(function () {
+            return confirmation.opened && cancel.activeFocus;
+        });
+        compare(confirmation.modal, true);
+        keyClick(Qt.Key_Tab);
+        tryVerify(function () {
+            return confirm.activeFocus;
+        });
+        keyClick(Qt.Key_Tab);
+        tryVerify(function () {
+            return cancel.activeFocus;
+        });
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        tryVerify(function () {
+            return confirm.activeFocus;
+        });
+        keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+        tryVerify(function () {
+            return cancel.activeFocus;
+        });
+        compare(host.replacementCount, 0);
+    }
+
+    function test_hiddenBandTakesNoSpace() {
+        const host = createHost(M0.PlayerPresenter.NoPreferenceWarning);
+        const notice = host.persistenceNotice;
+        verify(!notice.visible);
+        compare(notice.implicitHeight, 0);
+        host.requestedWarning = M0.PlayerPresenter.UsingDefaults;
+        tryVerify(function () {
+            return notice.visible && notice.implicitHeight > 0;
+        });
+        compare(notice.implicitHeight, band(host).implicitHeight);
+        host.requestedWarning = M0.PlayerPresenter.NoPreferenceWarning;
+        compare(notice.implicitHeight, 0);
     }
 }

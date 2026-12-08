@@ -637,6 +637,24 @@ ApplicationWindow {
         onThemeRequested: window.toggleTheme()
         pageTitle: window.currentPage === "home" ? navigationText.home : (window.currentPage === "queue" ? window.uiContract.queueTitle : (window.currentPage === "library" ? navigationText.library : window.currentPage === "search" ? navigationText.search : window.currentPage === "room" ? navigationText.listenTogether : window.currentPage === "playlists" ? navigationText.playlists : (window.currentPage === "downloads" ? navigationText.activity : navigationText.settings)))
     }
+    // The settings and session band is drawn in its slot at the top of the main layout, and sits in the tree right
+    // after the header, before the pages: Tab goes from the header to the band and then to the page.
+    PreferencePersistenceNotice {
+        id: preferencePersistenceNotice
+        x: mainLayout.x + preferenceNoticeSlot.x
+        y: mainLayout.y + preferenceNoticeSlot.y
+        width: preferenceNoticeSlot.width
+        contract: window.uiContract
+        warning: window.presenter.preferenceWarning
+        warningScope: window.presenter.persistenceWarningScope
+        warningRevision: window.presenter.persistenceWarningRevision
+        fallbackFocusItem: preferencesButton
+        interactionAllowed: window.active && !window.presenter.exiting && !window.presenter.selectingAudioFiles && !playlistsPanel.visible && !downloadsPanel.visible && !preferencesPanel.visible && !window.trackDetailsOpen && !windowNotice.visible && !queuePanel.clearConfirmationOpen
+        onReviewRequested: window.openPreferences()
+        onDismissRequested: window.presenter.dismissPreferenceWarning()
+        onRetryRequested: window.presenter.retryPreferenceSave()
+        onReplacementConfirmed: revision => window.presenter.confirmPreferenceReplacement(revision)
+    }
     // Aurora's Tab order is sidebar, header, page, player: the pages sit in the tree between the header and the
     // main layout. The fixture opens them as dialogs, out of this order.
     PreferencesPanel {
@@ -781,6 +799,14 @@ ApplicationWindow {
         anchors.bottomMargin: window.inlinePages ? (lyricsPanel.visible && lyricsPanel.lineVisible ? 0 : 30) : window.uiContract.spacingUnit * 6
         anchors.leftMargin: window.inlinePages ? (window.width <= window.uiContract.compactWidth ? 23 : 38) : window.uiContract.spacingUnit * 6
         anchors.rightMargin: window.inlinePages ? (window.width <= window.uiContract.compactWidth ? 23 : 38) : window.uiContract.spacingUnit * 6
+        // The settings and session band's room at the top of the page: hidden with the band, it takes none.
+        Item {
+            id: preferenceNoticeSlot
+            visible: preferencePersistenceNotice.visible
+            implicitHeight: preferencePersistenceNotice.implicitHeight
+            Layout.fillWidth: true
+            Layout.bottomMargin: 16
+        }
         Item {
             id: contentArea
             Layout.fillWidth: true
@@ -1075,24 +1101,6 @@ ApplicationWindow {
         focusTakeoverAllowed: window.active && window.windowShortcutsEnabled && !preferencesPanel.visible
         onFocusRestoreRequested: window.restoreFocusAfterSourceImport()
         onAudioFilesOpening: opener => window.prepareAudioSelection(opener)
-    }
-    PreferencePersistenceNotice {
-        id: preferencePersistenceNotice
-        parent: window.contentItem
-        x: mainLayout.x
-        y: Math.max(mainLayout.y, sourceImportStatus.y - height - window.uiContract.spacingUnit * 2)
-        width: mainLayout.width
-        z: 40
-        contract: window.uiContract
-        warning: window.presenter.preferenceWarning
-        warningScope: window.presenter.persistenceWarningScope
-        warningRevision: window.presenter.persistenceWarningRevision
-        fallbackFocusItem: preferencesButton
-        interactionAllowed: window.active && !window.presenter.exiting && !window.presenter.selectingAudioFiles && !playlistsPanel.visible && !downloadsPanel.visible && !preferencesPanel.visible && !window.trackDetailsOpen && !windowNotice.visible && !queuePanel.clearConfirmationOpen
-        onReviewRequested: window.openPreferences()
-        onDismissRequested: window.presenter.dismissPreferenceWarning()
-        onRetryRequested: window.presenter.retryPreferenceSave()
-        onReplacementConfirmed: revision => window.presenter.confirmPreferenceReplacement(revision)
     }
     // One loader per mode, exclusive and synchronous; window.trackDetails reads the active one.
     Loader {
