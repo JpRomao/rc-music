@@ -15,6 +15,15 @@ TestCase {
         }
     }
 
+    // The product wiring for the captures: the local presenter's theme preference drives this contract.
+    Component {
+        id: productShellComponent
+        Main {
+            uiContract: testProductUiContract // qmllint disable unqualified
+            presenter: testLocalPlayerPresenter // qmllint disable unqualified
+        }
+    }
+
     property var shell
 
     QtObject {
@@ -632,5 +641,146 @@ TestCase {
         verifyPalette(false);
         verifyPalette(true);
         testScenarioDriver.setHighContrast(false, false); // qmllint disable unqualified
+    }
+
+    // The lyrics the captures show under the page: the verse line is in view, so the card floats above it.
+    QtObject {
+        id: captureLyrics
+        property string title: "Maré de Vidro"
+        property string artist: "Lia Campos"
+        property string album: "Depois da Chuva"
+        property int durationMs: 246000
+        property string statusText: ""
+        property string currentLine: "Maré de vidro, leva o que eu não disse"
+        property string nextLine: "Volta na areia o que ficou"
+        property string plainText: ""
+        property bool hasSyncedLyrics: true
+        property bool busy: false
+        property bool canSearch: true
+        property bool lyricsCopyProtected: false
+    }
+
+    // True when no view of the window or of its popups is moving and no scroll bar is halfway through its fade.
+    function capturesSettled(item) {
+        if (!item)
+            return true;
+        if (item.moving === true)
+            return false;
+        if (item.policy !== undefined && item.size !== undefined && item.contentItem && item.contentItem.opacity !== 0 && item.contentItem.opacity !== 1)
+            return false;
+        for (let index = 0; index < item.children.length; ++index) {
+            if (!capturesSettled(item.children[index]))
+                return false;
+        }
+        return true;
+    }
+
+    // Captures of the import card (slice 13): the search running with the verse line in view, and the summary with
+    // ignored items, at 1440x900 and 720x520, light and dark. The import is the driver's fake discovery; no scene plays
+    // sound or uses the network.
+    function test_importCaptures_data() {
+        const rows = [];
+        for (const scene of ["importando", "importacao-fim"]) {
+            for (const size of [[1440, 900], [720, 520]]) {
+                for (const dark of [false, true]) {
+                    rows.push({
+                        tag: scene + "-" + size[0] + "-" + (dark ? "dark" : "light"),
+                        scene: scene,
+                        width: size[0],
+                        height: size[1],
+                        dark: dark
+                    });
+                }
+            }
+        }
+        return rows;
+    }
+    function test_importCaptures(data) {
+        const driver = testScenarioDriver; // qmllint disable unqualified
+        const presenter = testLocalPlayerPresenter; // qmllint disable unqualified
+        const contract = testProductUiContract; // qmllint disable unqualified
+        const savedTheme = presenter.themePreference;
+        const theme = data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme;
+        // The captures paint with the product contract, which follows the presenter's theme.
+        shell.destroy();
+        shell = null;
+        wait(0);
+        driver.resetLocalScenario();
+        shell = createTemporaryObject(productShellComponent, null);
+        verify(shell);
+        try {
+            shell.width = data.width;
+            shell.height = data.height;
+            verify(presenter.setThemePreference(theme) || presenter.themePreference === theme);
+            tryCompare(contract, "darkTheme", data.dark);
+            tryCompare(shell.contentItem, "width", data.width);
+            tryCompare(shell.contentItem, "height", data.height);
+            shell.requestActivate();
+            tryVerify(function () {
+                return shell.active;
+            });
+            seedQueue(["C:/Música/Lia Campos/Maré de Vidro.mp3", "C:/Música/Lia Campos/Volta na Areia.mp3"]);
+            tryCompare(presenter, "sourceImportState", PlayerPresenter.Idle);
+            shell.lyrics = captureLyrics;
+            const panel = findChild(shell, "lyrics-panel");
+            tryVerify(function () {
+                return panel.lineVisible && findChild(shell, "lyrics-line").visible;
+            });
+            const plays = driver.localPlayCount();
+            const state = presenter.playbackState;
+
+            const center = Qt.point(shell.width / 2, shell.height / 2);
+            compare(beginUrlDragAt(center, ["C:/Música/Discografia"]), Qt.CopyAction);
+            compare(dropAt(center), Qt.CopyAction);
+            tryCompare(presenter, "sourceImportState", PlayerPresenter.Discovering);
+            const added = [];
+            for (let index = 1; index <= 12; ++index)
+                added.push("C:/Música/Discografia/Faixa " + index + ".flac");
+            driver.enqueueSourceBatch(added, 1, 40);
+            pollSource();
+            const progress = findChild(shell, "source-import-progress");
+            tryCompare(progress, "text", "Adicionados: 12 · Examinados: 40 · Ignorados: 1");
+            if (data.scene === "importacao-fim") {
+                completeSource(40, 12, 1);
+                tryCompare(presenter, "sourceImportState", PlayerPresenter.CompletedWithIssues);
+                tryVerify(function () {
+                    return findChild(shell, "source-import-recover").visible && findChild(shell, "source-import-advice").visible;
+                });
+            } else {
+                verify(findChild(shell, "source-import-cancel").visible);
+            }
+            const card = findChild(shell, "source-import-status");
+            tryVerify(function () {
+                return card.visible && card.height > 0;
+            });
+            mouseMove(shell.contentItem, 1, data.height / 2);
+            tryVerify(function () {
+                return testCase.capturesSettled(shell.contentItem.parent);
+            }, 2000, "the views and scroll bars stopped moving");
+            verify(waitForPolish(shell));
+            const topLeft = card.mapToItem(shell.contentItem, 0, 0);
+            verify(topLeft.x >= 0 && topLeft.y >= 0 && topLeft.x + card.width <= data.width, "the card is inside the window");
+            compare(topLeft.y + card.height, panel.mapToItem(shell.contentItem, 0, 0).y - 12);
+            shell.update();
+            verify(waitForRendering(shell.contentItem));
+            const image = grabImage(shell.contentItem);
+            compare(image.width, data.width);
+            compare(image.height, data.height);
+            const artifact = driver.artifactPath("aurora-avisos-" + data.tag + ".png");
+            if (artifact.length > 0)
+                image.save(artifact);
+            compare(driver.localPlayCount(), plays, "the captures never ask the player to play");
+            compare(presenter.playbackState, state, "the captures never start or stop the audio");
+            // The search ends before the next row, which starts from an idle import.
+            if (presenter.sourceImportActive) {
+                completeSource(40, 12, 1);
+                tryVerify(function () {
+                    return !presenter.sourceImportActive;
+                });
+            }
+            verify(presenter.dismissSourceImportStatus());
+        } finally {
+            presenter.setThemePreference(savedTheme);
+        }
     }
 }

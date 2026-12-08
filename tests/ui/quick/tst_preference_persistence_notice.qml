@@ -70,6 +70,15 @@ TestCase {
         }
     }
 
+    // The product wiring for the captures: the local presenter's theme preference drives this contract.
+    Component {
+        id: productShellComponent
+        Shell.Main {
+            uiContract: testProductUiContract // qmllint disable unqualified
+            presenter: testLocalPlayerPresenter // qmllint disable unqualified
+        }
+    }
+
     function createHost(warning, warningScope) {
         const host = createTemporaryObject(hostComponent, null, {
             requestedWarning: warning,
@@ -976,5 +985,124 @@ TestCase {
         compare(notice.implicitHeight, band(host).implicitHeight);
         host.requestedWarning = M0.PlayerPresenter.NoPreferenceWarning;
         compare(notice.implicitHeight, 0);
+    }
+
+    // True when no view of the window or of its popups is moving and no scroll bar is halfway through its fade.
+    function capturesSettled(item) {
+        if (!item)
+            return true;
+        if (item.moving === true)
+            return false;
+        if (item.policy !== undefined && item.size !== undefined && item.contentItem && item.contentItem.opacity !== 0 && item.contentItem.opacity !== 1)
+            return false;
+        for (let index = 0; index < item.children.length; ++index) {
+            if (!capturesSettled(item.children[index]))
+                return false;
+        }
+        return true;
+    }
+
+    // Captures of the band (slice 13): the save failure of the settings on the Home page, and the confirmation of a
+    // replacement open over it, at 1440x900 and 720x520, light and dark. They are evidence for visual review; no scene
+    // plays sound or uses the network, and the replacement is never confirmed.
+    function test_bandCaptures_data() {
+        const rows = [];
+        for (const scene of ["faixa", "faixa-substituir"]) {
+            for (const size of [[1440, 900], [720, 520]]) {
+                for (const dark of [false, true]) {
+                    rows.push({
+                        tag: scene + "-" + size[0] + "-" + (dark ? "dark" : "light"),
+                        scene: scene,
+                        width: size[0],
+                        height: size[1],
+                        dark: dark
+                    });
+                }
+            }
+        }
+        return rows;
+    }
+    function test_bandCaptures(data) {
+        const driver = testScenarioDriver; // qmllint disable unqualified
+        const presenter = testLocalPlayerPresenter; // qmllint disable unqualified
+        const contract = testProductUiContract; // qmllint disable unqualified
+        const savedTheme = presenter.themePreference;
+        const theme = data.dark ? M0.PlayerPresenter.DarkTheme : M0.PlayerPresenter.LightTheme;
+        driver.resetLocalScenario();
+        driver.setHighContrast(false, false);
+        const shell = createTemporaryObject(productShellComponent, null);
+        verify(shell);
+        try {
+            shell.width = data.width;
+            shell.height = data.height;
+            verify(presenter.setThemePreference(theme) || presenter.themePreference === theme);
+            tryCompare(contract, "darkTheme", data.dark);
+            tryCompare(shell.contentItem, "width", data.width);
+            tryCompare(shell.contentItem, "height", data.height);
+            shell.requestActivate();
+            tryVerify(function () {
+                return shell.active;
+            });
+            driver.enqueueLocalSelection(["C:/Música/Lia Campos/Maré de Vidro.mp3", "C:/Música/Lia Campos/Volta na Areia.mp3"]);
+            findChild(shell, "open-audio").Accessible.pressAction();
+            tryCompare(presenter, "playbackState", M0.PlayerPresenter.Loading);
+            driver.publishNamedLocalMetadata("Maré de Vidro", "Lia Campos", "Depois da Chuva", 246000);
+            tryCompare(presenter, "currentTitle", "Maré de Vidro");
+            const plays = driver.localPlayCount();
+            const state = presenter.playbackState;
+
+            // The test harness has no persistence warning to raise; the band's input stands in for the presenter's.
+            const notice = findChild(shell, "preference-persistence-notice");
+            notice.warningScope = M0.PlayerPresenter.PreferencePersistence;
+            notice.warning = data.scene === "faixa" ? M0.PlayerPresenter.SaveFailed : M0.PlayerPresenter.FutureVersion;
+            tryVerify(function () {
+                return notice.visible && notice.height > 0;
+            });
+            const first = findChild(shell, "preference-persistence-notice-primary");
+            const second = findChild(shell, "preference-persistence-notice-secondary");
+            compare(first.text, "Abrir configurações");
+            compare(second.text, data.scene === "faixa" ? "Tentar salvar novamente" : "Substituir configurações…");
+            verify(waitForPolish(shell));
+            for (const action of [first, second]) {
+                const at = action.mapToItem(shell.contentItem, 0, 0);
+                verify(at.x >= 0 && at.x + action.width <= data.width && at.y + action.height <= data.height, action.objectName + " is inside the window");
+            }
+            let confirmation = null;
+            if (data.scene === "faixa-substituir") {
+                second.forceActiveFocus(Qt.TabFocusReason);
+                keyClick(Qt.Key_Return);
+                confirmation = findChild(shell, "preference-replacement-confirmation");
+                tryCompare(confirmation, "opened", true);
+                tryCompare(findChild(shell, "preference-replacement-confirmation-cancel"), "activeFocus", true);
+                mouseMove(findChild(confirmation.contentItem, "dialog-title"), 1, 1);
+            } else {
+                mouseMove(shell.contentItem, 1, data.height / 2);
+            }
+            tryVerify(function () {
+                return testCase.capturesSettled(shell.contentItem.parent);
+            }, 2000, "the views and scroll bars stopped moving");
+            verify(waitForPolish(shell));
+            shell.update();
+            verify(waitForRendering(shell.contentItem));
+            const image = grabImage(shell.contentItem);
+            compare(image.width, data.width);
+            compare(image.height, data.height);
+            const artifact = driver.artifactPath("aurora-avisos-" + data.tag + ".png");
+            if (artifact.length > 0)
+                image.save(artifact);
+            if (confirmation) {
+                keyClick(Qt.Key_Escape);
+                tryVerify(function () {
+                    return !confirmation.visible;
+                });
+            }
+            compare(driver.localPlayCount(), plays, "the captures never ask the player to play");
+            compare(presenter.playbackState, state, "the captures never start or stop the audio");
+        } finally {
+            presenter.setThemePreference(savedTheme);
+            shell.destroy();
+            wait(0);
+            driver.resetLocalScenario();
+        }
     }
 }

@@ -147,7 +147,7 @@ O path completo não ocupa a tela principal. Valores desconhecidos usam “Não 
 
 ## 7. Bandeja e ciclo de vida
 
-Ao fechar pela primeira vez com comportamento “bandeja”, mostrar aviso discreto: “O player continuará na bandeja. Use Sair para encerrar.” O aviso pode ser desativado.
+Ao fechar pela primeira vez com comportamento “bandeja”, mostrar aviso discreto: “O RC Music continua aberto na bandeja. Para fechar de vez, use Sair no menu da bandeja.” O aviso pode ser desativado.
 
 Menu mínimo:
 

@@ -22,6 +22,15 @@ TestCase {
         }
     }
 
+    // The product wiring for the captures: the local presenter's theme preference drives this contract.
+    Component {
+        id: productShellComponent
+        Main {
+            uiContract: testProductUiContract // qmllint disable unqualified
+            presenter: testLocalPlayerPresenter // qmllint disable unqualified
+        }
+    }
+
     // The dialog alone, over a fresh presenter whose tray is never there: only its own code moves the focus.
     Component {
         id: noticeHostComponent
@@ -272,6 +281,77 @@ TestCase {
             const control = child(shell, name);
             const point = control.mapToItem(null, 0, 0);
             verify(point.x >= 0 && point.y >= 0 && point.x + control.width <= shell.width && point.y + control.height <= shell.height, name + " inside the window");
+        }
+    }
+
+    // Captures of the window notices (slice 13): closing to the tray and closing without a tray, on the Home page with
+    // a track loaded, at 1440x900 and 720x520, light and dark. They are evidence for visual review; no scene plays
+    // sound, and the notice is cancelled by the cleanup, never continued.
+    function test_noticeCaptures_data() {
+        const rows = [];
+        for (const scene of ["bandeja", "bandeja-indisponivel"]) {
+            for (const size of [[1440, 900], [720, 520]]) {
+                for (const dark of [false, true]) {
+                    rows.push({
+                        tag: scene + "-" + size[0] + "-" + (dark ? "dark" : "light"),
+                        scene: scene,
+                        width: size[0],
+                        height: size[1],
+                        dark: dark
+                    });
+                }
+            }
+        }
+        return rows;
+    }
+    function test_noticeCaptures(data) {
+        const product = testProductUiContract; // qmllint disable unqualified
+        const savedTheme = presenter.themePreference;
+        const theme = data.dark ? PlayerPresenter.DarkTheme : PlayerPresenter.LightTheme;
+        driver.setTrayAvailable(data.scene === "bandeja");
+        const shell = createTemporaryObject(productShellComponent, null);
+        verify(shell);
+        try {
+            shell.width = data.width;
+            shell.height = data.height;
+            verify(presenter.setThemePreference(theme) || presenter.themePreference === theme);
+            tryCompare(product, "darkTheme", data.dark);
+            tryCompare(shell.contentItem, "width", data.width);
+            tryCompare(shell.contentItem, "height", data.height);
+            shell.requestActivate();
+            tryVerify(function () {
+                return shell.active;
+            });
+            driver.enqueueLocalSelection(["C:/Música/Lia Campos/Maré de Vidro.mp3", "C:/Música/Lia Campos/Volta na Areia.mp3"]);
+            child(shell, "open-audio").Accessible.pressAction();
+            tryCompare(presenter, "playbackState", PlayerPresenter.Loading);
+            driver.publishNamedLocalMetadata("Maré de Vidro", "Lia Campos", "Depois da Chuva", 246000);
+            tryCompare(presenter, "currentTitle", "Maré de Vidro");
+            const plays = driver.localPlayCount();
+            const state = presenter.playbackState;
+
+            const notice = openNotice(shell, data.scene === "bandeja" ? PlayerPresenter.TrayCloseNotice : PlayerPresenter.TrayUnavailableNotice);
+            tryCompare(child(shell, "window-notice-confirm"), "activeFocus", true);
+            compare(child(shell, "window-notice-enabled").visible, data.scene === "bandeja");
+            mouseMove(child(notice, "dialog-title"), 1, 1);
+            const surface = notice.background;
+            const corner = surface.mapToItem(null, 0, 0);
+            verify(corner.x >= 0 && corner.y >= 0 && corner.x + surface.width <= data.width && corner.y + surface.height <= data.height, "the notice is inside the window");
+            verify(waitForPolish(shell));
+            shell.update();
+            verify(waitForRendering(shell.contentItem));
+            const image = grabImage(shell.contentItem);
+            compare(image.width, data.width);
+            compare(image.height, data.height);
+            const artifact = driver.artifactPath("aurora-avisos-" + data.tag + ".png");
+            if (artifact.length > 0)
+                image.save(artifact);
+            compare(driver.localPlayCount(), plays, "the captures never ask the player to play");
+            compare(presenter.playbackState, state, "the captures never start or stop the audio");
+            presenter.cancelWindowNotice();
+            waitClosed(notice);
+        } finally {
+            presenter.setThemePreference(savedTheme);
         }
     }
 

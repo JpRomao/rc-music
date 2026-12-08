@@ -247,7 +247,7 @@ Os comandos são os do [plano 12](2026-11-29-ui-redesign-letras.md) (“Comandos
 |---|---|
 | Faixa de avisos | … cabeçalho → `preference-persistence-notice-primary` → [`-secondary`] → página … |
 | Confirmação de substituir | `preference-replacement-confirmation-cancel` → `-confirm` → volta a Cancelar |
-| Cartão de importação | depois do conteúdo da página e antes da linha do verso: [`source-import-cancel`] ou [`source-import-recover`] → [`source-import-dismiss`] |
+| Cartão de importação | depois dos controles do player (`player-queue`), pela posição na árvore de `Main.qml`: [`source-import-cancel`] ou [`source-import-recover`] → [`source-import-dismiss`] → volta ao início do ciclo (medido na tarefa 5; antes da linha do verso, o cartão ficaria sob a gaveta da Fila) |
 | Aviso de fechar (Aurora) | `window-notice-enabled` → `window-notice-cancel` → `window-notice-confirm` → volta ao início |
 | Bandeja indisponível (Aurora) | `window-notice-confirm` |
 
