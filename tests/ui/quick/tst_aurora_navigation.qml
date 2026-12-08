@@ -850,6 +850,96 @@ TestCase {
         verify(mismatch < 0, "back step " + mismatch + "; trail: " + backward.join(", "));
     }
 
+    // A menu that ends its closing after the page switched gives the focus back to nothing on a hidden page.
+    function test_closingPopupNeverFocusesHiddenPage() {
+        loadSyntheticQueue();
+        shell.width = 1440;
+        shell.height = 900;
+        tryCompare(shell.contentItem, "width", 1440);
+        tryCompare(shell.contentItem, "height", 900);
+        fakeProfile.needsSetup = false;
+        shell.profile = fakeProfile;
+        mountNavigationBackends();
+        fakeRecords.append({
+            recordId: "1",
+            title: "Primeira",
+            artist: "Artista",
+            album: "",
+            durationText: "3:00",
+            available: true
+        });
+        fakeLibrary.visibleCount = 1;
+        fakePlaylists.selectedPlaylistId = "a";
+        const cases = [
+            {
+                button: "library",
+                page: "library-panel",
+                open: () => {
+                    const list = findChild(shell, "library-list");
+                    tryVerify(() => findChild(list, "library-row-1") !== null);
+                    const row = findChild(list, "library-row-1");
+                    tryVerify(() => row.visible && row.width > 0);
+                    mouseClick(row, row.width / 2, row.height / 2, Qt.RightButton);
+                    return "library-track-menu";
+                }
+            },
+            {
+                button: "playlists",
+                page: "playlists-panel",
+                open: () => {
+                    tryVerify(() => findChild(shell, "playlist-more") !== null);
+                    const more = findChild(shell, "playlist-more");
+                    tryVerify(() => more.visible && more.width > 0);
+                    mouseClick(more);
+                    return "playlist-menu";
+                }
+            },
+            {
+                button: "library",
+                page: "library-panel",
+                open: () => {
+                    const list = findChild(shell, "library-list");
+                    tryVerify(() => findChild(list, "library-row-1") !== null);
+                    const row = findChild(list, "library-row-1");
+                    mouseClick(row, row.width / 2, row.height / 2, Qt.RightButton);
+                    const menu = findChild(shell, "library-track-menu");
+                    tryCompare(menu, "opened", true);
+                    mouseClick(findChild(menu, "library-menu-remove"));
+                    return "library-remove-confirmation";
+                }
+            },
+            {
+                button: "playlists",
+                page: "playlists-panel",
+                open: () => {
+                    tryVerify(() => findChild(shell, "playlist-create") !== null);
+                    const create = findChild(shell, "playlist-create");
+                    tryVerify(() => create.visible && create.enabled);
+                    mouseClick(create);
+                    return "playlist-name-dialog";
+                }
+            }
+        ];
+        for (const entry of cases) {
+            findChild(shell, entry.button).Accessible.pressAction();
+            tryVerify(() => findChild(shell, entry.page) !== null);
+            const page = findChild(shell, entry.page);
+            tryVerify(() => page.visible && page.opened);
+            const menu = findChild(shell, entry.open());
+            verify(menu, entry.page);
+            tryCompare(menu, "opened", true);
+            // The page switches under the open menu; the menu ends its closing afterwards.
+            findChild(shell, "now").Accessible.pressAction();
+            tryVerify(() => !page.visible, 2000, entry.page + " leaves");
+            menu.close();
+            tryCompare(menu, "visible", false);
+            wait(0);
+            const item = shell.activeFocusItem;
+            verify(!item || (item.visible && !isInside(item, page)), entry.page + ": the focus is on " + focusName());
+        }
+        fakePlaylists.selectedPlaylistId = "";
+    }
+
     // Tab from the sidebar to the player: the names and the items visited before the progress bar comes back around.
     function trailToPlayer() {
         const now = findChild(shell, "now");

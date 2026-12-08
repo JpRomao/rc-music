@@ -69,7 +69,8 @@ Dialog {
             target.forceActiveFocus(Qt.OtherFocusReason);
     }
     onClosed: {
-        if (restoresFocus && previousFocus)
+        // Not onto an item of a page that went away while the dialog was open: the open page keeps the focus.
+        if (restoresFocus && previousFocus && previousFocus.visible)
             previousFocus.forceActiveFocus();
         previousFocus = null;
     }

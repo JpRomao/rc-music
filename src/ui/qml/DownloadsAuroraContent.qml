@@ -358,16 +358,15 @@ ColumnLayout {
         function onVisibleChanged() {
             root.leaveGoneNoticeAction(attentionNotice.primaryButton);
         }
-        function onEnabledChanged() {
-            root.leaveGoneNoticeAction(attentionNotice.primaryButton);
+        // Off under the focus (the search runs): Qt lets the focus fall to the page's frame, not to a stop.
+        function onActiveFocusChanged() {
+            if (!attentionNotice.primaryButton.activeFocus && !attentionNotice.primaryButton.enabled)
+                Qt.callLater(root.keepFocusInPage);
         }
     }
     Connections {
         target: attentionNotice.moreButton
         function onVisibleChanged() {
-            root.leaveGoneNoticeAction(attentionNotice.moreButton);
-        }
-        function onEnabledChanged() {
             root.leaveGoneNoticeAction(attentionNotice.moreButton);
         }
     }
@@ -571,6 +570,11 @@ ColumnLayout {
         clip: true
         interactive: scrollsItself
         keyNavigationEnabled: false
+        // The first download of a focused empty list becomes its current card, as the first key would.
+        onCountChanged: {
+            if (activeFocus && count > 0 && currentIndex < 0)
+                currentIndex = 0;
+        }
         model: root.panel.downloads !== null && !!root.panel.downloads.jobsModel ? root.panel.filteredJobsModel : null
         objectName: "downloads-list"
         spacing: 8

@@ -1196,6 +1196,38 @@ TestCase {
             return item !== null && item !== next && testCase.inside(item, panel.contentItem);
         }, 2000, "Tab goes on inside the page");
     }
+    // The notice's lyrics action goes off (not away) while the search runs, under the focus: the first stop of the
+    // page takes it, and Tab goes on inside the Activity.
+    function test_disabledNoticeActionKeepsFocusInPage() {
+        const lyrics = createTemporaryObject(lyricsComponent, testCase);
+        downloads.lyrics = lyrics;
+        const panel = openDownloads();
+        const primary = findChild(shell, "downloads-attention-primary");
+        verifyTarget(primary);
+        primary.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(primary, "activeFocus", true);
+        lyrics.busy = true;
+        tryCompare(primary, "enabled", false);
+        const first = findChild(shell, "downloads-open-folder");
+        verify(first && first.visible && first.enabled, "the page has its first stop");
+        tryCompare(first, "activeFocus", true);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => {
+            const item = testCase.shell.activeFocusItem;
+            return item !== null && item !== first && testCase.inside(item, panel.contentItem);
+        }, 2000, "Tab goes on inside the Activity");
+    }
+    // A focused list that was empty has no current card until a key moves it; the first download becomes it.
+    function test_firstDownloadSelectsTheFocusedList() {
+        openDownloads();
+        const list = findChild(shell, "downloads-list");
+        list.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(list, "activeFocus", true);
+        compare(list.currentIndex, -1);
+        addJob("first", "queued", "Aguardando", true, false, true, 0);
+        tryCompare(list, "count", 1);
+        tryCompare(list, "currentIndex", 0);
+    }
     function test_shiftTabFromTheFirstStopLeavesThroughTheRelay_data() {
         return [
             {
@@ -2731,9 +2763,7 @@ TestCase {
         addJob("waiting", "queued", "Aguardando", true, false, true, 0);
         tryCompare(empty, "visible", false);
         compare(list.Accessible.description, "");
-        // Until a card is current the ring stays on the list; then the current card wears it instead.
-        verify(ring.visible, "a focused list without a current card keeps its ring");
-        keyClick(Qt.Key_Home);
+        // The first download becomes the current card of the focused list, and wears the ring instead of the list.
         tryVerify(() => list.currentItem !== null);
         tryCompare(ring, "visible", false);
         verify(findChild(list.currentItem, "focus-ring").visible, "the current card wears the ring");

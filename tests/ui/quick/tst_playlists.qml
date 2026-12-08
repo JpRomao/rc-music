@@ -711,6 +711,26 @@ TestCase {
         submitName("Fila favorita");
         compare(lastCall("saveQueue").args[0], "Fila favorita");
     }
+    // While the save of a new playlist runs the button is off under the focus; when the save fails and the button is
+    // back, the focus is there again instead of waiting on the content.
+    function test_failedSaveAfterNewPlaylistReturnsFocus() {
+        openPanel();
+        backend.savesStartBusy = true;
+        const create = findChild(shell, "playlist-create");
+        clickVisible(create);
+        submitName("Nova falha");
+        lastCall("create");
+        tryCompare(findChild(shell, "playlist-name-dialog"), "visible", false);
+        tryCompare(create, "enabled", false);
+        // The save fails and stays pending: the recovery notice takes the focus.
+        backend.busy = false;
+        const retry = findChild(shell, "playlists-recovery-primary");
+        tryCompare(retry, "visible", true);
+        // The retry lands: the notice leaves and the button is back.
+        backend.hasPendingChange = false;
+        tryCompare(create, "enabled", true);
+        tryCompare(create, "activeFocus", true);
+    }
     function test_renameCapturesPlaylistAndDoesNotRetargetChangedSelection() {
         openPanel();
         const dialog = openRename();
