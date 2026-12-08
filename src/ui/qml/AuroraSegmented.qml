@@ -23,7 +23,7 @@ FocusScope {
     // Largura máxima da chave. Quando a soma das larguras naturais passa dela, as opções dividem a largura por igual
     // e o texto quebra por palavra, sem reticências; todas crescem até a altura do texto mais alto.
     property real maximumWidth: Infinity
-    // The limit as the layout uses it: a negative one, as before the first layout, counts as no room, never as less.
+    // The limit as the layout uses it: a negative one counts as no room, never as less.
     readonly property real effectiveMaximumWidth: Math.max(0, maximumWidth)
     // The narrowest an option gets when the options share a small width: the padding of its label and a little text.
     readonly property real minimumWrappedOptionWidth: 48
@@ -37,7 +37,9 @@ FocusScope {
         }
         return total;
     }
-    readonly property bool wraps: naturalWidth > effectiveMaximumWidth
+    // No room at all is a limit the owner has not laid out yet (a row before its first layout): the options keep their
+    // natural width until there is one, so the first layout is not a tall column of broken words.
+    readonly property bool wraps: effectiveMaximumWidth > 0 && naturalWidth > effectiveMaximumWidth
     readonly property real optionHeight: {
         if (!wraps)
             return contract.controlTargetMinimum;
