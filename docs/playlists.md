@@ -25,7 +25,7 @@ Escolha a lista desejada e clique em **Adicionar à fila**, no cartão ou no ⋯
 
 ### Tocar agora (camada de apresentação)
 
-`PlaylistsBinding` oferece `playPlaylistNow`, `playEntryNow` e `enqueueEntry`, que a página das playlists passa a usar quando o gesto aparecer na tela. Tocar agora insere os caminhos logo depois da faixa atual e começa a tocar a primeira faixa inserida que abrir, por `PlayerPresenter::playSourcesNow`; a playlist manda todos os caminhos, na ordem salva e com as duplicatas, e uma faixa manda só o dela. As três ações leem o catálogo confirmado e valem durante um salvamento. O convidado de uma sala continua recusado pelo presenter.
+`PlaylistsBinding` oferece `playPlaylistNow`, `playEntryNow` e `enqueueEntry`, que a página das playlists usa nos gestos **Tocar agora** do cartão, do ⋯ e das faixas. Tocar agora insere os caminhos logo depois da faixa atual e começa a tocar a primeira faixa inserida que abrir, por `PlayerPresenter::playSourcesNow`; a playlist manda todos os caminhos, na ordem salva e com as duplicatas, e uma faixa manda só o dela. As três ações leem o catálogo confirmado e valem durante um salvamento. O convidado de uma sala continua recusado pelo presenter.
 
 Limitação: a regra "a primeira que abre" só é observável com o backend de teste, que recusa o arquivo na hora. O backend real aceita a abertura de um arquivo ausente e falha depois, de forma assíncrona; nesse caso a primeira faixa é a que toca e a falha aparece como erro do player naquela faixa, sem pular para a seguinte. Nada aqui promete pular arquivos ausentes com o backend real.
 

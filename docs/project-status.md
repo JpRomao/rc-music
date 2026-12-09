@@ -1,6 +1,6 @@
 # Estado do projeto — RC Music
 
-**Revisado em:** 2026-11-15.
+**Revisado em:** 2026-12-08.
 
 Este arquivo é um índice do estado vigente, não um diário de desenvolvimento. A sequência de trabalho e as evidências de cada incremento ficam na [seção 17 do plano](development-plan.md#17-próxima-sequência-segura). Relatos históricos não substituem esse checkpoint. Requisitos e decisões continuam nas suas fontes de verdade, conforme [agents.md](../agents.md).
 
@@ -10,7 +10,7 @@ Este arquivo é um índice do estado vigente, não um diário de desenvolvimento
 - **Unidade de produto existente:** núcleo, aplicação gráfica, testes e receitas Windows estão na raiz. Não é necessário promover novamente o experimento ou reimplementar o player. Consulte o [build desktop](desktop-build.md), o [núcleo independente](core-build.md) e os [comandos locais](development-commands.md).
 - **Identidade preservada:** RC Music é o nome aceito; identificadores e dados locais `MusicPlayer` permanecem conforme [ADR-0004](architecture/decisions/0004-rc-music-identity.md).
 - **Prontidão:** implementação, teste automatizado, validação nativa, instalação e aprovação de distribuição são estados distintos. M1 e a release 0.1 continuam abertos pelos seus gates residuais; isso não torna ausentes as funcionalidades já implementadas.
-- **Decisão vigente:** [ADR-0018](architecture/decisions/0018-aurora-and-lidarr-removal.md): retirada integral do Lidarr e migração incremental para Aurora. Após a fundação, foram implementadas páginas integradas de playlists/atividade/preferências, cabeçalho, destaque horizontal, prateleira da fila real e player persistente compacto; [resultado, evidências e limites](delivery/aurora-native-pages-20261115.md). O redesenho inteiro e o aceite humano Qt continuam abertos. **Sem novo instalador até concluir integralmente o redesenho.**
+- **Decisão vigente:** [ADR-0018](architecture/decisions/0018-aurora-and-lidarr-removal.md): retirada integral do Lidarr e migração incremental para Aurora. Após a fundação, foram implementadas páginas integradas de playlists/atividade/preferências, cabeçalho, destaque horizontal, prateleira da fila real e player persistente compacto; [resultado, evidências e limites](delivery/aurora-native-pages-20261115.md). As 14 fatias do redesenho estão em `main`; falta o aceite visual do mantenedor, e só depois vêm a passada de acessibilidade e o instalador. **Sem novo instalador até o aceite visual e a passada de acessibilidade.**
 
 | Área | Implementação existente | Aceitação ainda separada |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ Seguem abertos na sala de escuta:
 
 - **S13.2, o teste entre redes diferentes:** o mantenedor precisa publicar o servidor (`wrangler deploy`) e usar um segundo computador. Sem ele, os requisitos FR-057–063 e NFR-LIMIT-005 não têm aceite.
 - **Início à frente no app:** passou nos testes automatizados, mas ainda não foi ouvido; a medida de 9,3 ms é anterior a ele.
-- **Instalador:** bloqueado até o fim do redesenho.
+- **Instalador:** bloqueado até o aceite visual e a passada de acessibilidade.
 - **Teste com amigos e Linux:** ainda não feitos.
 
 ### Continuidade preservada: navegador → aplicativo
@@ -71,9 +71,19 @@ A continuidade deve reaproveitar o que existe e distinguir:
 
 A separação principal/YouTube do ADR-0006 continua vigente. Um embed YouTube não vira mídia direta da principal. DRM, conteúdo restrito, cookies do navegador e bloqueios de acesso não devem ser contornados para produzir uma aparente aprovação.
 
+### Redesenho Aurora: fatias 1 a 14 em `main`
+
+A fatia 14 (passada final) fechou o redesenho em código: guia e especificação revistos, peças e código morto limpos, comentários em inglês, testes de bordas e uma rodada de 98 capturas finais ([notas da passada final](ui-tests.md#passada-final-fatia-14)). Ela também achou a causa dos abortos `AuroraInteraction` nos testes: o coletor de lixo incremental do Qt 6.11.2, desligado nos testes e no app ([comandos](development-commands.md)). O que falta, nesta ordem:
+
+1. **Aceite visual do mantenedor** sobre as capturas finais e a casca real, incluindo os achados de desenho listados nas notas e a configuração do coletor no app, que não foi verificada no app real.
+2. **Passada de acessibilidade** própria, com NVDA, DPI e alto contraste nativos.
+3. **Instalador**, só depois das duas anteriores.
+
+Os gates abaixo continuam como estavam: esta fatia não aprova release nem acessibilidade nativa.
+
 ## 3. Gates ainda abertos
 
-- Conclusão integral do redesenho e aceite humano das páginas/jornadas restantes; só depois gerar outro instalador. Fila temporária não substitui biblioteca permanente nem dados reais de pesquisa.
+- Aceite visual do mantenedor para o redesenho (em código, fatias 1 a 14); só depois a passada de acessibilidade e outro instalador. Fila temporária não substitui biblioteca permanente nem dados reais de pesquisa.
 - Qualificação física do isolamento e perfis de execução; um header, marcador de instalação ou ensaio offline não aprova produção remota.
 - Brave/Native Messaging, WebView2, Explorer, Aplicativos Padrão e instalação/upgrade/uninstall reais, com escopo e autorização próprios.
 - Corpus hostil, segurança/dependências, licenças/fontes, cobertura transitiva do SBOM, CRT e máquina limpa. [Gates](quality/quality-gates.md) · [Release](delivery/release-process.md)

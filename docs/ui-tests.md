@@ -760,6 +760,34 @@ Capturas da fatia, em `out/product/ui-redesign-captures/avisos` (via `RC_MUSIC_U
 
 São 26 imagens. As cenas usam a casca com o `testProductUiContract`, que segue a preferência de tema do `testLocalPlayerPresenter`, e devolvem o tema e o alto contraste no fim. Não há espera de tempo: o teste espera o diálogo `opened`, as vistas pararem e as barras de rolagem terminarem o esmaecimento, e o `waitForPolish`. O menu nativo da bandeja não tem captura: ele é desenhado pelo Windows, e nem ele nem a bandeja real foram vistos na tela.
 
+## Passada final (fatia 14)
+
+A fatia 14 fechou o redesenho em código. Aqui ficam o que mudou na estrutura dos testes, as capturas finais e, separados, o que ela não prova.
+
+**Entrada por arquivo.** Cada `tst_*.qml` de `tests/ui/quick` tem a sua entrada CTest, `rc_music.ui.quick.<nome>`, e roda num processo próprio; o agregado `rc_music.ui.quick` não existe mais. `ctest -L quick -j2` roda todas. Um arquivo que aborta derruba só a entrada dele, e a falha aponta o arquivo. O comando, o filtro e as regras da guarda estão em [development-commands.md](development-commands.md). `rc_music.ui.quick-registration` falha se um arquivo ficar sem entrada ou sem `TestCase`: arquivo novo exige reconfigurar o build.
+
+**Entrada de escala.** `rc_music.ui.quick-scale2.<nome>` roda o mesmo arquivo com `QT_SCALE_FACTOR=2` (função `rc_music_add_quick_test` com `SCALE 2`). Hoje a usa `tst_aurora_edge_cases`, cujo `test_scaleEntryRunsAtRequestedRatio` confere que a razão pedida chegou à janela. Ela cobre texto, ícones e recortes em pixels de dispositivo, não só em pixels lógicos.
+
+**Arquivo de bordas.** `tests/ui/quick/tst_aurora_edge_cases.qml` junta os limites da janela mínima e do alto contraste, em vez de espalhá-los pelos testes de cada página: o essencial de cada página dentro da janela a 720×520 (`test_minimumWindowKeepsEssentialsInside`), anéis de foco e sombras dentro do recorte (`test_edgeRingsAndShadowsStayInsideTheirClip`), a barra de cada página dentro de todo recorte (`test_pageBarStaysInsideEveryClip`), a barra do alto contraste na Início (`test_highContrastHomeBarKeepsClearOfThePage`), nomes acessíveis de textos cortados com reticências (`test_elidedTextKeepsFullAccessibleName`) e textos do alto contraste nas cores do contrato (`test_highContrastTextUsesContractColors`).
+
+**Capturas finais.** `test_finalCaptures` (14 cenas; detalhes na lista das peças acima) grava, só com `RC_MUSIC_UI_ARTIFACT_DIR`, 84 imagens a escala 1 e 14 a escala 2. A rodada da fatia, 98 imagens, está em `out/product/ui-redesign-captures/final/` (fora do repositório). Sem a variável, o teste roda 14 linhas, uma por cena, como regressão de que cada cena abre. As capturas foram abertas uma a uma; os achados viraram correção (bordas) ou pauta do aceite (desenho).
+
+**Abortos `AuroraInteraction`.** A causa era o coletor de lixo incremental do Qt 6.11.2, que destruía o invólucro JavaScript de um objeto QML vivo (`Cannot find member data`, `'ink' is not a function`). Os testes e o app definem `QV4_GC_TIMELIMIT=0`; o motivo, a medição e a regra de remoção estão em [development-commands.md](development-commands.md), sem repetição aqui. Na validação final da fatia, `ctest -L quick -j2` passou 65/65 sem nenhum aborto.
+
+### Riscos e decisões desta fatia
+
+- **Biblioteca a 720×520:** mostra 4 linhas inteiras; faltam 5 px para a quinta. Fica como está, para o aceite visual.
+- **Playlists, estado de recuperação a 720×520:** o cartão (431 px) não cabe na área (342 px) e a página rola. `test_recoveryStateScrollsToTheWholeCard` prende que o fim do cartão é alcançável. Mudar o leiaute é decisão de desenho.
+- **Foco depois de falha ao salvar, seguindo “Nova playlist” (M5):** não se reproduz nos testes. O teste existente é só uma guarda; falta conferir na casca real.
+- **PageUp/PageDown na Atividade:** andam “uma tela”, não desfazem um ao outro com cartões de alturas diferentes. É o comportamento padrão de listas.
+- **Barra de página no alto contraste** (Configurações, Atividade, Ouvir junto e Playlists): é uma barra Basic simples que some em repouso. Fica para a passada de acessibilidade.
+- **Configuração do coletor no app:** coberta pelo teste `rc_music.desktop.java-script-gc-policy` (a função), mas a ordem em `main` e o efeito no app real não foram verificados; o app não foi aberto. Entra no aceite visual.
+- **Achados de desenho das capturas, para o mantenedor:** o layout a 720 perde o título auxiliar e o subtítulo, e o título de Playlists corta com espaço livre; capas, avatares e capas de registros mantêm cores decorativas no alto contraste; o ícone de Reprodução em Configurações é cheio e os outros são de linha; o selo da sala no player é cheio no alto contraste e os outros são de contorno, e a altura do player muda com ele; a gaveta da Letra não tem véu e a da Fila tem, e os diálogos do alto contraste não têm véu; o anel de foco de “Criar sala” e o do campo da Buscar tocam o vizinho; as ações das linhas de Playlists a 720 são só ícones; o contorno de desabilitado no alto contraste lembra foco; a lateral rola a 720×520; o título tem recuo de 5 px em algumas páginas.
+
+### O que não foi rodado
+
+Nada nestes testes toca som, abre o app, usa rede ou instalador. Continuam fora: NVDA, DPI e alto contraste nativos, diálogos do sistema, o menu da bandeja e a bandeja reais, e dispositivos físicos. As capturas são de software, com estilo Basic e escala 1 ou 2; não representam a rasterização do Windows.
+
 ## Limites
 
 ### Geometria durante metadata e capa
