@@ -856,6 +856,46 @@ TestCase {
         }
     }
 
+    function test_queueHighContrastRowMoreContrast_data() {
+        return [
+            {
+                tag: "dark",
+                light: false
+            },
+            {
+                tag: "light",
+                light: true
+            }
+        ];
+    }
+    function test_queueHighContrastRowMoreContrast(data) {
+        openAurora(false);
+        driver.setHighContrast(true, data.light);
+        const hc = shell.uiContract;
+        tryVerify(() => hc.highContrast);
+        const drawer = openQueueDrawer();
+        const list = findChild(drawer, "queue-list");
+        restRows();
+        list.forceActiveFocus(Qt.TabFocusReason);
+        tryVerify(() => list.activeFocus);
+        const canvas = Qt.darker(hc.canvasColor, 1);
+        // The current row and a hovered row wear the system selection: the more button's icon must read on it.
+        const current = list.itemAtIndex(1);
+        verify(current.ListView.isCurrentItem);
+        const other = list.itemAtIndex(0);
+        mouseMove(other, other.width / 2, other.height / 2);
+        tryVerify(() => other.hovered);
+        for (const row of [current, other]) {
+            const ground = composite(Qt.color(row.background.color), canvas, 1);
+            verify(Qt.colorEqual(ground, hc.selectionColor), "the row wears the selection, " + data.tag + ": " + ground);
+            const more = findChild(row, "queue-row-more");
+            tryVerify(() => more !== null && more.visible);
+            const circle = findChild(more, "icon-button-background");
+            const fill = circle.color.a > 0 ? composite(Qt.color(circle.color), ground, 1) : ground;
+            verifyContrast(Qt.color(more.contentItem.children[0].color), fill, 3, "queue row more icon on row " + row.index + ", " + data.tag);
+        }
+    }
+
     function test_unavailableCurrentRowStatusContrast_data() {
         return themes();
     }

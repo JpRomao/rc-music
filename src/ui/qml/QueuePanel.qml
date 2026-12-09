@@ -926,6 +926,9 @@ FocusScope {
                             controlId: "queue-row-more"
                             iconName: "more"
                             drawnSize: 32
+                            // On the high contrast selection the button wears its own outlined ground, as the
+                            // library rows' buttons do, so the icon never sits on the selection color.
+                            tonal: row.contrastHighlighted
                             focusPolicy: Qt.NoFocus
                             activeFocusOnTab: false
                             visible: row.hovered || rowHover.hovered || (row.ListView.isCurrentItem && queueList.activeFocus) || (root.rowMenuOpen && root.menuOccurrenceId === row.occurrenceId)
