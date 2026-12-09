@@ -164,6 +164,8 @@ if(RC_MUSIC_DESKTOP_SHELL_SUPPORT)
     set(RC_MUSIC_DESKTOP_TRACK_ASSET_FILE "${RC_MUSIC_SOURCE_ROOT}/assets/cover-track.svg")
 
     add_library(m0_qt_shell_bootstrap STATIC
+        "${RC_MUSIC_SOURCE_ROOT}/src/app/JavaScriptGcPolicy.hpp"
+        "${RC_MUSIC_SOURCE_ROOT}/src/app/JavaScriptGcPolicy.cpp"
         "${RC_MUSIC_SOURCE_ROOT}/src/app/OpenSourcesCommand.hpp"
         "${RC_MUSIC_SOURCE_ROOT}/src/app/OpenSourcesCommand.cpp"
         "${RC_MUSIC_SOURCE_ROOT}/src/app/OpenSourcesDispatcher.hpp"

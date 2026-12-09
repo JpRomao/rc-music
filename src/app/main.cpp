@@ -1,3 +1,4 @@
+#include "JavaScriptGcPolicy.hpp"
 #include "OpenSourcesCommand.hpp"
 #include "OpenSourcesDispatcher.hpp"
 #include "QtSingleInstanceCoordinator.hpp"
@@ -321,6 +322,8 @@ int main(int argc, char* argv[]) {
     if (!music_player::m0::installProcessDiagnosticPrivacy())
         return 1;
 #endif
+    // Must stay before QApplication and the QML engine: the JavaScript GC mode is read when the engine starts.
+    music_player::m0::experiment::applyJavaScriptGcPolicy();
     Q_INIT_RESOURCE(m0_qt_shell_assets);
 #ifndef M0_QT_COMBINED_AUDIO
     Q_INIT_RESOURCE(m0_qt_fixture_data);
