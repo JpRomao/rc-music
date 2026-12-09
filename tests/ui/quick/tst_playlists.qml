@@ -2162,7 +2162,7 @@ TestCase {
             },
             // No list scrolls and each thumb is at the opacity AccessibleScrollBar gives it, not on the way there.
             "targetOpacity": function (list, bar) {
-                const shown = shell.uiContract.highContrast || bar.policy === ScrollBar.AlwaysOn || (bar.active && bar.size < 1);
+                const shown = shell.uiContract.highContrast ? bar.size < 1 : (bar.policy === ScrollBar.AlwaysOn || (bar.active && bar.size < 1));
                 return shown ? 1 : 0;
             }
         });
