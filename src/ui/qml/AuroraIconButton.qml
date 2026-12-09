@@ -106,6 +106,13 @@ AbstractButton {
         if (!internal.spaceDown)
             internal.keyboard = false;
     }
+    // A Space press that never sees its release (cancelled, or the focus moved while it was held) must not make the
+    // next pointer click read as keyboard.
+    onCanceled: internal.spaceDown = false
+    onActiveFocusChanged: {
+        if (!activeFocus)
+            internal.spaceDown = false;
+    }
 
     Keys.onReturnPressed: event => {
         activate();

@@ -562,4 +562,21 @@ TestCase {
         compare(seen, [true, true, true, false, true, false]);
         compare(b.lastActivationByKeyboard, false);
     }
+    // A Space press that is cancelled (the focus moves while it is held) must not make the next mouse click read as
+    // keyboard.
+    function test_iconButtonForgetsACancelledSpacePress() {
+        const b = hostIcon({
+            iconName: "more",
+            text: "Mais ações"
+        });
+        b.forceActiveFocus(Qt.TabFocusReason);
+        const seen = [];
+        b.clicked.connect(() => seen.push(b.lastActivationByKeyboard));
+        keyPress(Qt.Key_Space);
+        b.focus = false;
+        tryCompare(b, "activeFocus", false);
+        keyRelease(Qt.Key_Space);
+        mouseClick(b);
+        compare(seen, [false]);
+    }
 }
