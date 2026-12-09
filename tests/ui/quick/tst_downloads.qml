@@ -710,6 +710,43 @@ TestCase {
         verify(!first.primaryControl.visible);
         compare(jobs.retriedIds.length, 0);
     }
+    // Pins the "one screen" meaning of PageDown/PageUp with cards of unequal height. It documents existing behaviour
+    // (no Red phase): the move lands on the farthest card whose top is within a screen of the current card's top.
+    // It is deliberately not an exact undo: PageUp measures from the card it lands on.
+    function test_pageDownMovesOneScreenFromTheCurrentCardWithUnequalHeights() {
+        for (let index = 0; index < 16; ++index) {
+            if (index % 3 === 1) {
+                addJob("tall-" + index, "failed", "Falhou", false, false, false, 0);
+                jobs.setProperty(index, "errorText", "O site recusou o acesso ao áudio. Escolha a mídia novamente.");
+            } else {
+                addJob("short-" + index, "queued", "Aguardando", true, false, true, 0);
+            }
+        }
+        const panel = openDownloads();
+        const list = findChild(shell, "downloads-list");
+        const heights = [];
+        for (let index = 0; index < 16; ++index)
+            heights.push(rowAt(index).height);
+        verify(Math.max(...heights) > Math.min(...heights) + 0.5, "the cards differ in height: " + heights);
+        const tops = [0];
+        for (let index = 1; index < 16; ++index)
+            tops.push(tops[index - 1] + heights[index - 1] + list.spacing);
+        const screen = Math.min(list.height, panel.height - 2 * panel.padding);
+        list.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Home);
+        tryCompare(list, "currentIndex", 0);
+        for (let step = 0; step < 5; ++step)
+            keyClick(Qt.Key_Down);
+        tryCompare(list, "currentIndex", 5);
+        keyClick(Qt.Key_PageDown);
+        tryVerify(() => list.currentIndex > 5, 5000, "PageDown moves forward");
+        const landed = list.currentIndex;
+        verify(tops[landed] - tops[5] <= screen + 0.5, "the landing card's top is within a screen of the starting card's top");
+        verify(landed === 15 || tops[landed + 1] - tops[5] > screen, "no farther card's top is within a screen");
+        keyClick(Qt.Key_PageUp);
+        tryVerify(() => list.currentIndex < landed, 5000, "PageUp moves back");
+        verify(tops[landed] - tops[list.currentIndex] <= screen + 0.5, "PageUp lands within a screen of the card it left");
+    }
     function test_cardMenuOpensFromKeyboardAndRightClick() {
         addJob("first", "queued", "Aguardando", true, false, true, 0);
         addJob("second", "failed", "Falhou", false, false, false, 0);
