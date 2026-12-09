@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Templates as T
 import MusicPlayer.M0
 
 // Focus hand-over shared by the two window notices (WindowNotice, WindowNoticeDialog).
@@ -7,8 +8,8 @@ import MusicPlayer.M0
 QtObject {
     id: root
 
-    // Duck-typed on purpose: a Popup of the fixture or the AuroraDialog (a Dialog) both fit.
-    required property QtObject popup
+    // A T.Popup on purpose: the fixture Popup and the AuroraDialog (a Dialog) both fit.
+    required property T.Popup popup
     required property PlayerPresenter presenter
     required property Item fallbackFocusItem
     property Item restoreFocusItem: null
