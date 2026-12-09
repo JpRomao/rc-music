@@ -516,6 +516,9 @@ TestCase {
         if (shell)
             shell.destroy();
         shell = null;
+        resetRoom();
+        presenter.cancelWindowNotice();
+        driver.setTrayAvailable(false);
         driver.resetLocalScenario();
         driver.setHighContrast(false, false);
         presenter.setThemePreference(PlayerPresenter.SystemTheme);
@@ -877,20 +880,23 @@ TestCase {
         compare(foreign, [], "texts painted outside the contract colors");
     }
 
-    // Final captures (slice 14, task 11): evidence for visual review, saved only when RC_MUSIC_UI_ARTIFACT_DIR is set.
-    // 1440x900 and 720x520 in the three themes; with QT_SCALE_FACTOR=2 only the light 720x520 row is captured, with
-    // the suffix -scale2. The names are <scene>-<width>-<theme>[-scale2].png.
+    // Final captures (slice 14, task 11): evidence for visual review. Without RC_MUSIC_UI_ARTIFACT_DIR each scene is
+    // opened and rendered once (1440x900, light; at QT_SCALE_FACTOR=2, 720x520 light with the device-pixel size of the
+    // window grab checked). With the variable set, every scene is saved at 1440x900 and 720x520 in the three themes,
+    // and at scale 2 the light 720x520 row with the suffix -scale2. Names: <scene>-<width>-<theme>[-scale2].png.
     readonly property var captureScenes: ["home", "library", "search", "playlists", "activity", "room", "room-requests", "settings", "profile", "queue", "lyrics", "track-menu", "dialog", "close-notice"]
     function test_finalCaptures_data() {
         const requested = driver.environmentValue("QT_SCALE_FACTOR");
         const scaled = requested.length > 0 && Number(requested) !== 1;
+        const saving = driver.artifactPath("probe.png").length > 0;
         const found = [];
         for (const scene of captureScenes) {
             for (const width of [1440, 720]) {
                 for (const theme of ["light", "dark", "high-contrast"]) {
                     if (scaled && (width !== 720 || theme !== "light"))
                         continue;
-                    // The high contrast room requests are asked for by name; the other themes capture them too.
+                    if (!saving && !scaled && (width !== 1440 || theme !== "light"))
+                        continue;
                     found.push({
                         tag: scene + "-" + width + "-" + theme + (scaled ? "-scale2" : ""),
                         scene: scene,
@@ -945,7 +951,8 @@ TestCase {
         fakeRoom.pendingRequests.clear();
     }
     function test_finalCaptures(data) {
-        const pageEntry = pages.find(entry => entry.page === data.scene || (data.scene === "room-requests" && entry.page === "room") || (data.scene === "activity" && entry.page === "activity"));
+        // The room and the tray notice are shared fakes: cleanup() puts them back even when a row fails.
+        const pageEntry = pages.find(entry => entry.page === data.scene || (data.scene === "room-requests" && entry.page === "room"));
         shell.width = data.width;
         shell.height = data.height;
         tryCompare(shell.contentItem, "width", data.width);
@@ -1013,14 +1020,10 @@ TestCase {
                 image.save(artifact);
         } else {
             // The item grab is in logical pixels: the window grab has the device pixels, to see how icons are drawn.
-            if (artifact.length > 0) {
-                const size = driver.saveWindowGrab(shell, artifact);
-                compare(size.width, data.width * ratio);
-                compare(size.height, data.height * ratio);
-            }
+            const size = driver.saveWindowGrab(shell, artifact);
+            compare(size.width, data.width * ratio);
+            compare(size.height, data.height * ratio);
         }
-        resetRoom();
-        presenter.cancelWindowNotice();
     }
 
     function test_scaleEntryRunsAtRequestedRatio() {

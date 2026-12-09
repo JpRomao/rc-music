@@ -566,12 +566,15 @@ class ScenarioDriver final : public QObject {
             return {};
         return QDir{root}.filePath(name);
     }
-    // Saves the window as the screen shows it, in device pixels (the item grabs are in logical pixels).
+    // Grabs the window as the screen shows it, in device pixels (the item grabs are in logical pixels), and saves
+    // it when a path is given. Returns the size of the grab, or an empty size when it was not made or not saved.
     Q_INVOKABLE QSize saveWindowGrab(QQuickWindow* window, const QString& path) const {
-        if (window == nullptr || path.isEmpty())
+        if (window == nullptr)
             return {};
         const QImage image = window->grabWindow();
-        return image.save(path) ? image.size() : QSize{};
+        if (!path.isEmpty() && !image.save(path))
+            return {};
+        return image.size();
     }
     Q_INVOKABLE void deferLocalAudioSelection(const bool deferred) { local_files_picker_.deferred = deferred; }
     Q_INVOKABLE int localAudioSelectionCount() const noexcept { return local_files_picker_.requests; }
