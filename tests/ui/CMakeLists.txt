@@ -47,7 +47,7 @@ qt_add_resources(m0_qt_fixture_data m0_qt_fixture_data PREFIX "/m0"
 # QV4_GC_TIMELIMIT=0 runs each JavaScript GC cycle to completion. Qt 6.11's incremental GC can destroy the JavaScript
 # wrapper of a QML object that is attached to a live tree between two GC steps; the object stays alive but its
 # QML-declared properties and functions read undefined ("Cannot find member data", "'ink' is not a function").
-# Remove this once the Qt in use no longer shows that abort.
+# Remove this after a Qt upgrade when, without the variable, tst_aurora_pages runs 20 times without that abort.
 set(ui_environment "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Basic;QT_LOGGING_TO_CONSOLE=1;QT_FORCE_STDERR_LOGGING=1;QT_FATAL_WARNINGS=1;QV4_GC_TIMELIMIT=0")
 if(WIN32 AND IS_DIRECTORY "$ENV{WINDIR}/Fonts")
     cmake_path(CONVERT "$ENV{WINDIR}/Fonts" TO_CMAKE_PATH_LIST ui_font_dir NORMALIZE)
