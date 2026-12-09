@@ -634,6 +634,50 @@ TestCase {
         verify(fieldSpan[1] <= submitSpan[0], "the field ends before the button");
         verify(submitSpan[1] <= panel.width, "the button ends inside the page");
     }
+    // The search bar and the links area line up with the page's column, as the title and the results do: the first
+    // starts where the title starts, the last ends where the results end.
+    function test_searchBarLinesUpWithTheColumn_data() {
+        return [
+            {
+                tag: "1440",
+                width: 1440,
+                height: 900
+            },
+            {
+                tag: "720",
+                width: 720,
+                height: 520
+            }
+        ];
+    }
+    function test_searchBarLinesUpWithTheColumn(data) {
+        shell.width = data.width;
+        shell.height = data.height;
+        tryCompare(shell.contentItem, "width", data.width);
+        const panel = openSearch();
+        finder.results = linkResults(2);
+        const list = findChild(panel, "search-results");
+        tryVerify(() => list.visible && list.count === 2 && list.width > 0);
+        verify(waitForPolish(shell));
+        function left(item) {
+            return item.mapToItem(shell.contentItem, 0, 0).x;
+        }
+        function right(item) {
+            return left(item) + item.width;
+        }
+        const header = findChild(panel, "page-header");
+        compare(left(list), left(header), "the results start with the title");
+        compare(right(list), right(header), "the results end with the header");
+        compare(left(findChild(panel, "search-mode")), left(header), "the mode switch starts with the title");
+        compare(right(findChild(panel, "search-submit")), right(list), "Buscar ends with the results");
+        const links = chooseLinks(panel);
+        verify(waitForPolish(shell));
+        const box = findChild(panel, "search-links-box");
+        compare(left(box), left(header), "the links area starts with the title");
+        compare(right(box), right(list), "the links area ends with the results");
+        compare(left(findChild(panel, "search-links-submit")), left(header), "the links button starts with the title");
+        verify(links.activeFocus);
+    }
     // At 720×520, with the links area open, its issues listed and Baixar todos shown, one result is still whole in view
     // without scrolling the page.
     function test_linksAreaKeepsOneWholeResultAtMinimumWindow() {
