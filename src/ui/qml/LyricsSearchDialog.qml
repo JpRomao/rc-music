@@ -544,7 +544,6 @@ AuroraDialog {
         }
     ]
 
-
     // A field that follows the late tags of the track until the person edits it.
     component MetadataField: AuroraTextField {
         id: field

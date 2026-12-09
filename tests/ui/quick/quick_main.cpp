@@ -31,8 +31,8 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickImageProvider>
-#include <QQuickWindow>
 #include <QQuickStyle>
+#include <QQuickWindow>
 #include <QStringList>
 #include <QTimer>
 #include <QTranslator>

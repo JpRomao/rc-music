@@ -437,5 +437,4 @@ AuroraDialog {
             pressed: roleButton.down
         }
     }
-
 }
