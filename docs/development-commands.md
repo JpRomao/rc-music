@@ -281,6 +281,8 @@ ctest --test-dir out/product/tests -R '^rc_music\.ui\.quick\.tst_library$' --out
 
 `rc_music.ui.quick-registration` (um script CMake, `tests/ui/QuickRegistrationCheck.cmake`) falha com `missing Quick entries: <lista>` se um arquivo não tiver entrada, e com `Quick files without a TestCase: <lista>` se um arquivo não declarar `TestCase`: sem `TestCase` o executável não imprime nada e sai com 0, e o CTest leria isso como aprovação. Arquivo novo exige reconfigurar o build. Com `SCALE <fator>`, a função registra `rc_music.ui.quick-scale<fator>.<nome>` com `QT_SCALE_FACTOR` definido.
 
+O ambiente dos testes de UI inclui `QV4_GC_TIMELIMIT=0`, que faz cada ciclo do coletor de lixo do JavaScript rodar até o fim. No Qt 6.11, o modo incremental às vezes destrói o invólucro JavaScript de um objeto QML preso a uma árvore viva entre dois passos do coletor. O objeto continua vivo, mas as propriedades e funções declaradas em QML passam a ler `undefined`, e com `QT_FATAL_WARNINGS=1` o processo aborta com `Cannot find member data` ou `'ink' is not a function`. A configuração não filtra aviso nenhum. Ao rodar um arquivo à mão, defina a mesma variável. Ela sai quando o Qt em uso deixar de mostrar esse aborto.
+
 ## Limites
 
 Os comandos usam dependências locais já provisionadas, mesmo quando seus diretórios conservam nomes históricos `out/m0` ou `q`. Não executam o harness M0, A/B, checks do protótipo descartado, download, instalação, empacotamento, benchmarks, Linux, Computer Use ou ensaios de dispositivos/áudio pessoal. O check documental pode ler registros históricos para validar links e contratos; isso não executa seus experimentos.
