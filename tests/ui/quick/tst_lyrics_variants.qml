@@ -1530,6 +1530,19 @@ TestCase {
         submit.Accessible.pressAction();
         compare(backend.calls.length, 0);
     }
+    // The reload action of the recovery notice follows canReload, as the retry action does.
+    function test_recoverySecondaryActionFollowsCanReload() {
+        backend.variantsHasPendingChange = true;
+        backend.variantsCanRetrySave = true;
+        openPanel();
+        const reload = findChild(shell, "lyrics-variants-recovery-secondary");
+        tryCompare(reload, "visible", true);
+        tryCompare(reload, "enabled", true);
+        backend.variantsBusy = true;
+        tryCompare(reload, "enabled", false);
+        backend.variantsBusy = false;
+        tryCompare(reload, "enabled", true);
+    }
     function test_busyAndPendingChangesBlockMutationsButAllowExplicitRetry() {
         backend.variantsBusy = true;
         backend.variantsCanEdit = false;

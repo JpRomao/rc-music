@@ -620,6 +620,17 @@ TestCase {
         compare(backend.retryCalls, 0);
         compare(backend.saveCalls, 0);
     }
+    // The second recovery action follows actionsCurrent, as the first one does.
+    function test_recoverySecondaryActionFollowsTheCurrentPanel() {
+        backend.canRetrySave = true;
+        backend.pendingDiscardToken = "draft-a";
+        backend.changed();
+        const secondary = recoveryAction("secondary");
+        verify(secondary.visible);
+        verify(secondary.enabled, "enabled while the panel is current");
+        shell.panel.enabled = false;
+        tryCompare(secondary, "enabled", false);
+    }
     function test_recoveryNoticeCarriesRetryAndDiscard() {
         const notice = field("recovery");
         const status = field("status");
