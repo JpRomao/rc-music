@@ -2,9 +2,10 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import MusicPlayer.M0
 
-// Tray notices of the Aurora shell, as a standard dialog: closing to the tray, or the tray is not there.
+// Tray notices of the Aurora shell, as a standard dialog: closing the window, or the tray is not there.
 // It follows presenter.windowNotice like the legacy WindowNotice and gives the focus back the same way: to the
-// item that had it, else to the fallback, never during the exit. Esc cancels the notice in the presenter.
+// item that had it, else to the fallback, never during the exit. Esc and Cancelar keep the window open; the close
+// notice lets the person continue in the tray or quit, the two choices of the close preference.
 AuroraDialog {
     id: root
 
@@ -18,7 +19,7 @@ AuroraDialog {
     closable: false
     preferredWidth: 480
     restoresFocus: false
-    title: closeNotice ? labels.trayTitle : labels.unavailableTitle
+    title: closeNotice ? labels.closeTitle : labels.unavailableTitle
     initialFocusItem: confirmButton
 
     LifecycleText {
@@ -48,21 +49,6 @@ AuroraDialog {
         Accessible.id: objectName
         Accessible.name: text
     }
-    AuroraCheckBox {
-        id: enabledBox
-        width: parent ? parent.width : implicitWidth
-        contract: root.contract
-        controlId: "window-notice-enabled"
-        text: labels.trayNoticeEnabled
-        visible: root.closeNotice
-        checked: root.presenter.trayNoticeEnabled
-        onToggled: {
-            root.presenter.setTrayNoticeEnabled(checked);
-            // The box shows the presenter's answer, also after a refused change.
-            checked = Qt.binding(() => root.presenter.trayNoticeEnabled);
-        }
-    }
-
     actions: [
         AuroraButton {
             contract: root.contract
@@ -74,11 +60,21 @@ AuroraDialog {
             onClicked: root.presenter.cancelWindowNotice()
         },
         AuroraButton {
+            contract: root.contract
+            controlId: "window-notice-exit"
+            kind: AuroraButton.Tonal
+            text: labels.exitAppAction
+            description: root.messageText
+            visible: root.closeNotice
+            // The exit closes the notice itself and leaves the focus where it is.
+            onClicked: root.presenter.requestExit()
+        },
+        AuroraButton {
             id: confirmButton
             contract: root.contract
             controlId: "window-notice-confirm"
             kind: AuroraButton.Primary
-            text: root.closeNotice ? labels.continueAction : labels.dismissAction
+            text: root.closeNotice ? labels.keepInTrayAction : labels.dismissAction
             description: root.messageText
             onClicked: root.presenter.confirmWindowNotice()
         }

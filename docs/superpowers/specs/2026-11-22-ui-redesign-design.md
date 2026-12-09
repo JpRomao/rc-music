@@ -189,7 +189,7 @@ Estes são os papéis e o comportamento de cada peça. Nomes de arquivo e API fi
 5. **Chave segmentada**: duas a cinco opções, um único ponto de Tab e setas para mover. A opção escolhida tem o traço da marca de estado. Serve para Tema, Movimento, Ao fechar, Ao terminar a fila, Pesquisar/Colar links, filtros da Atividade, Lista/Capas, duração do convite e Como o cargo/Liberar/Negar.
 6. **Interruptor** para sim/não: Restaurar última sessão, Iniciar minimizado, Visível para a sala e permissões de um cargo. A trilha desligada precisa de 3:1 contra o fundo, então usa o token de contorno, não a divisória.
 7. **− valor +** para números: segundos de avanço e retrocesso, sincronia e quantidade de pessoas na sala. Mantém a edição por teclado de hoje.
-8. **Caixinha de marcar** só dentro de diálogos (por exemplo “Avisar ao fechar para a bandeja nesta sessão”): arredondada e em Destaque quando marcada.
+8. **Caixinha de marcar** só dentro de diálogos e painéis (por exemplo nas letras): arredondada e em Destaque quando marcada. O aviso de fechar não tem mais caixa (decisão do mantenedor, 2026-12-09).
 9. **Selo** (chip): Tocando, Com letra, Sincronizada, Instrumental, cargo, “cargo inicial”, “duração diferente” (em Aviso) e destinos do download.
 10. **Avatar redondo** com recorte circular (hoje é quadrado), nos tamanhos 32, 36, 56, 64 e 72.
 11. **Menu** no estilo elevado, com ícone, texto, atalho à direita e submenu (›). Itens destrutivos ficam em Erro, depois de um separador. Substitui os Menus Basic (menu de contexto da fila, menu de playlists da Biblioteca).
@@ -372,7 +372,7 @@ Cada item descreve o mockup aprovado. O que não está escrito segue o mockup.
 **Avisos**:
 - Preferências e sessão (recuperadas, padrão, versão mais recente, falha ao salvar): faixa no topo, com as mesmas ações. A confirmação de substituir usa perigo preenchido.
 - Importação de arquivos: cartão flutuante com barra, contagens e “Cancelar”, e depois “Fechar” e “Escolher outros arquivos” (os glifos × e ✓ saem).
-- Bandeja indisponível e continuar na bandeja: diálogo padrão.
+- Bandeja indisponível e fechar a janela: diálogo padrão. O aviso de fechar oferece Cancelar, Sair do RC Music e Continuar na bandeja (principal, com o foco), sem caixa de marcar (decisão do mantenedor, 2026-12-09).
 - Arrastar e soltar: a sobreposição de hoje, com raio de 16 px.
 
 **Bandeja** (menu nativo): o título da faixa atual não é clicável; depois vêm Reproduzir/Pausar, Faixa anterior e Próxima faixa; separador; Mostrar/Ocultar; separador; Sair.

@@ -477,8 +477,8 @@ Notas sobre as tabelas:
 
 | arquivo:linha | propriedade | hoje | proposta | motivo | teste que fixa |
 |---|---|---|---|---|---|
-| LifecycleText.hpp:33 | trayMessage | O player continuará na bandeja. Use Sair para encerrar. | O RC Music continua aberto na bandeja. Para fechar de vez, use Sair no menu da bandeja. | “player” vira RC Music; diz onde está o Sair | ui/quick/tst_lifecycle.qml:75 |
-| LifecycleText.hpp:36 | trayNoticeEnabled | Avisar ao fechar para a bandeja nesta sessão | Continuar avisando até fechar o RC Music | “nesta sessão” é ambíguo | — |
+| LifecycleText.hpp:33 | trayMessage | O player continuará na bandeja. Use Sair para encerrar. | Escolha se o RC Music continua aberto na bandeja ou sai de vez. | “player” vira RC Music; o aviso agora pergunta (decisão do mantenedor, 2026-12-09); o fixture mantém o texto antigo em `legacyTrayMessage` | ui/quick/tst_window_notice_dialog.qml |
+| LifecycleText.hpp:36 | trayNoticeEnabled | Avisar ao fechar para a bandeja nesta sessão | (removida) | a caixa não fazia nada depois de Continuar; o mantenedor mandou tirá-la (2026-12-09). O fixture mantém `legacyTrayNoticeEnabled`. Entram `closeTitle` “Fechar a janela”, `keepInTrayAction` “Continuar na bandeja” e `exitAppAction` “Sair do RC Music”, os mesmos nomes de PreferencesText.qml:6–7 | ui/qtest/ShellUiContractTests.cpp |
 | LifecycleText.hpp:39 | unavailableMessage | Não há bandeja disponível neste ambiente. Ao fechar, a janela é minimizada normalmente. | A bandeja do sistema não está disponível. Ao fechar, a janela só é minimizada. | “neste ambiente” é técnico | ui/quick/tst_lifecycle.qml:154 |
 
 ### ShellUiContract.cpp (1)

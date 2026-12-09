@@ -985,7 +985,9 @@ void ShellUiContractTests::shellTextCanBeTranslatedWithoutChangingTheFixture() {
         lifecycle_text.trayMessage(),
         lifecycle_text.continueAction(),
         lifecycle_text.cancelAction(),
-        lifecycle_text.trayNoticeEnabled(),
+        lifecycle_text.closeTitle(),
+        lifecycle_text.keepInTrayAction(),
+        lifecycle_text.exitAppAction(),
         lifecycle_text.unavailableTitle(),
         lifecycle_text.unavailableMessage(),
         lifecycle_text.dismissAction(),
@@ -999,8 +1001,10 @@ void ShellUiContractTests::shellTextCanBeTranslatedWithoutChangingTheFixture() {
     QCOMPARE(ApplicationText::localAudioDialogFilter({QStringLiteral("*.wav"), QStringLiteral("*.flac")}),
              QStringLiteral("Arquivos de áudio (*.wav *.flac);;Todos os arquivos (*)"));
     QCOMPARE(lifecycle_text.trayMessage(),
-             QStringLiteral("O RC Music continua aberto na bandeja. Para fechar de vez, use Sair no menu da bandeja."));
-    QCOMPARE(lifecycle_text.trayNoticeEnabled(), QStringLiteral("Continuar avisando até fechar o RC Music"));
+             QStringLiteral("Escolha se o RC Music continua aberto na bandeja ou sai de vez."));
+    QCOMPARE(lifecycle_text.closeTitle(), QStringLiteral("Fechar a janela"));
+    QCOMPARE(lifecycle_text.keepInTrayAction(), QStringLiteral("Continuar na bandeja"));
+    QCOMPARE(lifecycle_text.exitAppAction(), QStringLiteral("Sair do RC Music"));
     QCOMPARE(lifecycle_text.unavailableMessage(),
              QStringLiteral("A bandeja do sistema não está disponível. Ao fechar, a janela só é minimizada."));
     QCOMPARE(lifecycle_text.legacyTrayMessage(),

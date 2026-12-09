@@ -147,7 +147,7 @@ O path completo não ocupa a tela principal. Valores desconhecidos usam “Não 
 
 ## 7. Bandeja e ciclo de vida
 
-Ao fechar com comportamento “bandeja” e a bandeja disponível, mostrar aviso discreto: “O RC Music continua aberto na bandeja. Para fechar de vez, use Sair no menu da bandeja.” Depois de **Continuar**, o aviso não volta naquela execução; depois de **Cancelar**, a janela segue aberta e o aviso volta no próximo fechamento, a menos que a caixa “Continuar avisando até fechar o RC Music” esteja desmarcada (então o fechamento oculta a janela sem avisar). Nem o “já visto” nem a caixa são salvos: a cada execução o aviso volta a valer.
+Ao fechar com comportamento “bandeja” e a bandeja disponível, o aviso **Fechar a janela** pergunta o que fazer: “Escolha se o RC Music continua aberto na bandeja ou sai de vez.” As escolhas têm os nomes da configuração **Ao fechar a janela**: **Continuar na bandeja** (principal, com o foco ao abrir) oculta a janela e mantém o áudio; **Sair do RC Music** encerra o app pelo mesmo caminho do **Sair** da bandeja; **Cancelar** ou `Esc` mantêm a janela aberta. Depois de **Continuar na bandeja**, o aviso não volta naquela execução; depois de **Cancelar**, ele volta no próximo fechamento. O “já visto” não é salvo: a cada execução o aviso volta a valer. O aviso não tem caixa de marcar (decisão do mantenedor, 2026-12-09); quem não quer o aviso escolhe **Sair do RC Music** em **Ao fechar a janela**, ou simplesmente continua na bandeja uma vez.
 
 Menu mínimo, com três separadores, na ordem em que o código o monta:
 

@@ -223,26 +223,54 @@ TestCase {
         opener.visible = true;
     }
 
-    function test_checkboxTurnsOffTheSessionNotice() {
-        const shell = createShell(1440, 900);
-        const notice = openNotice(shell, PlayerPresenter.TrayCloseNotice);
-        const enabled = child(shell, "window-notice-enabled");
-        verify(enabled.checked);
-        verify(presenter.trayNoticeEnabled);
-        enabled.forceActiveFocus(Qt.TabFocusReason);
-        keyClick(Qt.Key_Space);
-        verify(!enabled.checked);
-        verify(!presenter.trayNoticeEnabled);
-        keyClick(Qt.Key_Return);
-        verify(enabled.checked);
-        verify(presenter.trayNoticeEnabled);
-        mouseClick(enabled);
-        verify(!presenter.trayNoticeEnabled);
-        verify(!enabled.checked);
-        // The box follows the presenter, also after the person used it.
-        verify(presenter.setTrayNoticeEnabled(true));
-        verify(enabled.checked);
-        verify(notice.opened);
+    // The close notice offers both ways out; quitting cannot be undone, so each input runs on a dedicated presenter.
+    function test_exitChoiceQuitsTheApp_data() {
+        return [
+            {
+                tag: "mouse",
+                key: 0
+            },
+            {
+                tag: "return",
+                key: Qt.Key_Return
+            },
+            {
+                tag: "space",
+                key: Qt.Key_Space
+            }
+        ];
+    }
+
+    function test_exitChoiceQuitsTheApp(data) {
+        const entry = openScenario();
+        const exitingPresenter = entry.scenario.presenter;
+        entry.scenario.setTrayAvailable(true);
+        const shell = createTemporaryObject(localShellComponent, null, {
+            "presenter": exitingPresenter
+        });
+        verify(shell);
+        entry.objects.push(shell);
+        shell.width = 1440;
+        shell.height = 900;
+        shell.requestActivate();
+        tryVerify(function () {
+            return shell.active;
+        });
+        const hides = entry.scenario.localHideCalls();
+        const notice = openNotice(shell, PlayerPresenter.TrayCloseNotice, exitingPresenter);
+        const exit = child(shell, "window-notice-exit");
+        if (data.key === 0) {
+            mouseClick(exit);
+        } else {
+            exit.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(data.key);
+        }
+        tryVerify(function () {
+            return exitingPresenter.exiting;
+        });
+        compare(exitingPresenter.windowNotice, PlayerPresenter.NoNotice);
+        compare(entry.scenario.localHideCalls(), hides, "Quitting does not hide to the tray first");
+        waitClosed(notice);
     }
 
     function test_closeNoticeIsAStandardDialog() {
@@ -253,28 +281,28 @@ TestCase {
         verify(!notice.closeItem.visible, "The close notice has no close button");
         compare(notice.preferredWidth, 480);
         verify(notice.modal);
-        compare(child(notice, "dialog-title").text, "Continuar na bandeja");
+        compare(child(notice, "dialog-title").text, "Fechar a janela");
         const message = child(shell, "window-notice-message");
-        compare(message.text, "O RC Music continua aberto na bandeja. Para fechar de vez, use Sair no menu da bandeja.");
+        compare(message.text, "Escolha se o RC Music continua aberto na bandeja ou sai de vez.");
         sameColor(message.color, contract.textPrimaryColor, "message");
         compare(message.wrapMode, Text.Wrap);
         compare(message.font.family, contract.bodyFontFamily);
         compare(message.font.pixelSize, contract.typeBody);
-        const enabled = child(shell, "window-notice-enabled");
-        verify(enabled.visible);
-        verify(enabled.checked);
-        compare(enabled.text, "Continuar avisando até fechar o RC Music");
-        compare(enabled.controlId, "window-notice-enabled");
+        compare(findChild(shell, "window-notice-enabled"), null, "The notice has no checkbox");
         const cancel = child(shell, "window-notice-cancel");
+        const exit = child(shell, "window-notice-exit");
         const confirm = child(shell, "window-notice-confirm");
         verify(cancel.visible);
         compare(cancel.text, "Cancelar");
         compare(cancel.kind, AuroraButton.Quiet);
-        compare(confirm.text, "Continuar");
+        verify(exit.visible);
+        compare(exit.text, "Sair do RC Music");
+        compare(exit.kind, AuroraButton.Tonal);
+        compare(confirm.text, "Continuar na bandeja");
         compare(confirm.kind, AuroraButton.Primary);
-        verify(confirm.activeFocus, "The notice opens on Continue");
+        verify(confirm.activeFocus, "The notice opens on Continue in the tray");
 
-        const order = [enabled, cancel, confirm];
+        const order = [cancel, exit, confirm];
         for (let round = 0; round < 2; ++round) {
             for (let index = 0; index < order.length; ++index) {
                 keyClick(Qt.Key_Tab);
@@ -286,7 +314,7 @@ TestCase {
             verify(order[index].activeFocus, "Backtab " + index + ": " + focusName(shell));
         }
         keyClick(Qt.Key_Backtab);
-        verify(confirm.activeFocus, "Backtab wraps to Continue");
+        verify(confirm.activeFocus, "Backtab wraps to Continue in the tray");
     }
 
     function test_noticeFitsTheMinimumWindow() {
@@ -299,7 +327,7 @@ TestCase {
         verify(corner.x + surface.width <= shell.width, "inside the window at the right");
         verify(corner.y + surface.height <= shell.height, "inside the window at the bottom");
         verify(notice.width <= 480);
-        for (const name of ["window-notice-enabled", "window-notice-cancel", "window-notice-confirm"]) {
+        for (const name of ["window-notice-cancel", "window-notice-exit", "window-notice-confirm"]) {
             const control = child(shell, name);
             const point = control.mapToItem(null, 0, 0);
             verify(point.x >= 0 && point.y >= 0 && point.x + control.width <= shell.width && point.y + control.height <= shell.height, name + " inside the window");
@@ -354,7 +382,7 @@ TestCase {
 
             const notice = openNotice(shell, data.scene === "bandeja" ? PlayerPresenter.TrayCloseNotice : PlayerPresenter.TrayUnavailableNotice);
             tryCompare(child(shell, "window-notice-confirm"), "activeFocus", true);
-            compare(child(shell, "window-notice-enabled").visible, data.scene === "bandeja");
+            compare(child(shell, "window-notice-exit").visible, data.scene === "bandeja");
             mouseMove(child(notice, "dialog-title"), 1, 1);
             const surface = notice.background;
             const corner = surface.mapToItem(null, 0, 0);
@@ -387,12 +415,7 @@ TestCase {
         sameColor(notice.background.color, "#010102", "system window color");
         compare(notice.background.border.width, 2);
         sameColor(notice.background.border.color, contract.textPrimaryColor, "outline");
-        const enabled = child(shell, "window-notice-enabled");
-        verify(enabled.checked);
-        sameColor(enabled.indicator.color, contract.accentColor, "checked box fill");
-        sameColor(enabled.indicator.color, "#F8F800", "system highlight");
-        sameColor(enabled.indicator.border.color, contract.accentColor, "checked box outline");
-        sameColor(child(enabled, "check-icon").color, contract.accentTextColor, "check mark");
+        verify(child(shell, "window-notice-exit").outlined, "The exit choice keeps its outline in high contrast");
         sameColor(child(shell, "window-notice-message").color, "#FAFAFA", "system text");
     }
 
@@ -410,7 +433,7 @@ TestCase {
         compare(confirm.kind, AuroraButton.Primary);
         verify(confirm.activeFocus);
         verify(!child(shell, "window-notice-cancel").visible, "No Cancel without the tray");
-        verify(!child(shell, "window-notice-enabled").visible, "No checkbox without the tray");
+        verify(!child(shell, "window-notice-exit").visible, "No exit choice without the tray");
         keyClick(Qt.Key_Tab);
         verify(confirm.activeFocus, "Understood is the only stop");
         mouseClick(confirm);
