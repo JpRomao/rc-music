@@ -689,6 +689,121 @@ TestCase {
         compare(outside, [], "items past the right edge");
     }
 
+    // The nearest ancestor that clips what it holds.
+    function clipOf(item) {
+        for (let node = item.parent; node; node = node.parent) {
+            if (node.clip)
+                return node;
+        }
+        return null;
+    }
+    function verifyInsideClip(item, context) {
+        const clipper = clipOf(item);
+        verify(clipper, context + " has a clipping ancestor");
+        const corner = item.mapToItem(clipper, 0, 0);
+        const box = {
+            x: corner.x,
+            y: corner.y,
+            right: corner.x + item.width,
+            bottom: corner.y + item.height
+        };
+        verify(box.x >= -0.5 && box.y >= -0.5 && box.right <= clipper.width + 0.5 && box.bottom <= clipper.height + 0.5, context + " inside " + clipper.objectName + " (" + clipper.width + "x" + clipper.height + "): " + JSON.stringify(box));
+    }
+    // A control at the edge of the page keeps its whole focus ring, and a card its whole shadow, in view: the page
+    // does not cut them at the edge of its column.
+    function test_edgeRingsAndShadowsStayInsideTheirClip_data() {
+        const found = [];
+        for (const width of [1440, 720]) {
+            for (const entry of [["home", "", "state-layer", "open-audio", "ring"], ["library", "openLibrary", "library-panel", "library-filter", "ring"], ["room", "openRoomPage", "room-panel", "room-start", "shadow"]]) {
+                found.push({
+                    tag: entry[0] + "-" + width,
+                    width: width,
+                    height: width === 1440 ? 900 : 520,
+                    open: entry[1],
+                    panel: entry[2],
+                    control: entry[3],
+                    part: entry[4]
+                });
+            }
+        }
+        return found;
+    }
+    function test_edgeRingsAndShadowsStayInsideTheirClip(data) {
+        shell.width = data.width;
+        shell.height = data.height;
+        tryCompare(shell.contentItem, "width", data.width);
+        tryCompare(shell.contentItem, "height", data.height);
+        const panel = showPage({
+            theme: "light",
+            open: data.open,
+            panel: data.panel
+        });
+        const control = findChild(panel, data.control);
+        verify(control && control.visible, data.control);
+        if (data.part === "ring") {
+            control.forceActiveFocus(Qt.TabFocusReason);
+            tryVerify(() => control.activeFocus);
+            const ring = findChild(control, "focus-ring");
+            verify(ring, data.control + " has a focus ring");
+            tryVerify(() => ring.visible);
+            verify(waitForPolish(shell));
+            verifyInsideClip(ring, data.tag + " focus ring");
+        } else {
+            const shadow = findChild(control, "surface-shadow");
+            verify(shadow && shadow.visible, data.control + " casts a shadow");
+            let layers = 0;
+            for (const layer of shadow.children) {
+                if (!(layer instanceof Rectangle))
+                    continue;
+                ++layers;
+                verifyInsideClip(layer, data.tag + " shadow layer " + layers);
+            }
+            verify(layers > 0, "the shadow has layers");
+        }
+    }
+
+    // High contrast always shows the home's scroll bar: it keeps to the margin, clear of the page and of the focus ring
+    // of a control at the page's edge, instead of lying over them.
+    function test_highContrastHomeBarKeepsClearOfThePage_data() {
+        return [
+            {
+                tag: "1440",
+                width: 1440,
+                height: 900
+            },
+            {
+                tag: "720",
+                width: 720,
+                height: 520
+            }
+        ];
+    }
+    function test_highContrastHomeBarKeepsClearOfThePage(data) {
+        shell.width = data.width;
+        shell.height = data.height;
+        tryCompare(shell.contentItem, "width", data.width);
+        tryCompare(shell.contentItem, "height", data.height);
+        const layer = showPage({
+            theme: "high-contrast",
+            open: "",
+            panel: "state-layer"
+        });
+        const bar = layer.ScrollBar.vertical;
+        verify(bar, "the home has a vertical bar");
+        tryVerify(() => bar.size > 0 && bar.size < 1, 2000, "the home scrolls: " + bar.size);
+        verify(bar.background.visible, "high contrast draws the bar");
+        const page = findChild(layer, "home-page-loader").item;
+        verify(page);
+        const pageRight = page.mapToItem(shell.contentItem, page.width, 0).x;
+        const barLeft = bar.mapToItem(shell.contentItem, 0, 0).x;
+        const ringRoom = 2 + contract.focusRingWidth;
+        verify(barLeft >= pageRight + ringRoom, "the bar starts at " + barLeft + ", within the page or its focus rings, which end at " + (pageRight + ringRoom));
+        verify(barLeft + bar.width <= shell.contentItem.width, "the bar ends at " + (barLeft + bar.width) + " inside the window");
+        const open = findChild(page, "open-audio");
+        const openRight = open.mapToItem(shell.contentItem, open.width, 0).x;
+        verify(openRight <= pageRight + 0.5, "Abrir áudio ends at " + openRight + " inside the page");
+    }
+
     function test_elidedTextKeepsFullAccessibleName_data() {
         return rows(["light", "dark", "high-contrast"]);
     }

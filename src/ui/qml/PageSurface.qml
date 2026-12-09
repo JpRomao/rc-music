@@ -24,6 +24,10 @@ FocusScope {
     property bool blockingUiOpen: false
     // Room kept above and below the focused item when the page scrolls to it, as for its focus ring; 0 keeps it flush.
     property real revealMargin: 0
+    // How far the embedded page's clip reaches past its left and right edges, into the margins beside it: what sticks
+    // out of the content at the sides (a focus ring, a card's shadow) stays in view, and the bar sits outside the
+    // content. The content keeps the page's width and place.
+    property real sideBleed: 0
     readonly property Dialog legacyDialog: legacyLoader.item as Dialog
     readonly property bool opened: embedded ? visible : legacyDialog !== null && legacyDialog.opened
     signal aboutToShow
@@ -45,9 +49,9 @@ FocusScope {
         }
         if (contentItem !== null) {
             contentItem.parent = inlineViewport.contentItem;
-            contentItem.x = 0;
+            contentItem.x = sideBleed;
             contentItem.y = 0;
-            contentItem.width = inlineViewport.width;
+            contentItem.width = inlineViewport.width - 2 * sideBleed;
             contentItem.height = inlineViewport.contentHeight;
         }
         Qt.callLater(root.revealCurrentFocus);
@@ -81,6 +85,7 @@ FocusScope {
     onWidthChanged: layoutSurface()
     onHeightChanged: layoutSurface()
     onPaddingChanged: layoutSurface()
+    onSideBleedChanged: layoutSurface()
     onContentItemChanged: layoutSurface()
     onBackgroundChanged: layoutSurface()
     onEmbeddedChanged: layoutSurface()
@@ -92,6 +97,8 @@ FocusScope {
         visible: root.embedded
         anchors.fill: parent
         anchors.margins: root.padding
+        anchors.leftMargin: root.padding - root.sideBleed
+        anchors.rightMargin: root.padding - root.sideBleed
         clip: true
         contentWidth: width
         contentHeight: root.contentItem !== null ? Math.max(height, root.contentItem.implicitHeight) : height

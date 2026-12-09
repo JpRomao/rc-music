@@ -49,6 +49,9 @@ ApplicationWindow {
     // Aurora drawers: fixed width, at the right, from the top down to the player.
     readonly property int drawerWidth: 400
     readonly property bool inlinePages: !presenter.usesFrozenFixture
+    // The Aurora pages clip this far out into the margins beside the page column: room for a focus ring (2 + 3 px)
+    // and a card's shadow (12 px) at the column's edge, and, on the right, for the scroll bar (10 px) after the ring.
+    readonly property real pageBleed: inlinePages ? 18 : 0
     // The track details of the mode in use: only one of the two loaders holds them.
     readonly property var trackDetails: inlinePages ? auroraDetailsLoader.item : legacyDetailsLoader.item
     readonly property bool trackDetailsOpen: trackDetails !== null && trackDetails.visible
@@ -662,6 +665,7 @@ ApplicationWindow {
     // main layout. The fixture opens them as dialogs, out of this order.
     PreferencesPanel {
         id: preferencesPanel
+        sideBleed: window.pageBleed
         parent: window.contentItem
         embedded: window.inlinePages
         compact: window.width <= window.uiContract.compactWidth
@@ -690,6 +694,7 @@ ApplicationWindow {
     }
     DownloadsPanel {
         id: downloadsPanel
+        sideBleed: window.pageBleed
         parent: window.contentItem
         embedded: window.inlinePages
         compact: window.width <= window.uiContract.compactWidth
@@ -709,6 +714,7 @@ ApplicationWindow {
     }
     LibraryPanel {
         id: libraryPanel
+        sideBleed: window.pageBleed
         previousFocusItem: libraryButton
         nextFocusItem: window.pageExitFocusItem
         parent: window.contentItem
@@ -732,6 +738,7 @@ ApplicationWindow {
     }
     SearchPanel {
         id: searchPanel
+        sideBleed: window.pageBleed
         previousFocusItem: searchButton
         nextFocusItem: window.pageExitFocusItem
         parent: window.contentItem
@@ -750,6 +757,7 @@ ApplicationWindow {
     }
     ListeningRoomPanel {
         id: roomPanel
+        sideBleed: window.pageBleed
         previousFocusItem: roomButton
         nextFocusItem: window.pageExitFocusItem
         parent: window.contentItem
@@ -769,6 +777,7 @@ ApplicationWindow {
     }
     PlaylistsPanel {
         id: playlistsPanel
+        sideBleed: window.pageBleed
         embedded: window.inlinePages
         previousFocusItem: playlistsButton
         nextFocusItem: window.pageExitFocusItem
@@ -826,6 +835,8 @@ ApplicationWindow {
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
                 anchors.right: parent.right
+                anchors.leftMargin: -window.pageBleed
+                anchors.rightMargin: -window.pageBleed
                 contentWidth: width
                 contentHeight: window.inlinePages ? Math.max(height, homeLoader.implicitHeight) : height
                 interactive: window.inlinePages
@@ -846,9 +857,10 @@ ApplicationWindow {
                 Loader {
                     id: homeLoader
                     objectName: "home-page-loader"
+                    x: window.pageBleed
                     active: window.inlinePages
                     sourceComponent: HomePage {
-                        width: stateLayer.width
+                        width: stateLayer.width - 2 * window.pageBleed
                         contract: window.uiContract
                         presenter: window.presenter
                         labels: errorText
