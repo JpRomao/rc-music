@@ -375,7 +375,7 @@ Cada item descreve o mockup aprovado. O que não está escrito segue o mockup.
 - Bandeja indisponível e fechar a janela: diálogo padrão. O aviso de fechar oferece Cancelar, Sair do RC Music e Continuar na bandeja (principal, com o foco), sem caixa de marcar (decisão do mantenedor, 2026-12-09).
 - Arrastar e soltar: a sobreposição de hoje, com raio de 16 px.
 
-**Bandeja** (menu nativo): o título da faixa atual não é clicável; depois vêm Reproduzir/Pausar, Faixa anterior e Próxima faixa; separador; Mostrar/Ocultar; separador; Sair.
+**Bandeja** (menu nativo): o título da faixa atual não é clicável; separador; Reproduzir/Pausar, Faixa anterior e Próxima faixa; separador; Mostrar/Ocultar; separador; Sair. São três separadores, como no mockup (decisão do mantenedor, 2026-12-09).
 
 **Janela mínima (720×520)**:
 - lateral de 68 px;
