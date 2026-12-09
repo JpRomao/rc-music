@@ -796,7 +796,8 @@ void FixtureRepositoryTests::localQueueModelRestoresOneOccurrenceWithoutResetOrM
     QCOMPARE(changed.front().at(0).value<QModelIndex>(), QModelIndex{second});
     QCOMPARE(changed.front().at(1).value<QModelIndex>(), QModelIndex{second});
     QCOMPARE(changed.front().at(2).value<QList<int>>(),
-             (QList<int>{LocalQueueListModel::AvailableRole, LocalQueueListModel::ErrorCodeRole}));
+             (QList<int>{LocalQueueListModel::AvailableRole, LocalQueueListModel::ErrorCodeRole,
+                         LocalQueueListModel::ArtworkSourceRole}));
     QVERIFY(second.isValid());
     QCOMPARE(second.row(), 1);
     QCOMPARE(second.data(LocalQueueListModel::OccurrenceIdRole).toString(),
@@ -865,7 +866,8 @@ void FixtureRepositoryTests::localQueueModelRelocatesOneUnverifiedSourceWithoutR
     QCOMPARE(changed.front().at(2).value<QList<int>>(),
              (QList<int>{LocalQueueListModel::FileNameRole, LocalQueueListModel::TitleRole,
                          LocalQueueListModel::ArtistRole, LocalQueueListModel::AlbumRole,
-                         LocalQueueListModel::DurationMsRole, LocalQueueListModel::ErrorCodeRole}));
+                         LocalQueueListModel::DurationMsRole, LocalQueueListModel::ErrorCodeRole,
+                         LocalQueueListModel::ArtworkSourceRole}));
     QVERIFY(second.isValid());
     QCOMPARE(second.row(), 1);
     QCOMPARE(second.data(LocalQueueListModel::OccurrenceIdRole).toString(),
