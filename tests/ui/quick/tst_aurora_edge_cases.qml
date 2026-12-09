@@ -689,25 +689,29 @@ TestCase {
         compare(outside, [], "items past the right edge");
     }
 
-    // The nearest ancestor that clips what it holds.
-    function clipOf(item) {
+    // Every ancestor that clips what it holds, the nearest first.
+    function clipsOf(item) {
+        const found = [];
         for (let node = item.parent; node; node = node.parent) {
             if (node.clip)
-                return node;
+                found.push(node);
         }
-        return null;
+        return found;
     }
+    // The item is whole inside each of its clipping ancestors: none of them cuts any of it.
     function verifyInsideClip(item, context) {
-        const clipper = clipOf(item);
-        verify(clipper, context + " has a clipping ancestor");
-        const corner = item.mapToItem(clipper, 0, 0);
-        const box = {
-            x: corner.x,
-            y: corner.y,
-            right: corner.x + item.width,
-            bottom: corner.y + item.height
-        };
-        verify(box.x >= -0.5 && box.y >= -0.5 && box.right <= clipper.width + 0.5 && box.bottom <= clipper.height + 0.5, context + " inside " + clipper.objectName + " (" + clipper.width + "x" + clipper.height + "): " + JSON.stringify(box));
+        const clippers = clipsOf(item);
+        verify(clippers.length > 0, context + " has a clipping ancestor");
+        for (const clipper of clippers) {
+            const corner = item.mapToItem(clipper, 0, 0);
+            const box = {
+                x: corner.x,
+                y: corner.y,
+                right: corner.x + item.width,
+                bottom: corner.y + item.height
+            };
+            verify(box.x >= -0.5 && box.y >= -0.5 && box.right <= clipper.width + 0.5 && box.bottom <= clipper.height + 0.5, context + " inside " + describe(clipper) + " (" + clipper.width + "x" + clipper.height + "): " + JSON.stringify(box));
+        }
     }
     // A control at the edge of the page keeps its whole focus ring, and a card its whole shadow, in view: the page
     // does not cut them at the edge of its column.
@@ -760,6 +764,31 @@ TestCase {
             }
             verify(layers > 0, "the shadow has layers");
         }
+    }
+
+    // Each page's own scroll bar runs where no clipping ancestor cuts it, so it is drawn and can be dragged, and it
+    // shows when the page scrolls in the minimum window.
+    function test_pageBarStaysInsideEveryClip_data() {
+        return pages.filter(entry => entry.open.length > 0).map(entry => ({
+                    tag: entry.page,
+                    open: entry.open,
+                    panel: entry.panel
+                }));
+    }
+    function test_pageBarStaysInsideEveryClip(data) {
+        const panel = showPage({
+            theme: "light",
+            open: data.open,
+            panel: data.panel
+        });
+        const viewport = findChild(panel, "page-viewport");
+        verify(viewport && viewport.visible, "the page has its viewport");
+        const bar = viewport.ScrollBar.vertical;
+        verify(bar, "the page has a vertical bar");
+        verify(bar.width > 0 && bar.height > 0, "the bar has a size");
+        verifyInsideClip(bar, data.tag + " page bar");
+        if (viewport.contentHeight > viewport.height + 0.5)
+            verify(bar.size < 1, data.tag + " scrolls, so its bar has a thumb: " + bar.size);
     }
 
     // High contrast always shows the home's scroll bar: it keeps to the margin, clear of the page and of the focus ring

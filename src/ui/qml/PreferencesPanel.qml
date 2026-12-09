@@ -46,7 +46,9 @@ PageSurface {
     modal: !embedded
     dim: false
     focus: true
-    clip: true
+    // Embedded, the page viewport clips the content itself, and reaches sideBleed into the margins for the rings,
+    // the shadows and the scroll bar: a clip here would cut them at the page edge.
+    clip: !embedded
     popupType: Popup.Item
     closePolicy: Popup.CloseOnEscape
     padding: embedded ? 0 : contract.spacingUnit * 3
