@@ -155,6 +155,8 @@ Rectangle {
                 font.letterSpacing: 1
                 color: root.contract.textSecondaryColor
             }
+            // Page items are not checkable: checked only mirrors the open page, so a click on the open one keeps it
+            // selected. The screen reader still gets a checkable item through Accessible.checkable.
             NavigationButton {
                 id: nowAction
                 iconName: "home"
@@ -166,7 +168,6 @@ Rectangle {
                 Layout.fillWidth: true
                 contract: root.contract
                 text: root.editorial ? labels.home : labels.now
-                checkable: true
                 checked: root.activePage.length > 0 ? root.activePage === "home" : !root.queueActive
                 enabled: !root.exiting
                 Accessible.checkable: true
@@ -205,7 +206,6 @@ Rectangle {
                 text: labels.library
                 count: root.libraryCount
                 countText: root.libraryCount >= 0 ? labels.trackCount(root.libraryCount) : ""
-                checkable: true
                 checked: root.activePage === "library"
                 visible: root.hasLibrary && root.editorial
                 enabled: visible && !root.exiting
@@ -224,7 +224,6 @@ Rectangle {
                 Layout.fillWidth: true
                 contract: root.contract
                 text: labels.search
-                checkable: true
                 checked: root.activePage === "search"
                 visible: root.hasSearch && root.editorial
                 enabled: visible && !root.exiting
@@ -245,8 +244,9 @@ Rectangle {
                 text: labels.playlists
                 count: root.playlistCount
                 countText: root.playlistCount >= 0 ? labels.playlistCount(root.playlistCount) : ""
-                checkable: true
                 checked: root.activePage === "playlists"
+                Accessible.checkable: true
+                Accessible.checked: checked
                 visible: root.hasPlaylists
                 enabled: visible && !root.exiting
                 onClicked: root.playlistsRequested()
@@ -262,7 +262,6 @@ Rectangle {
                 Layout.fillWidth: true
                 contract: root.contract
                 text: labels.listenTogether
-                checkable: true
                 checked: root.activePage === "room"
                 visible: root.hasRoom && root.editorial
                 enabled: visible && !root.exiting
@@ -281,8 +280,9 @@ Rectangle {
                 Layout.fillWidth: true
                 contract: root.contract
                 text: root.editorial ? labels.activity : downloadLabels.title
-                checkable: true
                 checked: root.activePage === "downloads"
+                Accessible.checkable: true
+                Accessible.checked: checked
                 visible: root.hasDownloads
                 enabled: visible && (!root.exiting || root.downloadsExitRecovery)
                 onClicked: root.downloadsRequested()
@@ -341,8 +341,9 @@ Rectangle {
                 Layout.fillWidth: true
                 contract: root.contract
                 text: root.editorial ? labels.settings : root.contract.preferencesTitle
-                checkable: true
                 checked: root.preferencesOpen
+                Accessible.checkable: true
+                Accessible.checked: checked
                 enabled: !root.exiting
                 onClicked: root.preferencesRequested()
             }

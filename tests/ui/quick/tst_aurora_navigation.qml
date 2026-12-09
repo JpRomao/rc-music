@@ -1042,6 +1042,34 @@ TestCase {
         compare(focusName(), "theme-toggle");
     }
 
+    function test_reselectingTheCurrentPageKeepsItSelected_data() {
+        return ["now", "library", "search", "playlists", "room", "downloads", "preferences"].map(name => ({
+                    tag: name,
+                    button: name
+                }));
+    }
+
+    function test_reselectingTheCurrentPageKeepsItSelected(data) {
+        loadSyntheticQueue();
+        fakeProfile.needsSetup = false;
+        shell.profile = fakeProfile;
+        mountNavigationBackends();
+        const button = findChild(shell, data.button);
+        verify(button);
+        mouseClick(button);
+        tryVerify(() => button.checked);
+        // Choosing the page that is already open keeps it selected, by mouse and by keyboard.
+        mouseClick(button);
+        verify(button.checked, "a second click");
+        for (const key of [Qt.Key_Space, Qt.Key_Return]) {
+            button.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(key);
+            verify(button.checked, "key " + key);
+        }
+        verify(button.Accessible.checked);
+        verify(Qt.colorEqual(button.background.color, productContract.selectionColor), String(button.background.color));
+    }
+
     function test_sidebarFollowsTheApprovedOrder() {
         mountNavigationBackends();
         const viewport = findChild(shell, "navigation-viewport");
