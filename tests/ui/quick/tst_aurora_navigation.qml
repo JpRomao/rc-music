@@ -933,9 +933,11 @@ TestCase {
             tryVerify(() => !page.visible, 2000, entry.page + " leaves");
             menu.close();
             tryCompare(menu, "visible", false);
-            wait(0);
-            const item = shell.activeFocusItem;
-            verify(!item || (item.visible && !isInside(item, page)), entry.page + ": the focus is on " + focusName());
+            // The focus settles on a visible item outside the page that left; it is never left on nothing.
+            tryVerify(() => {
+                const settled = shell.activeFocusItem;
+                return settled !== null && settled.visible && !isInside(settled, page);
+            }, 2000, entry.page + ": the focus is on " + focusName());
         }
         fakePlaylists.selectedPlaylistId = "";
     }
