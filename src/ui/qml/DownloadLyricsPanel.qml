@@ -544,14 +544,15 @@ AuroraDialog {
         onChosen: index => {
             if (root.actionsCurrent && index >= 0 && index < root.recordingRows.length) {
                 root.selectedRecordingId = root.recordingRows[index].id;
-                root.selectedRecordingFormat = -1;
+                // A single format is chosen alone, as in the LRCLIB search; two or more wait for the person.
+                root.selectedRecordingFormat = root.selectedFormats.length === 1 ? 0 : -1;
             }
         }
     }
-    // No format is chosen until the person chooses one.
+    // The format, only when the recording has two or more; none is chosen until the person chooses one.
     RowLayout {
         width: parent ? parent.width : implicitWidth
-        visible: !root.pasteMode && root.recordingMode && root.selectedFormats.length > 0
+        visible: !root.pasteMode && root.recordingMode && root.selectedFormats.length > 1
         spacing: 12
 
         Text {

@@ -248,6 +248,7 @@ int ListeningRoomBinding::initialRoleId() const {
 }
 
 int ListeningRoomBinding::permissionCount() noexcept { return static_cast<int>(room_permission_count); }
+int ListeningRoomBinding::offeredPermissionCount() noexcept { return static_cast<int>(RoomPermission::AddYoutube); }
 
 int ListeningRoomBinding::permissions() const {
     if (role_ != GuestRole || !guest_ || guest_->state() != GuestRoomState::Joined)

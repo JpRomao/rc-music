@@ -406,7 +406,7 @@ São as únicas mudanças de comportamento aprovadas. Cada uma é uma fatia pró
    | Resultado do YouTube | nada (evita baixar sem querer) | Baixar · Abrir no YouTube |
 
    Os atalhos de hoje continuam: Alt+↑/↓ e Delete na fila. “Adicionar à playlist” a partir da Fila ficou de fora, porque seria uma função nova.
-6. **Confirmações da sala**: Expulsar, Expulsar e bloquear e Fechar sala pedem confirmação, com o diálogo de confirmação e o botão de perigo preenchido.
+6. **Confirmações da sala**: Expulsar, Expulsar e bloquear, Cancelar convite e Fechar sala pedem confirmação, com o diálogo de confirmação e o botão de perigo preenchido. Cancelar convite também encerra a sala, por isso entrou na lista (decisão do mantenedor, 2026-12-09). Nas janelas de cargo, a permissão reservada Adicionar do YouTube não aparece até existir, e Esc no nome do cargo desiste do nome digitado (decisão do mantenedor, 2026-12-09).
 7. **Retornos visíveis**: “Caminho copiado.”, “Diagnóstico copiado.”, “Apelido salvo.” e “Informações copiadas.” aparecem na tela, além de serem anunciados.
 8. **Ações movidas, não removidas**:
    - ±5 s saem do player (continuam em ←/→ e na barra);

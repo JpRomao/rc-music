@@ -1158,6 +1158,65 @@ TestCase {
         compare(formats.currentIndex, -1);
         verify(!preview.visible);
     }
+    // Plano 12, pergunta 7: a recording with a single format chooses it alone, as the LRCLIB search does.
+    function test_aRecordingWithOneFormatChoosesItAlone() {
+        const list = showRecordings([
+            {
+                id: "52",
+                title: "Same title",
+                artist: "Wanted artist",
+                album: "",
+                durationMs: 120000,
+                instrumental: false,
+                formats: [
+                    {
+                        label: "LRC",
+                        synchronized: true
+                    },
+                    {
+                        label: "Texto",
+                        synchronized: false
+                    }
+                ]
+            },
+            {
+                id: "53",
+                title: "Only one",
+                artist: "Wanted artist",
+                album: "",
+                durationMs: 120000,
+                instrumental: false,
+                formats: [
+                    {
+                        label: "Texto",
+                        synchronized: false
+                    }
+                ]
+            }
+        ]);
+        const formats = field("recording-formats");
+        const preview = field("preview");
+        const hint = field("recording-hint");
+        clickRow(list, 1);
+        compare(list.selectedKey, "53");
+        tryVerify(() => preview.visible);
+        compare(preview.text, "<b>Text 53 / 0</b>");
+        verify(!formats.visible, "one format leaves nothing to choose");
+        verify(!hint.visible);
+        // Two formats still wait for the person's choice.
+        clickRow(list, 0);
+        tryVerify(() => formats.visible);
+        compare(formats.currentIndex, -1);
+        verify(!preview.visible);
+        clickRow(list, 1);
+        tryVerify(() => preview.visible);
+        prepareVersion(0);
+        verify(field("save").enabled);
+        shell.panel.saveVersion();
+        compare(backend.recordingSaveCalls, 1);
+        compare(backend.submittedRecordingId, "53");
+        compare(backend.submittedIndex, 0);
+    }
     function verifyFitsTheWindow() {
         const panel = shell.panel;
         verify(waitForPolish(shell));

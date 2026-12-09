@@ -31,6 +31,7 @@ TestCase {
         property ListModel knownPeople: ListModel {}
         property int initialRoleId: 1
         readonly property int permissionCount: 7
+        readonly property int offeredPermissionCount: 6
         property int permissions: 0
         property bool canSkip: false
         property bool canPause: false
@@ -1072,8 +1073,21 @@ TestCase {
         compare(revoke.iconName, "prohibit");
         compare(revoke.text, "Cancelar convite");
         verify(inside(revoke, invite));
+        // It ends the room, so it asks first; Esc keeps the room and returns to the button.
         mouseClick(revoke);
+        compare(fakeRoom.calls, ["copy"], "nothing happens before the confirmation");
+        const confirmation = findChild(shell, "room-revoke-confirmation");
+        verify(confirmation, "room-revoke-confirmation");
+        tryCompare(confirmation, "opened", true);
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !confirmation.visible);
+        compare(fakeRoom.calls, ["copy"]);
+        tryVerify(() => revoke.activeFocus, 1000, "Esc returns to Cancelar convite");
+        mouseClick(revoke);
+        tryCompare(confirmation, "opened", true);
+        mouseClick(findItem(confirmation.contentItem, "room-revoke-confirmation-confirm"));
         compare(fakeRoom.calls, ["copy", "revoke"]);
+        tryVerify(() => !confirmation.visible);
 
         // An invite that lasts until the app closes cannot be cancelled.
         fakeRoom.untilRevoked = false;

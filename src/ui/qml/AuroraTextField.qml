@@ -23,6 +23,8 @@ ColumnLayout {
     readonly property real fieldRadius: large ? contract.radiusMedium : contract.radiusControl
 
     signal accepted
+    // Esc reaches the field before a dialog's Esc shortcut closes the dialog, so a form can give up the text first.
+    signal escapePressed
 
     activeFocusOnTab: false
     spacing: 4
@@ -50,6 +52,10 @@ ColumnLayout {
         Accessible.name: root.label
         Accessible.description: root.hasError ? root.errorText : ""
         onAccepted: root.accepted()
+        Keys.onShortcutOverride: event => {
+            if (event.key === Qt.Key_Escape)
+                root.escapePressed();
+        }
 
         background: Rectangle {
             objectName: "field-background"

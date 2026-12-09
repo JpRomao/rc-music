@@ -36,6 +36,7 @@ TestCase {
         readonly property int defaultListeners: 5
         property int initialRoleId: 1
         readonly property int permissionCount: 7
+        readonly property int offeredPermissionCount: 6
         property int permissions: 0
         property bool canSkip: false
         property bool canPause: false
@@ -198,6 +199,9 @@ TestCase {
             state = "idle";
         }
         function revoke() {
+            record("revoke");
+            role = 0;
+            state = "idle";
         }
         function copyLink() {
             return true;
@@ -452,7 +456,9 @@ TestCase {
         verify(dj.checked, "a click on the chosen role");
 
         // Every permission is a switch with its name and description in view, and says which role it belongs to.
-        for (let index = 0; index < 7; ++index) {
+        // Adicionar do YouTube does not exist yet, so the window does not offer it.
+        compare(findItem(dialog.contentItem, "room-role-permission-6"), null, "no reserved permission");
+        for (let index = 0; index < 6; ++index) {
             const box = inDialog(dialog, "room-role-permission-" + index);
             compare(box.Accessible.name, permissionNames[index] + " — cargo DJ");
             compare(box.Accessible.role, Accessible.CheckBox);
@@ -579,7 +585,8 @@ TestCase {
         compare(inDialog(dialog, "room-member-permissions-title").text, "Permissões de Lia");
 
         // Each permission: its name and description, and Como o cargo, Liberar or Negar for Lia, from today's overrides.
-        for (let index = 0; index < 7; ++index) {
+        compare(findItem(dialog.contentItem, "room-member-permission-6-label"), null, "no reserved permission");
+        for (let index = 0; index < 6; ++index) {
             compare(inDialog(dialog, "room-member-permission-" + index + "-label").text, permissionNames[index]);
             compare(inDialog(dialog, "room-member-permission-" + index + "-description").text, permissionDescriptions[index]);
             const choice = inDialog(dialog, "room-member-override-" + index);
@@ -791,7 +798,7 @@ TestCase {
                 button: "room-member-kick",
                 confirmation: "room-kick-confirmation",
                 question: "Expulsar Lia?",
-                consequence: "Lia sai da sala agora. Com o convite, pode pedir para entrar novamente.",
+                consequence: "Lia sai da sala agora. Com o convite, pode pedir para entrar novamente. O cargo e os ajustes dessa pessoa são esquecidos.",
                 confirmText: "Expulsar",
                 call: "kick:fp-lia"
             },
@@ -869,6 +876,93 @@ TestCase {
         verify(visibleChild("room-start").visible);
         verify(!findChild(shell, "room-host-more").visible);
         verify(!panel.blockingUiOpen);
+    }
+
+    function askToRevoke() {
+        const more = visibleChild("room-host-more");
+        const menu = findChild(shell, "room-host-menu");
+        verify(menu, "room-host-menu");
+        more.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryCompare(menu, "opened", true);
+        const revoke = menuItem(menu, "room-host-menu-revoke");
+        verify(revoke && revoke.visible, "room-host-menu-revoke");
+        const before = fakeRoom.calls;
+        mouseClick(revoke);
+        compare(fakeRoom.calls, before, "nothing happens before the confirmation");
+        tryVerify(() => !menu.visible);
+        const confirmation = findChild(shell, "room-revoke-confirmation");
+        verify(confirmation, "room-revoke-confirmation");
+        tryCompare(confirmation, "opened", true);
+        return confirmation;
+    }
+    // Plano 10, pergunta 3: Cancelar convite ends the room too, so it asks first, like Fechar sala….
+    function test_cancellingTheInviteAsksFirst() {
+        fakeRoom.untilRevoked = true;
+        createShell();
+        const panel = openPage();
+        let confirmation = askToRevoke();
+        verify(panel.blockingUiOpen);
+        compare(confirmation.title, "Cancelar o convite?");
+        compare(inDialog(confirmation, "confirm-consequence").text, "O link do convite deixa de funcionar e todas as pessoas saem da sala agora. A sua fila continua com você, sem as faixas que as pessoas enviaram do computador.");
+        const cancel = inDialog(confirmation, "room-revoke-confirmation-cancel");
+        tryVerify(() => cancel.activeFocus, 1000, "the keyboard opens on Cancelar");
+        compare(cancel.text, "Cancelar");
+        const confirm = inDialog(confirmation, "room-revoke-confirmation-confirm");
+        compare(confirm.text, "Cancelar convite");
+        compare(confirm.kind, AuroraButton.DangerFilled);
+        verify(confirm.enabled);
+        mouseClick(cancel);
+        tryVerify(() => !confirmation.visible);
+        compare(fakeRoom.calls, []);
+        compare(fakeRoom.role, 1);
+        tryVerify(() => visibleChild("room-host-more").activeFocus, 1000, "Cancelar returns to Mais ações");
+
+        confirmation = askToRevoke();
+        mouseClick(inDialog(confirmation, "room-revoke-confirmation-confirm"));
+        tryVerify(() => !confirmation.visible);
+        compare(fakeRoom.calls, ["revoke"]);
+        verify(visibleChild("room-start").visible);
+        tryVerify(() => findChild(testCase.shell, "room-create").activeFocus, 1000, "the start card after the room ends");
+        verify(!panel.blockingUiOpen);
+    }
+
+    // Plano 10, pergunta 7: Esc in the roles window gives up the name being typed; Enter still renames.
+    function test_escapeGivesUpTheRoleNameBeingTyped() {
+        createShell();
+        openPage();
+        tryVerify(() => findChild(testCase.shell, "room-copy-link").activeFocus);
+        tabTo("room-roles-edit");
+        keyClick(Qt.Key_Return);
+        const dialog = findChild(shell, "room-roles-dialog");
+        verify(dialog);
+        tryCompare(dialog, "opened", true);
+        let field = inDialog(dialog, "room-role-name");
+        tryCompare(field, "text", "Ouvinte");
+        field.forceActiveFocus(Qt.TabFocusReason);
+        field.selectAll();
+        for (const letter of "Plateia")
+            keyClick(letter);
+        compare(field.text, "Plateia");
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !dialog.visible);
+        compare(fakeRoom.calls.filter(call => call.startsWith("rename:")), [], "Esc keeps the old name");
+
+        const edit = visibleChild("room-roles-edit");
+        edit.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryCompare(dialog, "opened", true);
+        field = inDialog(dialog, "room-role-name");
+        tryCompare(field, "text", "Ouvinte");
+        field.forceActiveFocus(Qt.TabFocusReason);
+        field.selectAll();
+        for (const letter of "Plateia")
+            keyClick(letter);
+        keyClick(Qt.Key_Return);
+        compare(fakeRoom.calls.filter(call => call.startsWith("rename:")), ["rename:1:Plateia"], "Enter renames");
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !dialog.visible);
+        compare(fakeRoom.calls.filter(call => call.startsWith("rename:")), ["rename:1:Plateia"], "Esc after Enter renames nothing more");
     }
 
     // Foco 1: a confirmation follows its person by fingerprint and its room; a late answer calls nothing.

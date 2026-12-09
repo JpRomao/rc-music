@@ -48,6 +48,7 @@ PageSurface {
     readonly property int nextPopupKick: 2
     readonly property int nextPopupBlock: 3
     readonly property int nextPopupClose: 4
+    readonly property int nextPopupRevoke: 5
     property int nextPopup: nextPopupNone
     // The people with a ⋯, by fingerprint, as they were when the person's dialog or a confirmation opened: where the
     // keyboard goes when that person leaves.
@@ -66,7 +67,7 @@ PageSurface {
     readonly property real formWidth: compact ? Math.max(0, width - 2 * ringBleed) : 400
     // The privacy notice, the dialogs of a person and of the roles, the host menu and the three confirmations hold the
     // keyboard while open.
-    blockingUiOpen: privacyDialog.visible || memberDialog.visible || rolesDialog.visible || hostMenu.visible || kickConfirmation.visible || blockConfirmation.visible || closeConfirmation.visible
+    blockingUiOpen: privacyDialog.visible || memberDialog.visible || rolesDialog.visible || hostMenu.visible || kickConfirmation.visible || blockConfirmation.visible || closeConfirmation.visible || revokeConfirmation.visible
     // S11.2: a guest's view of the host's playlists visible to the room.
     readonly property var catalog: available && role === 2 ? room.catalog : null
     readonly property bool hasCatalog: !!catalog && catalog.count > 0
@@ -195,6 +196,13 @@ PageSurface {
         closeHostPopups();
     }
     // The host's menu, dialogs and confirmations: they close when the page does or when the room is no longer hosted.
+    // Cancelar convite, from Mais ações or from the invite card: it ends the room too, so it asks first.
+    function askToRevoke(askedFrom: Item) {
+        if (!available || role !== 1)
+            return;
+        revokeConfirmation.askedFrom = askedFrom;
+        revokeConfirmation.open();
+    }
     function closeHostPopups() {
         nextPopup = nextPopupNone;
         hostMenu.close();
@@ -203,6 +211,7 @@ PageSurface {
         kickConfirmation.close();
         blockConfirmation.close();
         closeConfirmation.close();
+        revokeConfirmation.close();
     }
     function rememberMemberOrder() {
         memberOrder = watchedMembers().filter(member => !member.isHost && !member.isSelf).map(member => member.fingerprint);
@@ -778,13 +787,14 @@ PageSurface {
                         color: root.contract.textSecondaryColor
                     }
                     AuroraButton {
+                        id: revokeButton
                         contract: root.contract
                         controlId: "room-revoke"
                         kind: AuroraButton.Quiet
                         iconName: "prohibit"
                         visible: root.available && root.room.untilRevoked
                         text: roomText.revoke
-                        onClicked: root.room.revoke()
+                        onClicked: root.askToRevoke(revokeButton)
                     }
                     AuroraFeedback {
                         objectName: "room-link-copied"
@@ -1352,6 +1362,8 @@ PageSurface {
                 root.openRolesDialog(hostMoreButton);
             else if (next === root.nextPopupClose)
                 closeConfirmation.open();
+            else if (next === root.nextPopupRevoke)
+                root.askToRevoke(hostMoreButton);
         }
 
         AuroraMenuItem {
@@ -1365,8 +1377,8 @@ PageSurface {
             objectName: "room-host-menu-separator"
             contract: root.contract
         }
-        // Cancelling the invite ends the room without asking: it sits with Fechar sala… in the danger group, never
-        // where the keyboard starts.
+        // Cancelling the invite ends the room too, so it asks first like Fechar sala…, with which it sits in the
+        // danger group, never where the keyboard starts.
         AuroraMenuItem {
             contract: root.contract
             controlId: "room-host-menu-revoke"
@@ -1376,10 +1388,7 @@ PageSurface {
             visible: root.available && root.role === 1 && root.room.untilRevoked
             enabled: visible
             height: visible ? implicitHeight : 0
-            onTriggered: {
-                if (root.available && root.role === 1)
-                    root.room.revoke();
-            }
+            onTriggered: root.nextPopup = root.nextPopupRevoke
         }
         AuroraMenuItem {
             contract: root.contract
@@ -1414,8 +1423,9 @@ PageSurface {
         onBlockRequested: root.nextPopup = root.nextPopupBlock
     }
 
-    // Comportamento novo 6: Expulsar, Expulsar e bloquear and Fechar sala ask first. A confirmation answers once, and
-    // only while it stands: armed when it opens, disarmed by any way it closes (fade-out included) and by the answer.
+    // Comportamento novo 6: Expulsar, Expulsar e bloquear, Cancelar convite and Fechar sala ask first. A confirmation
+    // answers once, and only while it stands: armed when it opens, disarmed by any way it closes (fade-out included)
+    // and by the answer.
     component RoomConfirmation: AuroraConfirmDialog {
         property bool armed: false
         contract: root.contract
@@ -1467,27 +1477,45 @@ PageSurface {
             root.pendingFocus = root.room.block(blockConfirmation.fingerprint) ? root.focusNextPerson : root.focusNone;
         }
     }
-    RoomConfirmation {
-        id: closeConfirmation
-        controlId: "room-close-confirmation"
-        question: roomText.closeRoomTitle
-        consequence: roomText.closeRoomAdvice
-        confirmText: roomText.close
+    // Ending the room. Confirmed: the start card, once the room is gone. Cancelled: back to the button that asked.
+    component EndRoomConfirmation: RoomConfirmation {
+        property Item askedFrom: hostMoreButton
         confirmEnabled: root.role === 1
-        onConfirmed: {
-            if (!closeConfirmation.takeAnswer() || !root.available || root.role !== 1)
-                return;
+        function takeEnding(): bool {
+            if (!takeAnswer() || !root.available || root.role !== 1)
+                return false;
             root.pendingFocus = root.focusStart;
-            root.room.closeRoom();
+            return true;
         }
-        // Confirmed: the start card, once the room is gone. Cancelled: back to Mais ações.
         onClosed: {
             const next = root.pendingFocus;
             root.pendingFocus = root.focusNone;
             if (root.role !== 1 || next === root.focusStart)
                 Qt.callLater(root.focusFirst);
             else
-                root.focusItem(hostMoreButton);
+                root.focusItem(askedFrom);
+        }
+    }
+    EndRoomConfirmation {
+        id: closeConfirmation
+        controlId: "room-close-confirmation"
+        question: roomText.closeRoomTitle
+        consequence: roomText.closeRoomAdvice
+        confirmText: roomText.close
+        onConfirmed: {
+            if (closeConfirmation.takeEnding())
+                root.room.closeRoom();
+        }
+    }
+    EndRoomConfirmation {
+        id: revokeConfirmation
+        controlId: "room-revoke-confirmation"
+        question: roomText.revokeTitle
+        consequence: roomText.revokeAdvice
+        confirmText: roomText.revoke
+        onConfirmed: {
+            if (revokeConfirmation.takeEnding())
+                root.room.revoke();
         }
     }
 

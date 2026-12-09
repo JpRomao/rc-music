@@ -144,6 +144,8 @@ class ListeningRoomBinding final : public QObject {
     Q_PROPERTY(QAbstractItemModel* knownPeople READ knownPeople CONSTANT)
     Q_PROPERTY(int initialRoleId READ initialRoleId NOTIFY changed)
     Q_PROPERTY(int permissionCount READ permissionCount CONSTANT)
+    // The permissions the role windows offer: all but the reserved Adicionar do YouTube, the last one.
+    Q_PROPERTY(int offeredPermissionCount READ offeredPermissionCount CONSTANT)
     // S10.1, guest: its permissions in the room's last state (bit i = RoomPermission i) and the room's
     // playback, for the transport and queue controls. All false outside a joined room.
     Q_PROPERTY(int permissions READ permissions NOTIFY changed)
@@ -196,6 +198,7 @@ class ListeningRoomBinding final : public QObject {
     [[nodiscard]] QAbstractItemModel* knownPeople() noexcept;
     [[nodiscard]] int initialRoleId() const;
     [[nodiscard]] static int permissionCount() noexcept;
+    [[nodiscard]] static int offeredPermissionCount() noexcept;
     [[nodiscard]] int permissions() const;
     [[nodiscard]] bool canSkip() const;
     [[nodiscard]] bool canPause() const;

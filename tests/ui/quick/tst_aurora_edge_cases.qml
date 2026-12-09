@@ -273,6 +273,7 @@ TestCase {
         property ListModel knownPeople: ListModel {}
         property int initialRoleId: 1
         readonly property int permissionCount: 7
+        readonly property int offeredPermissionCount: 6
         property int permissions: 0
         property bool canSkip: false
         property bool canPause: false

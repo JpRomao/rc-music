@@ -842,14 +842,17 @@ Os textos abaixo são novos. Cada um vira uma propriedade nova no catálogo indi
 | elemento | texto visível | nome acessível / descrição | observação |
 |---|---|---|---|
 | Expulsar: título | Expulsar %1? | — | |
-| Expulsar: corpo | %1 sai da sala agora. Com o convite, pode pedir para entrar novamente. | — | Confirme se uma pessoa expulsa precisa de aprovação para voltar. |
+| Expulsar: corpo | %1 sai da sala agora. Com o convite, pode pedir para entrar novamente. O cargo e os ajustes dessa pessoa são esquecidos. | — | A última frase entrou (decisão do mantenedor, 2026-12-09); “dessa pessoa” no lugar de “dela” porque o apelido pode ser de qualquer pessoa. |
 | Expulsar: botão | Expulsar | — | |
 | Expulsar e bloquear: título | Expulsar e bloquear %1? | — | |
 | Expulsar e bloquear: corpo | %1 sai da sala e não consegue mais entrar nas suas salas. Você pode desbloquear depois em Pessoas conhecidas. | — | O bloqueio fica salvo em `room-roles.json` e vale para salas futuras. |
 | Expulsar e bloquear: botão | Expulsar e bloquear | — | |
 | Fechar sala: título | Fechar a sala? | — | |
-| Fechar sala: corpo | Todas as pessoas saem da sala agora. O que está tocando continua com você. | — | Confirme se o anfitrião continua tocando depois de fechar. Se não continuar, use "A reprodução para para todos." |
+| Fechar sala: corpo | Todas as pessoas saem da sala agora. A sua fila continua com você, sem as faixas que as pessoas enviaram do computador. | — | O texto em uso diz o que sai da fila (decisão do mantenedor, 2026-12-09). |
 | Fechar sala: botão | Fechar sala | — | |
+| Cancelar convite: título | Cancelar o convite? | — | Nova confirmação (decisão do mantenedor, 2026-12-09). |
+| Cancelar convite: corpo | O link do convite deixa de funcionar e todas as pessoas saem da sala agora. A sua fila continua com você, sem as faixas que as pessoas enviaram do computador. | — | |
+| Cancelar convite: botão | Cancelar convite | — | |
 | switch de 3 estados por permissão | Como o cargo / Liberar / Negar | "%1 (%2)", com a permissão e a pessoa, e o estado como valor | Mantenha os três textos. O nome acessível segue `RoomText.qml:92` proposto. |
 | permissões (rótulos) | Pular · Pausar · Adicionar faixas das playlists · Adicionar playlists inteiras · Editar fila · Enviar faixas do computador · Adicionar do YouTube | descrições: "Próxima, anterior e mudar a posição" · "Pausar e continuar" · "Faixas das playlists visíveis para a sala" · "Uma playlist visível inteira" · "Remover e reordenar" · "Enviar arquivos seus para o anfitrião" · "Reservado" | As descrições seguem `docs/superpowers/specs/2026-11-17-listening-room-design.md:198-206`. |
 | janela Cargos | título: Cargos da sala · botão que abre: Editar cargos… | — | |

@@ -147,7 +147,8 @@ AuroraDialog {
         }
 
         Repeater {
-            model: dialog.available ? dialog.room.permissionCount : 0
+            // Only the permissions that exist: Adicionar do YouTube stays reserved.
+            model: dialog.available ? dialog.room.offeredPermissionCount : 0
             delegate: ColumnLayout {
                 id: permissionRow
                 required property int index

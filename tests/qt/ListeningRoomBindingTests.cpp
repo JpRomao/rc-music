@@ -279,6 +279,13 @@ class ListeningRoomBindingTests final : public QObject {
         QCOMPARE(f.network_loads, 0);
     }
 
+    // The role windows offer every permission but the reserved Adicionar do YouTube, the last one, until it exists.
+    void theRoleWindowsOfferOnlyThePermissionsThatExist() {
+        QCOMPARE(ListeningRoomBinding::permissionCount(), 7);
+        QCOMPARE(ListeningRoomBinding::offeredPermissionCount(), 6);
+        QCOMPARE(ListeningRoomBinding::offeredPermissionCount(), static_cast<int>(RoomPermission::AddYoutube));
+    }
+
     void openRoomAcceptsOneToTenListeners() {
         Fixture f;
         auto binding = f.make();

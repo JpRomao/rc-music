@@ -281,6 +281,8 @@ AuroraDialog {
                     text: dialog.selectedName
                     maximumLength: 64
                     onAccepted: dialog.commitName()
+                    // Esc gives up the name being typed: the dialog closes without renaming the role.
+                    onEscapePressed: nameField.text = Qt.binding(() => dialog.selectedName)
                 }
                 Connections {
                     target: nameField.input
@@ -289,7 +291,8 @@ AuroraDialog {
                     }
                 }
                 Repeater {
-                    model: dialog.available ? dialog.room.permissionCount : 0
+                    // Only the permissions that exist: Adicionar do YouTube stays reserved.
+                    model: dialog.available ? dialog.room.offeredPermissionCount : 0
                     delegate: RowLayout {
                         id: permissionRow
                         required property int index
