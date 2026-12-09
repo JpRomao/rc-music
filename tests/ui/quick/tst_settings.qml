@@ -440,6 +440,23 @@ TestCase {
         compare(findChild(header, "page-title").text, "Configurações");
         compare(findChild(header, "page-description").text, "Aparência, reprodução, downloads e perfil.");
     }
+    function test_reselectingTheCurrentTabKeepsItSelected() {
+        const panel = openSettings(localShellComponent);
+        const playback = findChild(panel, "preferences-playback");
+        mouseClick(playback);
+        tryCompare(panel, "section", 1);
+        verify(playback.checked);
+        // Choosing the open section again keeps its tab selected, by mouse and by keyboard.
+        mouseClick(playback);
+        verify(playback.checked, "a second click");
+        for (const key of [Qt.Key_Space, Qt.Key_Return]) {
+            playback.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(key);
+            verify(playback.checked, "key " + key);
+        }
+        compare(panel.section, 1);
+    }
+
     function test_tabColumnMovesBetweenSectionsAndKeepsFocus() {
         const panel = openSettings(localShellComponent);
         const general = findChild(panel, "preferences-general");

@@ -445,6 +445,11 @@ TestCase {
         tryCompare(field, "text", "DJ");
         verify(dj.checked);
         compare(inDialog(dialog, "room-role-name-label").text, "Nome do cargo DJ");
+        // Choosing DJ again keeps it chosen, by keyboard and by mouse.
+        keyClick(Qt.Key_Space);
+        verify(dj.checked, "a second Space");
+        mouseClick(dj);
+        verify(dj.checked, "a click on the chosen role");
 
         // Every permission is a switch with its name and description in view, and says which role it belongs to.
         for (let index = 0; index < 7; ++index) {
