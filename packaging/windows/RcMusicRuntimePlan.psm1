@@ -341,6 +341,29 @@ function Get-RcMusicDesktopBuildConfiguration {
     }
 }
 
+function Select-RcMusicQmlRuntimeImports {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]] $Imports,
+        [Parameter(Mandatory)][string] $ApplicationQmlSource
+    )
+
+    $applicationRoot = (Get-RcMusicRuntimeAbsolutePath $ApplicationQmlSource) + [IO.Path]::DirectorySeparatorChar
+    foreach ($import in $Imports) {
+        $type = if ($import.PSObject.Properties['type']) { [string]$import.type } else { '' }
+        $path = if ($import.PSObject.Properties['path']) { [string]$import.path } else { '' }
+        # Application-local scripts are compiled into MusicPlayer.M0, which is embedded in the exe.
+        if ($type -ceq 'javascript' -and [IO.Path]::IsPathFullyQualified($path) -and
+            [IO.Path]::GetFullPath($path).StartsWith($applicationRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            continue
+        }
+        if ($type -cne 'module' -or [string]::IsNullOrEmpty($path)) { throw 'Unresolved QML import' }
+        # The application module is linked statically and already embedded in the exe.
+        if ($import.name -ceq 'MusicPlayer.M0') { continue }
+        $import
+    }
+}
+
 function Get-RcMusicSourceSnapshot {
     [CmdletBinding()]
     param(
@@ -378,4 +401,5 @@ function Get-RcMusicSourceSnapshot {
     return [pscustomobject]@{ commit = [string]$head[0]; input_paths = $inputPaths }
 }
 
-Export-ModuleMember -Function New-RcMusicRuntimePlan, Copy-RcMusicRuntimePlan, Get-RcMusicSourceSnapshot, Get-RcMusicDesktopBuildConfiguration
+Export-ModuleMember -Function New-RcMusicRuntimePlan, Copy-RcMusicRuntimePlan, Get-RcMusicSourceSnapshot, Get-RcMusicDesktopBuildConfiguration,
+    Select-RcMusicQmlRuntimeImports

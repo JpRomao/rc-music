@@ -259,10 +259,7 @@ Add-RuntimeFile (Join-Path $multimedia 'plugins/multimedia/ffmpegmediaplugin.dll
 # Direct3D shader compiler is supplied by the already provisioned Qt toolchain,
 # never copied from the host Windows SDK/System32. It is loaded dynamically.
 Add-RuntimeFile (Join-Path $qt 'd3dcompiler_47.dll') 'd3dcompiler_47.dll'
-foreach ($module in $modules) {
-    if ($module.type -cne 'module' -or -not $module.PSObject.Properties['path']) { throw 'Unresolved QML import' }
-    # The application module is linked statically and already embedded in the exe.
-    if ($module.name -ceq 'MusicPlayer.M0') { continue }
+foreach ($module in @(Select-RcMusicQmlRuntimeImports -Imports $modules -ApplicationQmlSource $configuration.qml_source)) {
     $modulePath = [IO.Path]::GetFullPath($module.path)
     $qmlRoot = Join-Path $qt 'qml/'
     if (-not $modulePath.StartsWith($qmlRoot, [StringComparison]::OrdinalIgnoreCase)) { throw 'Unexpected QML import source' }

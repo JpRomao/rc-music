@@ -702,6 +702,26 @@ try {
             }
         }
     }
+    Test-Case 'QML import selection skips application scripts and rejects every other unresolved import' {
+        $appQml = Join-Path $testRoot 'qml imports/source/src/ui/qml'
+        $imports = @(
+            [pscustomobject]@{ name = 'QtQuick'; type = 'module'; path = (Join-Path $testRoot 'qml imports/Qt SDK/qml/QtQuick') },
+            [pscustomobject]@{ name = 'MusicPlayer.M0'; type = 'module'; path = (Join-Path $testRoot 'qml imports/build/qml/MusicPlayer/M0') },
+            [pscustomobject]@{ name = 'LyricsRecordingRows.js'; type = 'javascript'
+                path = (Join-Path $appQml 'LyricsRecordingRows.js').Replace('\', '/') })
+        $selected = @(Select-RcMusicQmlRuntimeImports -Imports $imports -ApplicationQmlSource $appQml)
+        Assert-Equal $selected.Count 1
+        Assert-Equal $selected[0].name 'QtQuick'
+        foreach ($unresolved in @(
+                [pscustomobject]@{ name = 'Sibling.js'; type = 'javascript'; path = (Join-Path $testRoot 'qml imports/source/src/ui/qml-other/Sibling.js') },
+                [pscustomobject]@{ name = 'Escape.js'; type = 'javascript'; path = (Join-Path $appQml '../Escape.js') },
+                [pscustomobject]@{ name = 'NoPath.js'; type = 'javascript' },
+                [pscustomobject]@{ name = 'Missing'; type = 'module' },
+                [pscustomobject]@{ name = 'Directory'; type = 'directory'; path = $appQml })) {
+            Assert-Rejected { Select-RcMusicQmlRuntimeImports -Imports @($unresolved) -ApplicationQmlSource $appQml } `
+                '^Unresolved QML import$'
+        }
+    }
     Test-Case 'exported product module exposes all APIs and copies bytes without experiments or caller CWD' {
         $s = New-Scenario
         $export = Join-Path $s.Base 'exported product 日本'
@@ -716,7 +736,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if (Test-Path -LiteralPath (Join-Path $Root 'experiments')) { throw 'Unexpected historical directory' }
 $loaded = Import-Module -Name $Module -PassThru -Force
-$expected = @('Copy-RcMusicRuntimePlan', 'Get-RcMusicDesktopBuildConfiguration', 'Get-RcMusicSourceSnapshot', 'New-RcMusicRuntimePlan')
+$expected = @('Copy-RcMusicRuntimePlan', 'Get-RcMusicDesktopBuildConfiguration', 'Get-RcMusicSourceSnapshot', 'New-RcMusicRuntimePlan',
+    'Select-RcMusicQmlRuntimeImports')
 if ((@($loaded.ExportedFunctions.Keys | Sort-Object) -join '|') -cne ($expected -join '|')) { throw 'Incorrect exported API' }
 if ([IO.Path]::GetFullPath($loaded.Path) -cne [IO.Path]::GetFullPath($Module)) { throw 'Imported a module outside the export' }
 $source = Join-Path $Root 'source.bin'
