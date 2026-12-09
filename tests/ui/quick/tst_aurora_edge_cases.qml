@@ -376,6 +376,64 @@ TestCase {
         }
     }
 
+    // A lyrics source with ten synced verses, for the lyrics drawer of the final captures.
+    QtObject {
+        id: captureLyrics
+        property string title: "Maré de Vidro"
+        property string artist: "Lia Campos"
+        property string album: "Depois da Chuva"
+        property int durationMs: 217000
+        property string statusText: "Letra sincronizada"
+        property string currentLine: "Maré de vidro, leva devagar"
+        property string previousLine: "Em que o céu se acende e some"
+        property string nextLine: "O que eu não soube te dizer"
+        property string plainText: ""
+        property bool hasSyncedLyrics: true
+        property bool busy: false
+        property bool canSearch: true
+        property bool lyricsCopyProtected: false
+        property bool lyricFindConfigured: false
+        property var variants: []
+        property bool variantsReady: true
+        property bool variantsCanEdit: true
+        property bool variantsBusy: false
+        property string variantsStatusText: ""
+        property bool variantsCanRetrySave: false
+        property bool variantsHasPendingChange: false
+        property string selectedVariantId: ""
+        property var readerVerses: ["A maré trouxe o vidro de volta", "E a areia guardou o teu nome", "Eu contei as ondas até a hora", "Em que o céu se acende e some", "Maré de vidro, leva devagar", "O que eu não soube te dizer", "Se a luz voltar pelo mar", "Eu ainda vou estar aqui pra ver", "A cidade dorme na janela", "E o rádio insiste na canção"].map((text, index) => ({
+                    text: text,
+                    timeMs: index * 20000
+                }))
+        property int activeReaderVerse: 4
+        property string romajiSourceRevision: ""
+        property string romajiStatusText: ""
+        property bool canGenerateRomaji: false
+        property string lyricsAttribution: ""
+        property bool recordingSearchBusy: false
+        property string recordingSearchStatus: ""
+        property string recordingSearchRevision: ""
+        property var recordingCandidates: []
+        property bool canSaveRecording: false
+        signal romajiDraftReady(string token, string content)
+        function generateRomaji() {
+            return "";
+        }
+        function discardRomaji(token) {
+        }
+        function searchRecordings(title, artist, album, duration) {
+            return true;
+        }
+        function previewRecording(index, format, revision) {
+            return "";
+        }
+        function useRecording(index, format, revision) {
+            return false;
+        }
+        function cancelRecordingSearch() {
+        }
+    }
+
     Component {
         id: shellComponent
         Main {
@@ -673,6 +731,152 @@ TestCase {
                 foreign.push(describe(item) + " \"" + item.text + "\" " + item.color);
         }, false);
         compare(foreign, [], "texts painted outside the contract colors");
+    }
+
+    // Final captures (slice 14, task 11): evidence for visual review, saved only when RC_MUSIC_UI_ARTIFACT_DIR is set.
+    // 1440x900 and 720x520 in the three themes; with QT_SCALE_FACTOR=2 only the light 720x520 row is captured, with
+    // the suffix -scale2. The names are <scene>-<width>-<theme>[-scale2].png.
+    readonly property var captureScenes: ["home", "library", "search", "playlists", "activity", "room", "room-requests", "settings", "profile", "queue", "lyrics", "track-menu", "dialog", "close-notice"]
+    function test_finalCaptures_data() {
+        const requested = driver.environmentValue("QT_SCALE_FACTOR");
+        const scaled = requested.length > 0 && Number(requested) !== 1;
+        const found = [];
+        for (const scene of captureScenes) {
+            for (const width of [1440, 720]) {
+                for (const theme of ["light", "dark", "high-contrast"]) {
+                    if (scaled && (width !== 720 || theme !== "light"))
+                        continue;
+                    // The high contrast room requests are asked for by name; the other themes capture them too.
+                    found.push({
+                        tag: scene + "-" + width + "-" + theme + (scaled ? "-scale2" : ""),
+                        scene: scene,
+                        width: width,
+                        height: width === 1440 ? 900 : 520,
+                        theme: theme,
+                        suffix: scaled ? "-scale2" : ""
+                    });
+                }
+            }
+        }
+        return found;
+    }
+    function fillHostRoom() {
+        fakeRoom.role = 1;
+        fakeRoom.state = "open";
+        fakeRoom.inviteLink = "https://sala.example/r#convite";
+        fakeRoom.untilRevoked = true;
+        const people = [["Joao", true, true], ["Lia", false, false], ["Ana", false, false]];
+        for (const person of people) {
+            fakeRoom.members.append({
+                fingerprint: "fp-" + person[0],
+                nickname: person[0],
+                avatarSource: "qrc:/rc_music/avatars/avatar-03.svg",
+                isHost: person[1],
+                isSelf: person[2],
+                hasSyncDrift: person[0] === "Lia",
+                syncDriftMs: person[0] === "Lia" ? 35 : 0
+            });
+        }
+        fakeRoom.roles.append({
+            roleId: 1,
+            name: "Ouvinte",
+            permissions: 0,
+            initial: true,
+            holders: 2
+        });
+        fakeRoom.pendingRequests.append({
+            fingerprint: "fp-Bia",
+            nickname: "Bia",
+            avatarSource: "qrc:/rc_music/avatars/avatar-05.svg",
+            isHost: false,
+            isSelf: false
+        });
+    }
+    function resetRoom() {
+        fakeRoom.role = 0;
+        fakeRoom.state = "idle";
+        fakeRoom.inviteLink = "";
+        fakeRoom.members.clear();
+        fakeRoom.roles.clear();
+        fakeRoom.pendingRequests.clear();
+    }
+    function test_finalCaptures(data) {
+        const pageEntry = pages.find(entry => entry.page === data.scene || (data.scene === "room-requests" && entry.page === "room") || (data.scene === "activity" && entry.page === "activity"));
+        shell.width = data.width;
+        shell.height = data.height;
+        tryCompare(shell.contentItem, "width", data.width);
+        tryCompare(shell.contentItem, "height", data.height);
+        if (data.scene === "room-requests")
+            fillHostRoom();
+        if (pageEntry) {
+            showPage({
+                theme: data.theme,
+                open: pageEntry.open,
+                panel: pageEntry.panel
+            });
+        } else {
+            showPage({
+                theme: data.theme,
+                open: "",
+                panel: "state-layer"
+            });
+            if (data.scene === "lyrics")
+                shell.lyrics = captureLyrics;
+            if (data.scene === "queue" || data.scene === "track-menu" || data.scene === "dialog") {
+                shell.setQueueOpen(true);
+                const drawer = findChild(shell, "queue-panel");
+                tryVerify(() => drawer.visible);
+                const list = findChild(drawer, "queue-list");
+                tryVerify(() => list.itemAtIndex(0) !== null);
+                if (data.scene === "track-menu") {
+                    list.currentIndex = 0;
+                    list.forceActiveFocus(Qt.TabFocusReason);
+                    tryCompare(list, "activeFocus", true);
+                    keyClick(Qt.Key_Menu);
+                    tryCompare(findChild(shell, "queue-row-menu"), "opened", true);
+                } else if (data.scene === "dialog") {
+                    const clear = findChild(drawer, "queue-clear");
+                    tryVerify(() => clear.visible && clear.enabled);
+                    clear.Accessible.pressAction();
+                    tryCompare(findChild(shell, "queue-clear-confirmation"), "opened", true);
+                }
+            } else if (data.scene === "lyrics") {
+                const button = findChild(shell, "player-lyrics");
+                tryVerify(() => button.enabled);
+                mouseClick(button);
+                tryCompare(findChild(shell, "lyrics-reader"), "opened", true);
+                tryVerify(() => findChild(shell, "lyrics-drawer").visible);
+            } else if (data.scene === "close-notice") {
+                driver.setTrayAvailable(true);
+                presenter.cancelWindowNotice();
+                presenter.setTrayNoticeEnabled(true);
+                shell.close();
+                tryCompare(presenter, "windowNotice", PlayerPresenter.TrayCloseNotice);
+                tryCompare(findChild(shell, "window-notice"), "opened", true);
+            }
+        }
+        verify(waitForPolish(shell));
+        Support.capturesSettled(testCase, shell.contentItem);
+        shell.update();
+        verify(waitForRendering(shell.contentItem));
+        const ratio = shell.devicePixelRatio;
+        const artifact = driver.artifactPath(data.scene + "-" + data.width + "-" + data.theme + data.suffix + ".png");
+        if (ratio === 1) {
+            const image = grabImage(shell.contentItem);
+            compare(image.width, data.width);
+            compare(image.height, data.height);
+            if (artifact.length > 0)
+                image.save(artifact);
+        } else {
+            // The item grab is in logical pixels: the window grab has the device pixels, to see how icons are drawn.
+            if (artifact.length > 0) {
+                const size = driver.saveWindowGrab(shell, artifact);
+                compare(size.width, data.width * ratio);
+                compare(size.height, data.height * ratio);
+            }
+        }
+        resetRoom();
+        presenter.cancelWindowNotice();
     }
 
     function test_scaleEntryRunsAtRequestedRatio() {

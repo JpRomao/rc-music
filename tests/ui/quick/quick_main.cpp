@@ -31,6 +31,7 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickImageProvider>
+#include <QQuickWindow>
 #include <QQuickStyle>
 #include <QStringList>
 #include <QTimer>
@@ -564,6 +565,13 @@ class ScenarioDriver final : public QObject {
         if (root.isEmpty() || QFileInfo{name}.fileName() != name)
             return {};
         return QDir{root}.filePath(name);
+    }
+    // Saves the window as the screen shows it, in device pixels (the item grabs are in logical pixels).
+    Q_INVOKABLE QSize saveWindowGrab(QQuickWindow* window, const QString& path) const {
+        if (window == nullptr || path.isEmpty())
+            return {};
+        const QImage image = window->grabWindow();
+        return image.save(path) ? image.size() : QSize{};
     }
     Q_INVOKABLE void deferLocalAudioSelection(const bool deferred) { local_files_picker_.deferred = deferred; }
     Q_INVOKABLE int localAudioSelectionCount() const noexcept { return local_files_picker_.requests; }
