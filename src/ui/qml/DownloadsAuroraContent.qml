@@ -265,9 +265,9 @@ ColumnLayout {
             root.panel.revealFocusedItem(jobsListView.currentItem);
     }
     // The card a screen away (direction 1 down, -1 up): the farthest one whose top is within a screen of the current
-    // card's top. The distance is measured between tops, as the view lays the cards out; "one screen" is this definition,
-    // not an exact undo (PageUp measures from the card it lands on). A card not created yet counts as tall as the current
-    // one; the move is at least one.
+    // card's top. The distance is measured between tops, as the view lays the cards out; a screen is this definition,
+    // not an exact undo (PageUp measures from the card it lands on). A card not created yet counts as tall as the
+    // current one; the move is at least one.
     function pageTarget(direction: int): int {
         const current = jobsListView.currentIndex;
         const card = jobsListView.currentItem;
