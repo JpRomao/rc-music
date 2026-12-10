@@ -1,5 +1,6 @@
 #include "OnlineSearchBinding.hpp"
 #include "adapters/YoutubeLinks.hpp"
+#include "adapters/YoutubeTrackName.hpp"
 
 #include <QDesktopServices>
 #include <QElapsedTimer>
@@ -41,6 +42,25 @@ std::string boundedText(std::string text) {
     text.resize(end);
     return text;
 }
+std::string formText(const QString& text) { return boundedText(text.simplified().toStdString()); }
+// The name the download composes by itself travels as no name at all.
+std::string formFileName(const QString& text, const std::string& music, const std::string& artist) {
+    auto name = text.simplified();
+    if (name.endsWith(QStringLiteral(".mp3"), Qt::CaseInsensitive))
+        name = name.chopped(4).trimmed();
+    auto result = formText(name);
+    return result == music + " - " + artist ? std::string{} : result;
+}
+YoutubeTrackName suggestionFor(const OnlineSearchResult& result) {
+    return youtubeTrackName(QString::fromStdString(result.title), QString::fromStdString(result.channel));
+}
+YoutubeAudioItem suggestedItem(const OnlineSearchResult& result, const std::string& lyrics_page) {
+    const auto name = suggestionFor(result);
+    return {.video_id = result.video_id,
+            .title = formText(name.music),
+            .artist = formText(name.artist),
+            .lyrics_page = lyrics_page};
+}
 } // namespace
 
 struct OnlineSearchBinding::Impl final {
@@ -53,6 +73,7 @@ struct OnlineSearchBinding::Impl final {
         std::string id;
         std::vector<std::string> video_ids;
         QString title;
+        QString playlist_id;
         QElapsedTimer started;
     };
     std::unique_ptr<OnlineSearch> search;
@@ -213,8 +234,7 @@ bool OnlineSearchBinding::downloadAll() {
     for (const auto& row : state.rows) {
         if (row.requested)
             continue;
-        request.items.push_back(
-            {.video_id = row.result.video_id, .title = boundedText(row.result.title), .lyrics_page = row.lyrics_page});
+        request.items.push_back(suggestedItem(row.result, row.lyrics_page));
         ids.push_back(row.result.video_id);
     }
     const auto count = static_cast<int>(ids.size());
@@ -254,21 +274,36 @@ void OnlineSearchBinding::cancel() {
         impl_->search->cancel();
 }
 
-bool OnlineSearchBinding::download(const QString& video_id) {
+QVariantMap OnlineSearchBinding::downloadSuggestion(const QString& video_id) const {
+    const auto* row = impl_->row(video_id.toStdString());
+    if (!row)
+        return {};
+    const auto name = suggestionFor(row->result);
+    return {{QStringLiteral("music"), name.music}, {QStringLiteral("artist"), name.artist}};
+}
+
+bool OnlineSearchBinding::download(const QString& video_id, const QString& music, const QString& artist,
+                                   const QString& file_name, const QString& playlist_id) {
     auto& state = *impl_;
     auto* row = available() && !state.admission ? state.row(video_id.toStdString()) : nullptr;
-    if (!row || row->requested)
+    auto title = formText(music), performer = formText(artist);
+    if (!row || row->requested || title.empty() || performer.empty())
         return false;
+    auto file = formFileName(file_name, title, performer);
+    const auto announced = QString::fromStdString(title);
     YoutubeAudioRequest request{.request_id = QUuid::createUuid().toString(QUuid::WithoutBraces).toStdString()};
-    request.items.push_back(
-        {.video_id = row->result.video_id, .title = boundedText(row->result.title), .lyrics_page = row->lyrics_page});
-    return admit(request, {row->result.video_id}, QString::fromStdString(row->result.title));
+    request.items.push_back({.video_id = row->result.video_id,
+                             .title = std::move(title),
+                             .artist = std::move(performer),
+                             .lyrics_page = row->lyrics_page,
+                             .file_name = std::move(file)});
+    return admit(request, {row->result.video_id}, announced, playlist_id);
 }
 
 bool OnlineSearchBinding::admit(const YoutubeAudioRequest& request, std::vector<std::string> video_ids,
-                                const QString& title) {
+                                const QString& title, const QString& playlist_id) {
     auto& state = *impl_;
-    state.admission = Impl::Admission{request.request_id, std::move(video_ids), title, {}};
+    state.admission = Impl::Admission{request.request_id, std::move(video_ids), title, playlist_id, {}};
     state.admission->started.start();
     const QPointer<OnlineSearchBinding> guard{this};
     DownloadAdmissionResult decision{.state = DownloadAdmissionState::Completed};
@@ -392,6 +427,11 @@ void OnlineSearchBinding::finishAdmission(const DownloadSubmissionResult& result
         state.status = tr("Não foi possível confirmar o pedido. Confira a Atividade antes de tentar novamente.");
     }
     state.updateTimer();
-    emit changed();
+    const QPointer<OnlineSearchBinding> guard{this};
+    if (accepted && !admission.playlist_id.isEmpty())
+        for (const auto& job : result.job_ids)
+            emit downloadAccepted(QString::fromStdString(job), admission.playlist_id);
+    if (guard)
+        emit changed();
 }
 } // namespace music_player::m0

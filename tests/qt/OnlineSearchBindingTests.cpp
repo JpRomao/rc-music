@@ -73,6 +73,13 @@ struct Harness final {
     FakeSubmission submission;
     OnlineSearchBinding binding;
     Harness() { binding.setBackend(std::make_unique<FakeSearch>(state), &submission); }
+    // The form as it opens: what the binding suggests, with an artist where the video has no channel.
+    bool download(const QString& id) {
+        const auto form = binding.downloadSuggestion(id);
+        const auto artist = form.value("artist").toString();
+        return binding.download(id, form.value("music").toString(),
+                                artist.isEmpty() ? QStringLiteral("Lia Campos") : artist, {}, {});
+    }
     void complete(OnlineSearchOutcome outcome) {
         state.outcome = std::move(outcome);
         QTRY_VERIFY_WITH_TIMEOUT(!binding.busy(), 2000);
@@ -96,7 +103,7 @@ class OnlineSearchBindingTests final : public QObject {
         OnlineSearchBinding binding;
         QVERIFY(!binding.available());
         QVERIFY(!binding.search(QStringLiteral("lia")));
-        QVERIFY(!binding.download(QString::fromStdString(first)));
+        QVERIFY(!binding.download(QString::fromStdString(first), QStringLiteral("Mar"), QStringLiteral("Lia"), {}, {}));
         QVERIFY(!binding.statusText().isEmpty());
     }
     void searchingPublishesTypedResults() {
@@ -177,9 +184,9 @@ class OnlineSearchBindingTests final : public QObject {
         Harness h;
         QVERIFY(h.binding.search(QStringLiteral("lia")));
         h.complete(found(1));
-        QVERIFY(!h.binding.download(QStringLiteral("notListed01")));
+        QVERIFY(!h.download(QStringLiteral("notListed01")));
         QVERIFY(h.submission.requests.empty());
-        QVERIFY(h.binding.download(QString::fromStdString(first)));
+        QVERIFY(h.download(QString::fromStdString(first)));
         QCOMPARE(h.submission.requests.size(), std::size_t{1});
         const auto& request = h.submission.requests.front();
         QVERIFY(!QUuid::fromString(QString::fromStdString(request.request_id)).isNull());
@@ -187,22 +194,95 @@ class OnlineSearchBindingTests final : public QObject {
         QCOMPARE(request.items.size(), std::size_t{1});
         QCOMPARE(request.items.front().video_id, first);
         QCOMPARE(request.items.front().title, std::string{"Canção do Mar"});
-        // A channel is not an artist; the download keeps its own metadata.
-        QVERIFY(request.items.front().artist.empty());
+        // Without a dash in the title, the channel is the artist.
+        QCOMPARE(request.items.front().artist, std::string{"Lia Campos"});
+        // The file name is the default one, which the download composes itself.
+        QVERIFY(request.items.front().file_name.empty());
         QVERIFY(at(h.binding, 0).value("requested").toBool());
         QVERIFY(!at(h.binding, 1).value("requested").toBool());
         QVERIFY(h.binding.statusText().contains(QStringLiteral("Canção do Mar")));
-        QVERIFY(!h.binding.download(QString::fromStdString(first)));
+        QVERIFY(!h.download(QString::fromStdString(first)));
         QCOMPARE(h.submission.requests.size(), std::size_t{1});
+    }
+    void theSuggestionComesFromTheTitleAndTheChannel() {
+        Harness h;
+        QVERIFY(h.binding.search(QStringLiteral("lia")));
+        h.complete({.ticket = 1, .results = {{first, "Lia Campos - Mar (Official Video)", "Selo X", 217}}});
+        const auto form = h.binding.downloadSuggestion(QString::fromStdString(first));
+        QCOMPARE(form.value("music").toString(), QStringLiteral("Mar"));
+        QCOMPARE(form.value("artist").toString(), QStringLiteral("Lia Campos"));
+        QVERIFY(h.binding.downloadSuggestion(QStringLiteral("notListed01")).isEmpty());
+    }
+    void theFormValuesGoInTheRequest() {
+        Harness h;
+        QVERIFY(h.binding.search(QStringLiteral("lia")));
+        h.complete(found(1));
+        QVERIFY(h.binding.download(QString::fromStdString(first), QStringLiteral("  O  Mar "), QStringLiteral("Lia"),
+                                   QStringLiteral(" mar ao vivo.MP3 "), {}));
+        const auto& item = h.submission.requests.back().items.front();
+        QCOMPARE(item.title, std::string{"O Mar"});
+        QCOMPARE(item.artist, std::string{"Lia"});
+        QCOMPARE(item.file_name, std::string{"mar ao vivo"});
+        QCOMPARE(h.binding.statusText(), QStringLiteral("“O Mar” foi para os downloads. Acompanhe em Atividade."));
+    }
+    void theDefaultFileNameIsNotSent() {
+        Harness h;
+        QVERIFY(h.binding.search(QStringLiteral("lia")));
+        h.complete(found(1));
+        QVERIFY(h.binding.download(QString::fromStdString(first), QStringLiteral("Mar"), QStringLiteral("Lia"),
+                                   QStringLiteral("Mar - Lia"), {}));
+        QVERIFY(h.submission.requests.back().items.front().file_name.empty());
+    }
+    void musicAndArtistAreRequired() {
+        Harness h;
+        QVERIFY(h.binding.search(QStringLiteral("lia")));
+        h.complete(found(1));
+        const auto id = QString::fromStdString(first);
+        QVERIFY(!h.binding.download(id, QStringLiteral("  "), QStringLiteral("Lia"), {}, {}));
+        QVERIFY(!h.binding.download(id, QStringLiteral("Mar"), {}, {}, {}));
+        QVERIFY(h.submission.requests.empty());
+    }
+    void aChosenPlaylistIsAnnouncedWithTheAcceptedJob() {
+        Harness h;
+        QSignalSpy accepted(&h.binding, &OnlineSearchBinding::downloadAccepted);
+        QVERIFY(h.binding.search(QStringLiteral("lia")));
+        h.complete(found(1));
+        const auto id = QString::fromStdString(first);
+        const auto send = [&](const QString& video, const QString& playlist) {
+            return h.binding.download(video, QStringLiteral("Mar"), QStringLiteral("Lia"), {}, playlist);
+        };
+        h.submission.error = DownloadSubmissionError::Busy;
+        QVERIFY(!send(id, QStringLiteral("7")));
+        QCOMPARE(accepted.count(), 0);
+        h.submission.error = DownloadSubmissionError::None;
+        h.submission.pending = true;
+        QVERIFY(send(id, QStringLiteral("7")));
+        QCOMPARE(accepted.count(), 0);
+        h.submission.polled = DownloadSubmissionResult{.error = DownloadSubmissionError::None, .job_ids = {"job-9"}};
+        QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 2000);
+        QCOMPARE(accepted.front(), (QVariantList{QStringLiteral("job-9"), QStringLiteral("7")}));
+        h.submission.pending = false;
+        QVERIFY(send(QString::fromStdString(second), {}));
+        QCOMPARE(accepted.count(), 1); // No playlist, nothing to announce.
+    }
+    void downloadAllUsesTheSuggestions() {
+        Harness h;
+        QVERIFY(h.binding.lookupLinks(QStringLiteral("https://youtu.be/aB0-_Cd1EF2")));
+        h.complete({.ticket = 1, .results = {{first, "Lia Campos - Mar (Official Video)", "Selo X", 217}}});
+        QVERIFY(h.binding.downloadAll());
+        const auto& item = h.submission.requests.back().items.front();
+        QCOMPARE(item.title, std::string{"Mar"});
+        QCOMPARE(item.artist, std::string{"Lia Campos"});
+        QVERIFY(item.file_name.empty());
     }
     void aPendingAdmissionIsPolledUntilItCompletes() {
         Harness h;
         QVERIFY(h.binding.search(QStringLiteral("lia")));
         h.complete(found(1));
         h.submission.pending = true;
-        QVERIFY(h.binding.download(QString::fromStdString(second)));
+        QVERIFY(h.download(QString::fromStdString(second)));
         QVERIFY(h.binding.requesting());
-        QVERIFY(!h.binding.download(QString::fromStdString(first)));
+        QVERIFY(!h.download(QString::fromStdString(first)));
         h.submission.polled = DownloadSubmissionResult{.error = DownloadSubmissionError::None, .job_ids = {"job-2"}};
         QTRY_VERIFY_WITH_TIMEOUT(!h.binding.requesting(), 2000);
         QVERIFY(at(h.binding, 1).value("requested").toBool());
@@ -212,12 +292,12 @@ class OnlineSearchBindingTests final : public QObject {
         QVERIFY(h.binding.search(QStringLiteral("lia")));
         h.complete(found(1));
         h.submission.error = DownloadSubmissionError::Busy;
-        QVERIFY(!h.binding.download(QString::fromStdString(first)));
+        QVERIFY(!h.download(QString::fromStdString(first)));
         QVERIFY(!at(h.binding, 0).value("requested").toBool());
         const auto busy = h.binding.statusText();
         QVERIFY(!busy.isEmpty());
         h.submission.error = DownloadSubmissionError::NotAvailable;
-        QVERIFY(!h.binding.download(QString::fromStdString(first)));
+        QVERIFY(!h.download(QString::fromStdString(first)));
         QVERIFY(h.binding.statusText() != busy);
     }
     void refusedAdmissionsSayWhatToDo() {
@@ -238,7 +318,7 @@ class OnlineSearchBindingTests final : public QObject {
         };
         for (const auto& [error, text] : cases) {
             h.submission.error = error;
-            QVERIFY(!h.binding.download(QString::fromStdString(first)));
+            QVERIFY(!h.download(QString::fromStdString(first)));
             QCOMPARE(h.binding.statusText(), text);
             QVERIFY(!at(h.binding, 0).value("requested").toBool());
         }
@@ -296,7 +376,7 @@ class OnlineSearchBindingTests final : public QObject {
         QVERIFY(h.binding.canDownloadAll());
 
         // One link alone keeps its Letras page too.
-        QVERIFY(h.binding.download(QString::fromStdString(first)));
+        QVERIFY(h.download(QString::fromStdString(first)));
         QCOMPARE(h.submission.requests.back().items.front().lyrics_page,
                  std::string{"https://www.letras.mus.br/lia/mar/"});
         QVERIFY(h.binding.downloadAll());

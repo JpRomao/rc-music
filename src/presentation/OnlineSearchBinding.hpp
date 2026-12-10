@@ -7,6 +7,7 @@
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
+#include <QVariantMap>
 
 #include <memory>
 
@@ -48,8 +49,13 @@ class OnlineSearchBinding final : public QObject {
 
     Q_INVOKABLE bool search(const QString& text);
     Q_INVOKABLE void cancel();
-    // Requests the audio of one listed result. Each result can be sent once.
-    Q_INVOKABLE bool download(const QString& video_id);
+    // The first values of the download form of a listed result: "music" and "artist".
+    Q_INVOKABLE QVariantMap downloadSuggestion(const QString& video_id) const;
+    // Requests the audio of one listed result with the values of the form. Each
+    // result can be sent once. Music and artist are required; an empty file name
+    // means the default one, and an empty playlist means none.
+    Q_INVOKABLE bool download(const QString& video_id, const QString& music, const QString& artist,
+                              const QString& file_name, const QString& playlist_id);
     // Opens a listed video on YouTube in the default browser, so the user can
     // check it before downloading. Nothing is downloaded.
     Q_INVOKABLE bool openPreview(const QString& video_id);
@@ -62,12 +68,15 @@ class OnlineSearchBinding final : public QObject {
 
   signals:
     void changed();
+    // A download with a chosen playlist became a job. The playlist gets the music when the job finishes.
+    void downloadAccepted(const QString& job_id, const QString& playlist_id);
 
   private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
     void pollBackend();
     void finishAdmission(const DownloadSubmissionResult& result);
-    bool admit(const YoutubeAudioRequest& request, std::vector<std::string> video_ids, const QString& title);
+    bool admit(const YoutubeAudioRequest& request, std::vector<std::string> video_ids, const QString& title,
+               const QString& playlist_id = {});
 };
 } // namespace music_player::m0
