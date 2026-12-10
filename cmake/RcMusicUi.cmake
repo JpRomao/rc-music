@@ -81,7 +81,9 @@ add_library(rc_music_playlists STATIC
     "${RC_MUSIC_SOURCE_ROOT}/src/adapters/QtJsonPlaylistStore.hpp"
     "${RC_MUSIC_SOURCE_ROOT}/src/adapters/QtJsonPlaylistStore.cpp"
     "${RC_MUSIC_SOURCE_ROOT}/src/presentation/PlaylistsBinding.hpp"
-    "${RC_MUSIC_SOURCE_ROOT}/src/presentation/PlaylistsBinding.cpp")
+    "${RC_MUSIC_SOURCE_ROOT}/src/presentation/PlaylistsBinding.cpp"
+    "${RC_MUSIC_SOURCE_ROOT}/src/presentation/DownloadPlaylists.hpp"
+    "${RC_MUSIC_SOURCE_ROOT}/src/presentation/DownloadPlaylists.cpp")
 target_include_directories(rc_music_playlists PUBLIC "${RC_MUSIC_SOURCE_ROOT}/src")
 target_link_libraries(rc_music_playlists PUBLIC rc_music_core Qt6::Core PRIVATE rc_music_media_data Qt6::Concurrent)
 set_target_properties(rc_music_playlists PROPERTIES AUTOMOC ON)
