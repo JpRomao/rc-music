@@ -1823,6 +1823,9 @@ TestCase {
         property var edited: []
         property string problem: ""
         signal opened
+        function queuedFile(_id) {
+            return "";
+        }
         function editDownload(jobId) {
             edited = edited.concat([jobId]);
         }

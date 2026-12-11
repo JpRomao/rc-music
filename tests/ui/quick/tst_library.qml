@@ -538,6 +538,9 @@ TestCase {
         property var files: []
         property string problem: ""
         signal opened
+        function queuedFile(_id) {
+            return "";
+        }
         function canEdit(path) {
             return path.endsWith(".mp3");
         }
