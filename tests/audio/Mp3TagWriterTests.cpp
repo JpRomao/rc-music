@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QByteArray>
+#include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
 
@@ -180,6 +181,82 @@ TEST_CASE("An emptied field leaves every tag of the file", "[metadata][song-tags
     const auto nothing = song.read();
     requireTags(nothing.tags, {});
     REQUIRE(nothing.display_title == "Canção é");
+}
+
+TEST_CASE("A file with only old tags keeps their fields in the new one", "[metadata][song-tags]") {
+    // Other players read only the newest kind of tag.
+    for (const bool ape : {false, true}) {
+        Song song{"valid/mp3-cbr-stereo.mp3"};
+        {
+            TagLib::MPEG::File file{song.path.c_str()};
+            TagLib::Tag* const tag = ape ? static_cast<TagLib::Tag*>(file.APETag(true)) : file.ID3v1Tag(true);
+            tag->setTitle("Antigo");
+            tag->setArtist("Alguem");
+            tag->setAlbum("Disco");
+            tag->setYear(1999);
+            REQUIRE(file.save(ape ? TagLib::MPEG::File::APE : TagLib::MPEG::File::ID3v1, TagLib::File::StripOthers));
+        }
+        REQUIRE(writeMp3Tags(song.path, {.title = "Novo", .album = ""}) == SongTagWriteStatus::Written);
+        requireTags(song.read().tags, {.title = "Novo", .artist = "Alguem", .year = 1999});
+        TagLib::MPEG::File file{song.path.c_str()};
+        REQUIRE(file.hasID3v2Tag());
+        REQUIRE(file.ID3v2Tag()->title() == "Novo");
+        REQUIRE(file.ID3v2Tag()->artist() == "Alguem");
+        REQUIRE(file.ID3v2Tag()->album().isEmpty());
+        REQUIRE(file.ID3v2Tag()->year() == 1999);
+    }
+}
+
+TEST_CASE("An edit keeps the fields that the version of the tag does not have", "[metadata][song-tags]") {
+    Song song{"valid/mp3-cbr-stereo.mp3"};
+    {
+        TagLib::MPEG::File file{song.path.c_str()};
+        auto* const mood = new TagLib::ID3v2::TextIdentificationFrame{"TMOO"};
+        mood->setText("calma");
+        file.ID3v2Tag()->addFrame(mood);
+        REQUIRE(file.save(TagLib::MPEG::File::ID3v2, TagLib::File::StripNone, TagLib::ID3v2::v4));
+    }
+    {
+        // The kind of tag some programs write: an old version with fields of the newer one. Short frames look the same.
+        QFile file{QString::fromStdWString(song.path.wstring())};
+        REQUIRE(file.open(QIODevice::ReadWrite | QIODevice::ExistingOnly));
+        REQUIRE(file.seek(3));
+        REQUIRE(file.write("\x03", 1) == 1);
+    }
+    REQUIRE(writeMp3Tags(song.path, {.title = "Novo"}) == SongTagWriteStatus::Written);
+    TagLib::MPEG::File file{song.path.c_str()};
+    REQUIRE(file.ID3v2Tag()->title() == "Novo");
+    REQUIRE(file.ID3v2Tag()->frameList("TMOO").size() == 1);
+    REQUIRE(file.ID3v2Tag()->frameList("TMOO").front()->toString() == "calma");
+}
+
+TEST_CASE("A song with a long name takes an edit", "[metadata][song-tags]") {
+    // The longest name there is.
+    Song song{"valid/mp3-cbr-stereo.mp3", "curto.mp3"};
+    const auto root = QDir::toNativeSeparators(song.directory.path()).toStdWString();
+    const auto longest = fs::path{root} / (std::wstring(258 - root.size() - 5, L'a') + L".mp3");
+    REQUIRE(longest.native().size() == 258);
+    fs::rename(song.path, longest);
+    song.path = longest;
+    REQUIRE(writeMp3Tags(song.path, edited) == SongTagWriteStatus::Written);
+    requireTags(song.read().tags, tagsOf(edited));
+    REQUIRE(song.alone());
+}
+
+TEST_CASE("A copy that cannot be made yet waits", "[metadata][song-tags]") {
+    Song song{"valid/mp3-cbr-stereo.mp3"};
+    const auto before = song.bytes();
+    // Something has the folder's last copy open: the search index, the antivirus.
+    const auto copy = songCopyPath(song.path);
+    REQUIRE(copy.parent_path() == song.path.parent_path());
+    fs::copy_file(song.path, copy);
+    QFile reader{QString::fromStdWString(copy.wstring())};
+    REQUIRE(reader.open(QIODevice::ReadOnly));
+    REQUIRE(writeMp3Tags(song.path, edited) == SongTagWriteStatus::InUse);
+    REQUIRE(song.bytes() == before);
+    reader.close();
+    REQUIRE(writeMp3Tags(song.path, edited) == SongTagWriteStatus::Written);
+    REQUIRE(song.alone());
 }
 
 TEST_CASE("The same information leaves the file alone", "[metadata][song-tags]") {

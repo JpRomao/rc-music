@@ -12,8 +12,10 @@
 #include <tag.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <optional>
 #include <string>
@@ -46,18 +48,24 @@ namespace fs = std::filesystem;
 #endif
 }
 
-// Whether something has the file open in a way that keeps it from being replaced.
-[[nodiscard]] bool inUse(const fs::path& path) {
+// Whether the file can be replaced: not while something has it open, nor without permission.
+[[nodiscard]] SongTagWriteStatus replaceable(const fs::path& path) {
 #ifdef Q_OS_WIN
     const HANDLE handle =
         CreateFileW(path.c_str(), GENERIC_READ | DELETE, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     if (handle == INVALID_HANDLE_VALUE)
-        return GetLastError() == ERROR_SHARING_VIOLATION;
+        return GetLastError() == ERROR_SHARING_VIOLATION ? SongTagWriteStatus::InUse : SongTagWriteStatus::Refused;
     CloseHandle(handle);
 #else
     static_cast<void>(path);
 #endif
-    return false;
+    return SongTagWriteStatus::Written;
+}
+
+// What an ID3v2.3 tag must not have. Some programs put them there, and saving it as such would take them away.
+[[nodiscard]] bool hasNewerFrames(const TagLib::ID3v2::Tag& tag) {
+    static constexpr std::array newer{"ASPI", "EQU2", "RVA2", "SEEK", "SIGN", "TDRL", "TDTG", "TMOO", "TPRO", "TSST"};
+    return std::ranges::any_of(newer, [&](const char* const id) { return !tag.frameList(id).isEmpty(); });
 }
 
 [[nodiscard]] bool flushToDisk(const fs::path& path) {
@@ -120,6 +128,9 @@ struct Audio final {
     if (!file.isValid() || file.readOnly())
         return false;
     auto* const tag = file.tag();
+    // A song with only older tags gets a new one, which many players read alone.
+    if (!file.hasID3v2Tag())
+        TagLib::Tag::duplicate(tag, file.ID3v2Tag(true));
     const auto text = [](const std::optional<std::string>& value) {
         return TagLib::String{value.value_or(std::string{}), TagLib::String::UTF8};
     };
@@ -135,7 +146,8 @@ struct Audio final {
         tag->setYear(to.year.value_or(0));
     const int kinds = TagLib::MPEG::File::ID3v2 | (file.hasID3v1Tag() ? TagLib::MPEG::File::ID3v1 : 0) |
                       (file.hasAPETag() ? TagLib::MPEG::File::APE : 0);
-    const bool version_3 = file.hasID3v2Tag() && file.ID3v2Tag()->header()->majorVersion() == 3;
+    const bool version_3 =
+        file.hasID3v2Tag() && file.ID3v2Tag()->header()->majorVersion() == 3 && !hasNewerFrames(*file.ID3v2Tag());
     return file.save(kinds, TagLib::File::StripNone, version_3 ? TagLib::ID3v2::v3 : TagLib::ID3v2::v4,
                      TagLib::File::DoNotDuplicate);
 }
@@ -182,13 +194,10 @@ struct Copy final {
     const auto modified = fs::last_write_time(path);
     if ((fs::status(path).permissions() & fs::perms::owner_write) == fs::perms::none)
         return SongTagWriteStatus::Refused;
-    if (inUse(path))
-        return SongTagWriteStatus::InUse;
+    if (const auto status = replaceable(path); status != SongTagWriteStatus::Written)
+        return status;
 
-    // One name per song: an interrupted write leaves at most this copy, and the next one reuses it.
-    auto copy_path = path;
-    copy_path += ".rcmusic-tmp";
-    const Copy copy{std::move(copy_path)};
+    const Copy copy{songCopyPath(path)};
     fs::copy_file(path, copy.path, fs::copy_options::overwrite_existing);
     if (!retag(copy.path, song.tags, tags))
         return SongTagWriteStatus::Refused;
@@ -208,15 +217,28 @@ struct Copy final {
         return SongTagWriteStatus::InUse;
     std::error_code error;
     fs::rename(copy.path, path, error);
-    if (!error)
-        return SongTagWriteStatus::Written;
-    return inUse(path) ? SongTagWriteStatus::InUse : SongTagWriteStatus::Refused;
+    // It could be replaced a moment ago: something opened one of the two meanwhile.
+    return error ? SongTagWriteStatus::InUse : SongTagWriteStatus::Written;
 }
 } // namespace
+
+fs::path songCopyPath(const fs::path& path) {
+    // Short, so that a song with a long name has room for it.
+    return path.parent_path() / std::format("~rcmusic-{:08x}.tmp", static_cast<std::uint32_t>(fs::hash_value(path)));
+}
 
 SongTagWriteStatus writeMp3Tags(const fs::path& path, const SongEdit& edit) {
     try {
         return write(path, edit);
+    } catch (const fs::filesystem_error& error) {
+        std::error_code ignored;
+        if (!fs::exists(path, ignored))
+            return SongTagWriteStatus::Missing;
+#ifdef Q_OS_WIN
+        if (error.code() == std::error_code{ERROR_SHARING_VIOLATION, std::system_category()})
+            return SongTagWriteStatus::InUse;
+#endif
+        return SongTagWriteStatus::Refused;
     } catch (...) {
         return SongTagWriteStatus::Refused;
     }
