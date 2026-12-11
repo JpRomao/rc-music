@@ -714,22 +714,24 @@
     },
     {
       "id": "FR-025",
-      "plan": "Backlog",
-      "status": "planejado",
-      "verification": "future",
-      "tests": [],
+      "plan": "M6.10",
+      "status": "em andamento",
+      "verification": "mixed",
+      "tests": [
+        { "path": "tests/audio/Mp3TagWriterTests.cpp", "marker": "An edit changes the tags of an MP3 and nothing else" },
+        { "path": "tests/audio/Mp3TagWriterTests.cpp", "marker": "A file that cannot take an edit stays as it was" },
+        { "path": "tests/qt/SongEditsTests.cpp", "marker": "theSongInThePlayerWaits" },
+        { "path": "tests/qt/SongEditsTests.cpp", "marker": "anEditSurvivesARestart" },
+        { "path": "tests/qt/SongEditsTests.cpp", "marker": "aDownloadKeepsItsEditUntilItsFileIsReady" },
+        { "path": "tests/qt/SongEditBindingTests.cpp", "marker": "onlyWhatChangedGoesToTheFile" },
+        { "path": "tests/ui/quick/tst_song_edit.qml", "marker": "test_savingSendsWhatWasTyped" }
+      ],
       "evidence": [
-        {
-          "path": "docs/development-plan.md",
-          "marker": "FR-025, edição de tags/capa, permanece backlog intencional sem marco."
-        },
-        {
-          "path": "docs/product/requirements.md",
-          "marker": "Editar tags e capa fica fora do MVP."
-        }
+        { "path": "docs/superpowers/specs/2026-12-11-edit-song-info-design.md", "marker": "# Editar informações das músicas" },
+        { "path": "docs/development-plan.md", "marker": "FR-025 sai do backlog e vira M6.10" }
       ],
       "remaining": [
-        "Excluído intencionalmente do MVP, sem descarte definitivo do requisito. Exige pedido explícito, requisito de escrita segura e estratégia de backup antes da implementação."
+        "Aceitação no app instalado. A edição da capa, de várias músicas de uma vez e de arquivos que não são MP3 fica fora."
       ]
     },
     {

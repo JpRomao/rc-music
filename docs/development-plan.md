@@ -664,6 +664,7 @@ O pedido explícito de playlists em 2026-11-04 antecipa M6.6 como próxima prior
 | M6.7 | Biblioteca por pastas/busca | novo requisito/ADR | `CHK-PREFLIGHT`, `CHK-DOC`, `CHK-PERF`, `CHK-CLOSE`; medir antes de considerar SQLite |
 | M6.8 | Mini-player/notificações | novo requisito | `CHK-TDD`, `CHK-UI`, `CHK-A11Y`, `CHK-WIN`, `CHK-LINUX`, `CHK-CLOSE`; lifecycle e preferência |
 | M6.9 | Sala de escuta (Ouvir junto) — fatias S1 a S12 e teste local S13.1 implementados conforme o [plano](superpowers/plans/2026-11-17-listening-room.md); teste entre redes diferentes (S13.2) e instalador pendentes | FR-057–063, NFR-LIMIT-005 | `CHK-TDD`, `CHK-UI`, `CHK-SEC`, `CHK-PERF`, `CHK-E2E`, `CHK-DOC`, `CHK-CLOSE`; sincronia medida, limites de fronteira, privacidade e avisos de licença |
+| M6.10 | Edição das informações (nome, artista, álbum, ano e faixa) de músicas em MP3, inclusive durante o download — implementada conforme o [desenho](superpowers/specs/2026-12-11-edit-song-info-design.md); aceitação no app instalado pendente | FR-025 | `CHK-TDD`, `CHK-UI`, `CHK-SEC`, `CHK-E2E`, `CHK-CLOSE`; gravação por cópia conferida e recuperação |
 
 Em M6.1, **Preferências → Reprodução → Saída de áudio** permite seguir o padrão do sistema ou fixar uma saída para a sessão. A troca explícita de rota recupera a ocorrência pausada e restaura a posição quando possível. Uma saída selecionada e desconectada mantém sua identidade. Reconecte-a e use **Tentar novamente**, ou escolha outra. [Uso e recuperação](user-guide.md#reprodução-e-teclado)
 
@@ -671,7 +672,7 @@ O build Windows Release e o lint QML passaram. Os alvos CTest de lifecycle do ba
 
 Em 2026-09-06, o mantenedor antecipou o recorte de M6.2/M6.3 e confirmou F1 como modo ligado/desligado: sorteio entre próximas ocorrências sem trocar a faixa atual, seguindo a ordem exibida ao desligar. F2 alterna repetição da fila com rotação da ocorrência concluída ao fim; ambos os modos são persistidos. A autorização não inclui velocidade, repeat-one ou as demais evoluções M6. O refinamento de `FR-037` reserva Espaço para reprodução, setas para seek/volume e Shift+setas para transporte; os contratos vigentes estão no [manual](user-guide.md) e nos [requisitos](product/requirements.md), substituindo as antigas regras de prioridade de Espaço/setas dos controles na janela principal.
 
-FR-025, edição de tags/capa, permanece backlog intencional sem marco. Só entra após pedido explícito, requisito, segurança de escrita e estratégia de backup.
+Em 2026-12-11, o mantenedor pediu a edição das informações das músicas: FR-025 sai do backlog e vira M6.10, com a escrita segura e a cópia conferida que o plano exigia. A edição da capa continua fora.
 
 ## 14. R1 — Fontes remotas e YouTube
 
@@ -716,8 +717,7 @@ Repetição entre marcos é intencional: M0 prova viabilidade, M1 cria contratos
 | M3 | FR-003, FR-011, FR-013, FR-016–017, FR-020–023, FR-040, FR-042, FR-044; UX-001–010; NFR-PERF-004, NFR-PERF-006 | fila, preferências, UX e acessibilidade |
 | M4 | FR-004, FR-030–038, FR-042–045; NFR-REL-003–006; NFR-LIMIT-004; NFR-PRIV-001–003 | lifecycle, persistência e pacote real |
 | M5 | todos os P0/P1 vigentes e NFRs do MVP; FR-055 retirado por ADR-0018 | matriz individual teste/evidência e RC, respeitando decisões explícitas de escopo |
-| M6 | FR-018–019, FR-041 e novos requisitos autorizados | incrementos independentes |
-| Backlog | FR-025 | exclusão intencional documentada |
+| M6 | FR-018–019, FR-025, FR-041 e novos requisitos autorizados | incrementos independentes |
 | R1 | FR-050–053, FR-055, NFR-PRIV-004 | threat model, política e harness; FR-055/R1.11 fora de escopo pela retirada Lidarr no ADR-0018 |
 
 ### 15.1 Destino individual dos 94 requisitos
@@ -747,7 +747,7 @@ Esta é a matriz humana inicial exigida por `CHK-TRACE`. “Destino” indica on
 | `FR-022` | M0.5–M0.8, M2.6, M3.4 | extração e painel técnico sem zeros falsos |
 | `FR-023` | M0.5–M0.8, M2.6, M3.4 | tags/arte hostis, sanitização e placeholder |
 | `FR-024` | M0.5–M0.8, M1.5, M2.6 | geração/cancelamento e jobs limitados |
-| `FR-025` | Backlog | exclusão intencional; nova autorização e estratégia de escrita |
+| `FR-025` | M6.10 | gravação segura no MP3, edições pendentes e diálogo; aceitação instalada pendente |
 | `FR-030` | M0.2–M0.4, M0.9, M4.4 | tray comparativo e E2E empacotado |
 | `FR-031` | M0.9, M4.4 | menu completo, salvamento e saída real sem processo residual |
 | `FR-032` | M0.9, M4.4 | tray/fallback Linux nunca invisível |
@@ -826,7 +826,7 @@ Esta é a matriz humana inicial exigida por `CHK-TRACE`. “Destino” indica on
 - FR-006: filtros do seletor entram em M2.1.
 - FR-023: [sanitização textual/numérica](../experiments/m0/candidates/qt/README.md#metadata-sanitization) funcional no candidato, com Red/Green da policy, extrator e apresentação e checks automatizados completos consolidados, incluindo core sem Qt, integração real e produção; não confundir número da faixa/ano já disponíveis com campos ausentes. Corpus hostil canônico, limites internos do TagLib e gates globais não são fechados por esse recorte, que não afirma vulnerabilidade demonstrada.
 - FR-019: velocidade de reprodução aparece em M6.
-- FR-025: permanece backlog intencional.
+- FR-025: a edição das informações entra em M6.10; a da capa permanece fora.
 - FR-045: policy e restauração seguras estão funcionais localmente em M4.2; pacote/nativo e os gates Windows/E2E/fechamento permanecem pendentes.
 - UX-010: strings centralizadas entram em M1.10/M3.6.
 - NFR-PRIV-003: diagnóstico opt-in, formato fechado, proteção Qt/stderr e retenção estão [integrados ao candidato Windows](../experiments/m0/candidates/qt/README.md#local-diagnostics), com TDD e checks focados; pacote, inspeção nativa, symlinks não autorizados no host e gates M1/M4/M5 continuam abertos.
