@@ -58,9 +58,9 @@
 #include "presentation/ApplicationIdentity.hpp"
 #include "presentation/ApplicationText.hpp"
 #include "presentation/ArtworkImageProvider.hpp"
+#include "presentation/DownloadPlaylists.hpp"
 #include "presentation/LibraryArtworkIndex.hpp"
 #include "presentation/LibraryArtworkProvider.hpp"
-#include "presentation/DownloadPlaylists.hpp"
 #include "presentation/LibraryBinding.hpp"
 #include "presentation/LifecycleText.hpp"
 #include "presentation/ListeningRoomBinding.hpp"
@@ -737,8 +737,8 @@ int main(int argc, char* argv[]) {
                 online_search_binding.setBackend(std::move(online_search), &player_downloads->youtubeSubmission());
             if (player_downloads)
                 QObject::connect(player_downloads->binding(),
-                                 &music_player::m0::DownloadApplicationBinding::downloadRetried,
-                                 &online_search_binding, [&](const QString& old_job, const QString& new_job) {
+                                 &music_player::m0::DownloadApplicationBinding::downloadRetried, &online_search_binding,
+                                 [&](const QString& old_job, const QString& new_job) {
                                      if (download_playlists)
                                          download_playlists->moveChoice(old_job, new_job);
                                  });

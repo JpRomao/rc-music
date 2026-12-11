@@ -154,7 +154,15 @@ Quando algo precisa de atenção, um aviso único aparece no alto da página com
 
 Ao sair pelo menu ou com **Ctrl+Q**, o RC Music salva o histórico de downloads. Na próxima abertura, retoma os pendentes na mesma ordem. O download que estava em andamento reinicia a transferência do começo. Os itens cancelados manualmente e os arquivos já concluídos ficam no histórico. Se o processo for encerrado à força, o aplicativo preserva as evidências para revisão em **Atividade**.
 
-Na página **Buscar**, a chave **Buscar / Colar links** escolhe o modo. Em **Buscar**, pesquise pelo nome; em **Colar links**, envie vários vídeos de uma vez, um link do YouTube por linha. Um link do Letras na mesma linha ou na linha seguinte leva a letra junto, e o resultado mostra o selo **Com letra**. **Consultar links** mostra o título de cada vídeo e avisa sobre linhas sem link. Cada resultado tem **Baixar**, que envia o pedido à Atividade, e **Abrir no YouTube**, que abre o vídeo no navegador para conferir antes de baixar. O resultado já enviado mostra **Pedido** no lugar de **Baixar**. Com o teclado, a lista de resultados é uma parada do Tab e as setas trocam de resultado. O botão direito, a tecla Menu e `Shift+F10` num resultado abrem o menu com **Baixar** e **Abrir no YouTube**; o clique duplo e o `Enter` não baixam nada. **Baixar todos** envia de uma vez os vídeos que ainda não foram pedidos.
+Na página **Buscar**, a chave **Buscar / Colar links** escolhe o modo. Em **Buscar**, pesquise pelo nome; em **Colar links**, envie vários vídeos de uma vez, um link do YouTube por linha. Um link do Letras na mesma linha ou na linha seguinte leva a letra junto, e o resultado mostra o selo **Com letra**. **Consultar links** mostra o título de cada vídeo e avisa sobre linhas sem link. Cada resultado tem **Baixar**, que abre o formulário do download, e **Abrir no YouTube**, que abre o vídeo no navegador para conferir antes de baixar. O resultado já enviado mostra **Pedido** no lugar de **Baixar**. Com o teclado, a lista de resultados é uma parada do Tab e as setas trocam de resultado. O botão direito, a tecla Menu e `Shift+F10` num resultado abrem o menu com **Baixar** e **Abrir no YouTube**; o clique duplo e o `Enter` não baixam nada. **Baixar todos** envia de uma vez, sem formulário, os vídeos que ainda não foram pedidos.
+
+O formulário **Baixar música** vem preenchido e só pede uma conferida:
+
+- **Nome da música** e **Nome do artista** saem do título do vídeo ("Artista - Música"); sem essa forma, o artista é o canal. Os dois são obrigatórios.
+- **Nome do arquivo** começa como "música - artista" e acompanha os dois campos até você escrever outro. Apagado, volta ao padrão.
+- **Adicionar à playlist** começa em **Nenhuma**. A música entra na playlist escolhida quando o download termina, mesmo que o RC Music tenha sido fechado no meio. Se a playlist não existir mais, a música fica na biblioteca e na fila.
+
+O botão **Baixar** ou o `Enter` num campo de texto envia o pedido à Atividade. `Esc`, **Cancelar** e o × fecham o formulário sem baixar nada.
 
 Até três downloads rodam ao mesmo tempo; os demais ficam aguardando e começam assim que uma vaga libera.
 

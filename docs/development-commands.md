@@ -125,7 +125,7 @@ As ações de `develop.ps1` sempre configuram `-DRC_MUSIC_TEST_PROFILE_ROOT=OFF`
 
 `<dir>` precisa ser um caminho absoluto, como `C:\rc-music\convidado`. O app cria a pasta se ela não existir. O app recusa caminho relativo, caminho de unidade sem barra (`C:perfil`), arquivo existente, pasta que não pode ser criada, opção repetida, a forma `--profile-root=<dir>` e opção sem valor. Na recusa, o app escreve o motivo em stderr, com o prefixo `RC Music:`, e sai com código 2. Depois de `--`, `--profile-root` é uma fonte, não a opção.
 
-O perfil substitui a pasta de configuração do usuário. Ficam dentro dele `preferences.json`, `session.json`, `playlists.json`, `library.json`, `profile.json`, `room-roles.json`, `avatars/`, `room-cache/`, `room-uploads/`, a identidade da sala (`room-identity-*.pem` e a senha protegida por DPAPI), letras, downloads e diagnóstico. O lock de instância única (`single-instance.lock`) também fica no perfil. Por isso, o segundo app vira primário e não encaminha seus argumentos ao primeiro: o servidor local de cada um leva o PID do próprio processo.
+O perfil substitui a pasta de configuração do usuário. Ficam dentro dele `preferences.json`, `session.json`, `playlists.json`, `download-playlists.json`, `library.json`, `profile.json`, `room-roles.json`, `avatars/`, `room-cache/`, `room-uploads/`, a identidade da sala (`room-identity-*.pem` e a senha protegida por DPAPI), letras, downloads e diagnóstico. O lock de instância única (`single-instance.lock`) também fica no perfil. Por isso, o segundo app vira primário e não encaminha seus argumentos ao primeiro: o servidor local de cada um leva o PID do próprio processo.
 
 Continuam compartilhados, sem efeito no teste:
 

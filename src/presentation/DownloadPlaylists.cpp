@@ -72,16 +72,16 @@ void DownloadPlaylists::save() const {
         return;
     QJsonArray downloads;
     for (const auto& choice : choices_)
-        downloads.append(QJsonObject{{QStringLiteral("jobId"), choice.job_id},
-                                     {QStringLiteral("playlistId"), choice.playlist_id}});
+        downloads.append(
+            QJsonObject{{QStringLiteral("jobId"), choice.job_id}, {QStringLiteral("playlistId"), choice.playlist_id}});
     // Losing this write costs only the playlist of a download in progress: the music stays in the library.
     if (!QDir{}.mkpath(QFileInfo(path_).absolutePath()))
         return;
     QSaveFile file(path_);
     file.setDirectWriteFallback(false);
-    const auto bytes = QJsonDocument(QJsonObject{{QStringLiteral("schemaVersion"), 1},
-                                                 {QStringLiteral("downloads"), downloads}})
-                           .toJson(QJsonDocument::Compact);
+    const auto bytes =
+        QJsonDocument(QJsonObject{{QStringLiteral("schemaVersion"), 1}, {QStringLiteral("downloads"), downloads}})
+            .toJson(QJsonDocument::Compact);
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
         qWarning("The playlist chosen for a download could not be saved");
 }

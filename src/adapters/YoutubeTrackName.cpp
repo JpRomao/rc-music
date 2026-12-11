@@ -10,18 +10,18 @@ namespace music_player::m0 {
 namespace {
 const QSet<QString>& leftoverWords() {
     static const QSet<QString> words{
-        QStringLiteral("official"),    QStringLiteral("oficial"),    QStringLiteral("music"),
-        QStringLiteral("música"),      QStringLiteral("musica"),     QStringLiteral("video"),
-        QStringLiteral("vídeo"),       QStringLiteral("videoclip"),  QStringLiteral("videoclipe"),
-        QStringLiteral("clip"),        QStringLiteral("clipe"),      QStringLiteral("audio"),
-        QStringLiteral("áudio"),       QStringLiteral("lyric"),      QStringLiteral("lyrics"),
-        QStringLiteral("letra"),       QStringLiteral("letras"),     QStringLiteral("legenda"),
-        QStringLiteral("legendado"),   QStringLiteral("tradução"),   QStringLiteral("traduzido"),
-        QStringLiteral("visualizer"),  QStringLiteral("visualiser"), QStringLiteral("mv"),
-        QStringLiteral("m/v"),         QStringLiteral("hd"),         QStringLiteral("hq"),
-        QStringLiteral("uhd"),         QStringLiteral("fhd"),        QStringLiteral("4k"),
-        QStringLiteral("8k"),          QStringLiteral("720p"),       QStringLiteral("1080p"),
-        QStringLiteral("60fps"),       QStringLiteral("com"),        QStringLiteral("with")};
+        QStringLiteral("official"),   QStringLiteral("oficial"),    QStringLiteral("music"),
+        QStringLiteral("música"),     QStringLiteral("musica"),     QStringLiteral("video"),
+        QStringLiteral("vídeo"),      QStringLiteral("videoclip"),  QStringLiteral("videoclipe"),
+        QStringLiteral("clip"),       QStringLiteral("clipe"),      QStringLiteral("audio"),
+        QStringLiteral("áudio"),      QStringLiteral("lyric"),      QStringLiteral("lyrics"),
+        QStringLiteral("letra"),      QStringLiteral("letras"),     QStringLiteral("legenda"),
+        QStringLiteral("legendado"),  QStringLiteral("tradução"),   QStringLiteral("traduzido"),
+        QStringLiteral("visualizer"), QStringLiteral("visualiser"), QStringLiteral("mv"),
+        QStringLiteral("m/v"),        QStringLiteral("hd"),         QStringLiteral("hq"),
+        QStringLiteral("uhd"),        QStringLiteral("fhd"),        QStringLiteral("4k"),
+        QStringLiteral("8k"),         QStringLiteral("720p"),       QStringLiteral("1080p"),
+        QStringLiteral("60fps"),      QStringLiteral("com"),        QStringLiteral("with")};
     return words;
 }
 // Only a text made entirely of these words is a leftover: "Official Live Video" names a version and stays.
@@ -74,7 +74,8 @@ QString withoutQuotes(const QString& text) {
     return match.hasMatch() ? (match.captured(1) + match.captured(2)).trimmed() : text;
 }
 QString channelArtist(const QString& channel) {
-    static const QRegularExpression suffix(QStringLiteral("^(.*\\S)(?:\\s+-\\s+Topic|\\s*VEVO|\\s+(?:Oficial|Official))$"));
+    static const QRegularExpression suffix(
+        QStringLiteral("^(.*\\S)(?:\\s+-\\s+Topic|\\s*VEVO|\\s+(?:Oficial|Official))$"));
     const auto match = suffix.match(channel);
     return match.hasMatch() ? match.captured(1) : channel;
 }

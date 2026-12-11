@@ -57,7 +57,7 @@ Quando não for possível carregar o catálogo, use **Tentar carregar novamente*
 
 ## Arquivos e limites
 
-O catálogo usa `playlists.json`, `playlists.json.bak` e `playlists.json.lock`, na pasta de configuração do RC Music. Ele contém nomes, IDs, a visibilidade de cada lista (esquema versão 2; arquivos da versão 1 carregam como privados) e referências aos arquivos locais; o store não abre, altera ou apaga esses áudios. O backup conserva a versão anterior do primário válido e pode recuperar uma leitura quando o primário estiver inválido ou ausente. A leitura não repara os arquivos automaticamente.
+A playlist escolhida no formulário de download fica em `download-playlists.json`, por job, até a música chegar; daí sai do arquivo. O catálogo usa `playlists.json`, `playlists.json.bak` e `playlists.json.lock`, na pasta de configuração do RC Music. Ele contém nomes, IDs, a visibilidade de cada lista (esquema versão 2; arquivos da versão 1 carregam como privados) e referências aos arquivos locais; o store não abre, altera ou apaga esses áudios. O backup conserva a versão anterior do primário válido e pode recuperar uma leitura quando o primário estiver inválido ou ausente. A leitura não repara os arquivos automaticamente.
 
 | Limite | Valor |
 |---|---:|

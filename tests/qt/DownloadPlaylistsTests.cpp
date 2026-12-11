@@ -169,8 +169,7 @@ class DownloadPlaylistsTests final : public QObject {
         h.downloads->choose(QStringLiteral("job-1"), h.id(0));
         h.downloads->moveChoice(QStringLiteral("job-1"), QStringLiteral("job-2"));
         h.downloads->moveChoice(QStringLiteral("unknown"), QStringLiteral("job-3"));
-        QCOMPARE(h.downloads->choices(),
-                 (std::vector<DownloadPlaylistChoice>{{QStringLiteral("job-2"), h.id(0)}}));
+        QCOMPARE(h.downloads->choices(), (std::vector<DownloadPlaylistChoice>{{QStringLiteral("job-2"), h.id(0)}}));
         h.open();
         QCOMPARE(h.downloads->choices().size(), std::size_t{1});
     }

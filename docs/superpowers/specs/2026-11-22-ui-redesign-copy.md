@@ -808,6 +808,7 @@ Os textos abaixo são novos. Cada um vira uma propriedade nova no catálogo indi
 | controle segmentado | **Buscar** / Colar links | "Modo de busca" | O redesenho diz "Pesquisar". Use "Buscar", porque a página, a ação e o botão "Buscar letra" já usam esse verbo. |
 | selo do resultado | Com letra | "Letra encontrada no Letras" | Se o selo vier do LRCLIB, troque o nome do serviço no nome acessível. |
 | estado do resultado pedido | Pedido | "%1 já está na Atividade" | Igual a `SearchText.qml:21` proposto. |
+| formulário do download | título: Baixar música · campos: Nome da música, Nome do artista, Nome do arquivo, Adicionar à playlist (Nenhuma) · botões: Cancelar, Baixar | o rótulo de cada campo | Desenho de 2026-12-10. Erros: "Escreva o nome da música." e "Escreva o nome do artista." |
 
 ### 4.4 Gavetas e linha da letra (`TransportText`, `QueueText`, `LyricsText`)
 
