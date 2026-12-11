@@ -508,6 +508,41 @@ class WindowsDownloadOwnershipRecoveryTests final : public QObject {
         QVERIFY(!QFile::exists(f.job));
     }
 
+    // Someone changed the song's information, here or in another player: it is their file now.
+    void fullJournalReclaimsTheRowOfAnEditedFile_data() {
+        QTest::addColumn<bool>("replaced");
+        QTest::newRow("changed") << false;
+        QTest::newRow("replaced") << true;
+    }
+    void fullJournalReclaimsTheRowOfAnEditedFile() {
+        QFETCH(const bool, replaced);
+        Fixture f;
+        QVERIFY(f.ready());
+        QVERIFY(f.publish());
+        QVERIFY(f.removeTemps());
+        f.record.cleanup_complete = true;
+        if (replaced) {
+            auto& first_byte = f.record.output->file_id[0];
+            first_byte = first_byte == 1 ? 2 : 1;
+        } else {
+            QVERIFY(changeBytes(f.final, "other-size"));
+        }
+        const auto final_bytes = readFile(f.final);
+        const auto before = journalWith(f.record);
+        const auto directory = seedJournal(f, DownloadOwnershipJson::encode(before));
+        QVERIFY(!directory.isEmpty());
+        WindowsDownloadOwnershipStore store(directory);
+        const std::array ids{f.record.job_id};
+        QCOMPARE(WindowsDownloadOwnershipRecovery::ensureCapacity(f.config(), store, {ids, ids}),
+                 DownloadOwnershipCapacity::Available);
+        auto expected = before;
+        expected.records.erase(expected.records.begin());
+        const auto loaded = store.load();
+        QVERIFY(loaded.journal);
+        QCOMPARE(*loaded.journal, expected);
+        QCOMPARE(readFile(f.final), final_bytes);
+    }
+
     void fullJournalPreservesUnqualifiedRowsAndPhysicalObjects_data() {
         QTest::addColumn<int>("kind");
         QTest::newRow("not-archived") << 0;
@@ -515,16 +550,14 @@ class WindowsDownloadOwnershipRecoveryTests final : public QObject {
         QTest::newRow("cleanup-not-confirmed") << 2;
         QTest::newRow("prepared-final") << 3;
         QTest::newRow("changed-parent") << 4;
-        QTest::newRow("wrong-final-size") << 5;
-        QTest::newRow("staging-residual") << 6;
-        QTest::newRow("wrong-final-identity") << 7;
+        QTest::newRow("staging-residual") << 5;
     }
     void fullJournalPreservesUnqualifiedRowsAndPhysicalObjects() {
         QFETCH(int, kind);
         Fixture f;
         QVERIFY(f.ready());
         QVERIFY(f.publish());
-        if (kind != 6)
+        if (kind != 5)
             QVERIFY(f.removeTemps());
         f.record.cleanup_complete = kind != 2;
         if (kind == 3)
@@ -532,12 +565,6 @@ class WindowsDownloadOwnershipRecoveryTests final : public QObject {
         auto config = f.config();
         if (kind == 4)
             config.publish_parent = config.staging_parent;
-        if (kind == 5)
-            QVERIFY(changeBytes(f.final, "other-size"));
-        if (kind == 7) {
-            auto& first_byte = f.record.output->file_id[0];
-            first_byte = first_byte == 1 ? 2 : 1;
-        }
         const auto final_bytes = readFile(f.final);
         const auto before = DownloadOwnershipJson::encode(journalWith(f.record));
         const auto directory = seedJournal(f, before);
@@ -550,7 +577,7 @@ class WindowsDownloadOwnershipRecoveryTests final : public QObject {
                  DownloadOwnershipCapacity::Full);
         QCOMPARE(readFile(directory + QStringLiteral("/download-ownership.json")), before);
         QCOMPARE(readFile(f.final), final_bytes);
-        QCOMPARE(QFile::exists(f.job), kind == 6);
+        QCOMPARE(QFile::exists(f.job), kind == 5);
     }
 
     void fullJournalCanReclaimAnArchivedRowWithConfirmedCleanupAndNoFiles() {

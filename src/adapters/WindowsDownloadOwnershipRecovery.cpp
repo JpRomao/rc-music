@@ -475,22 +475,18 @@ bool pinReclaimable(const WindowsDownloadWorkspaceConfig& config, const Download
     workspace.final = observe(workspace.final_path, false);
     if (workspace.final.state == OpenState::Missing)
         return true;
-    // Retiring the journal row leaves the publication intact. It requires no media read or reimport.
-    return record.stage == DownloadOwnershipStage::Published && import_retired && record.output &&
-           workspace.final.state == OpenState::Present && workspace.final.bytes == record.output_bytes &&
-           workspace.final.bytes <= config.max_workspace_bytes && workspace.security.initialize() &&
-           verifyObject(workspace.final, *record.output, workspace.final_canonical, workspace.security) ==
-               OpenState::Present;
+    // Retiring the journal row leaves the file there intact, and nothing depends on the row any more. The
+    // file may not be the published one: the person may have edited its information or replaced it.
+    return record.stage == DownloadOwnershipStage::Published && import_retired &&
+           workspace.final.state == OpenState::Present;
 }
 
-bool reclaimProofStillValid(const Workspace& workspace, const DownloadOwnershipRecord& record) {
+bool reclaimProofStillValid(const Workspace& workspace) {
     if (!temporaryFilesAbsent(workspace))
         return false;
     if (workspace.final.state == OpenState::Missing)
         return observe(workspace.final_path, false).state == OpenState::Missing;
-    return record.output && unchanged(workspace.final, false) == OpenState::Present &&
-           verifyObject(workspace.final, *record.output, workspace.final_canonical, workspace.security) ==
-               OpenState::Present;
+    return unchanged(workspace.final, false) == OpenState::Present;
 }
 } // namespace
 
@@ -562,8 +558,7 @@ DownloadOwnershipCapacity WindowsDownloadOwnershipRecovery::ensureCapacity(const
             Workspace workspace;
             if (!pinReclaimable(config, record, import_retired, workspace))
                 continue;
-            const auto saved =
-                store.reclaimAtCapacity(record, [&] { return reclaimProofStillValid(workspace, record); });
+            const auto saved = store.reclaimAtCapacity(record, [&] { return reclaimProofStillValid(workspace); });
             if (saved != DownloadCheckpointSaveStatus::Saved)
                 return DownloadOwnershipCapacity::ReclaimUnconfirmed;
             --count;
