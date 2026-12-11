@@ -128,6 +128,61 @@ TEST_CASE("Archived download receipts retain unique request and job identities",
     REQUIRE_FALSE(validDownloadCheckpoint(checkpoint));
 }
 
+TEST_CASE("Removed download items keep their place in the receipt", "[download][checkpoint][removal]") {
+    auto checkpoint = saved(DownloadJobState::Cancelled);
+    auto& receipt = checkpoint.receipts.front();
+    receipt.job_ids = {"gone-1", "old-1", "gone-2"};
+    receipt.removed_job_ids = {"gone-1", "gone-2"};
+    REQUIRE(validDownloadCheckpoint(checkpoint));
+    SECTION("unknown item") { receipt.removed_job_ids = {"gone-1", "gone-2", "other-1"}; }
+    SECTION("out of order") { receipt.removed_job_ids = {"gone-2", "gone-1"}; }
+    SECTION("repeated") { receipt.removed_job_ids = {"gone-1", "gone-1", "gone-2"}; }
+    SECTION("an item still on the list") { receipt.removed_job_ids = {"gone-1", "old-1", "gone-2"}; }
+    SECTION("an item missing from both") { receipt.removed_job_ids = {"gone-1"}; }
+    SECTION("no item left") {
+        receipt.removed_job_ids = receipt.job_ids;
+        checkpoint.jobs.clear();
+    }
+    SECTION("malformed job ID") { receipt.job_ids.front() = receipt.removed_job_ids.front() = "gone/1"; }
+    SECTION("job ID reused by an archived group") {
+        checkpoint.archived_receipts.push_back({input(2).request_id, std::string(64, 'b'), {"gone-2"}});
+    }
+    SECTION("job ID reused by another request") {
+        auto other = receipt;
+        other.request_id = input(2).request_id;
+        other.job_ids = {"gone-2", "old-2"};
+        other.removed_job_ids = {"gone-2"};
+        checkpoint.receipts.push_back(std::move(other));
+        checkpoint.jobs.push_back(checkpoint.jobs.front());
+        checkpoint.jobs.back().job_id = "old-2";
+    }
+    SECTION("a removed item with a queued source") {
+        checkpoint.resumable_jobs.push_back({.job_id = "gone-1", .item = input().items.front()});
+    }
+    REQUIRE_FALSE(validDownloadCheckpoint(checkpoint));
+}
+
+TEST_CASE("A restart keeps removed items off the list and answers the same request",
+          "[download][checkpoint][removal]") {
+    auto checkpoint = saved(DownloadJobState::Cancelled);
+    checkpoint.receipts.front().job_ids = {"old-0", "old-1"};
+    checkpoint.receipts.front().removed_job_ids = {"old-0"};
+    const std::vector<DownloadImportReceipt> confirmed{{.job_id = "old-0", .source_path = candidate()}};
+    Harness h;
+    REQUIRE(h.service.restore(checkpoint, confirmed));
+    REQUIRE(h.service.recoveryReport().session_only_job_ids.empty());
+    REQUIRE(h.service.snapshot().size() == 1);
+    REQUIRE(h.service.checkpoint() == checkpoint);
+    REQUIRE(h.service.submit(input()).job_ids == std::vector<std::string>{"old-0", "old-1"});
+
+    Harness colliding({}, "old");
+    checkpoint.receipts.front().job_ids.back() = "live-1";
+    checkpoint.jobs.front().job_id = "live-1";
+    REQUIRE_FALSE(colliding.service.restore(checkpoint));
+    REQUIRE(colliding.service.recoveryReport().status == DownloadRecoveryStatus::NamespaceConflict);
+    REQUIRE(colliding.service.restoreWithFreshNamespace(checkpoint));
+}
+
 TEST_CASE("Archived download receipt count is bounded independently of live groups",
           "[download][checkpoint][archive]") {
     auto checkpoint = saved();

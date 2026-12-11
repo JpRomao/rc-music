@@ -24,7 +24,7 @@ struct DownloadCheckpointJsonResult final {
 // Strict bounded encoding. Buffers containing resume sources require a protected store.
 class DownloadCheckpointJson final {
   public:
-    static constexpr int schema_version = 3;
+    static constexpr int schema_version = 4;
     static constexpr qsizetype max_document_bytes = 2 * 1024 * 1024;
     [[nodiscard]] static QByteArray encode(const DownloadCheckpoint& checkpoint);
     [[nodiscard]] static DownloadCheckpointJsonResult decode(QByteArrayView bytes);

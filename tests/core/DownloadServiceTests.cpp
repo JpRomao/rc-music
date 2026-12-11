@@ -1227,6 +1227,155 @@ TEST_CASE("Settled archive waits for active work and keeps an entire batch with 
     REQUIRE(service.checkpoint() == second);
 }
 
+TEST_CASE("Removing settled items frees their rows while other downloads keep running", "[download][removal]") {
+    FakeExecution execution;
+    FakeImport importer;
+    RecoveryIdentity identity;
+    DownloadService service(execution, importer, "test", {}, &identity);
+    const auto original = request(1, 4);
+    const auto ids = service.submit(original).job_ids;
+    REQUIRE(ids.size() == 4);
+    REQUIRE(service.cancel(ids[0]));
+    REQUIRE(service.cancel(ids[2]));
+    service.tick(0);
+    REQUIRE(execution.starts.back().first == ids[1]);
+    REQUIRE(service.canRemove(ids[0]));
+    REQUIRE_FALSE(service.canRemove(ids[1]));
+    REQUIRE_FALSE(service.canRemove(ids[3]));
+    REQUIRE_FALSE(service.canRemove("unknown-1"));
+    REQUIRE_FALSE(service.canRemove(""));
+
+    const std::vector<std::string> selected{ids[2], ids[0], ids[2]};
+    const auto before = service.checkpoint();
+    const auto candidate = service.stageRemoval(selected);
+    REQUIRE(candidate);
+    REQUIRE(validDownloadCheckpoint(*candidate));
+    REQUIRE(candidate->jobs.size() == 2);
+    REQUIRE(candidate->receipts.size() == 1);
+    REQUIRE(candidate->receipts.front().job_ids == ids);
+    REQUIRE(candidate->receipts.front().removed_job_ids == std::vector<std::string>{ids[0], ids[2]});
+    REQUIRE(service.checkpoint() == before);
+    REQUIRE_FALSE(service.stageRemoval(selected));
+    REQUIRE_FALSE(service.canRemove(ids[0]));
+    REQUIRE_FALSE(service.canArchiveSettled());
+    REQUIRE(service.submit(request(2)).error == DownloadSubmissionError::Busy);
+
+    // The download that is running goes on while the history is saved.
+    published(execution, ids[1]);
+    service.tick(1);
+    REQUIRE(service.confirmRemoval());
+    REQUIRE_FALSE(service.confirmRemoval());
+    const auto left = service.snapshot();
+    REQUIRE(left.size() == 2);
+    REQUIRE(left[0].job_id == ids[1]);
+    REQUIRE(left[0].state == DownloadJobState::Completed);
+    REQUIRE(left[1].job_id == ids[3]);
+    REQUIRE(service.capacity().jobs == 2);
+    REQUIRE(service.capacity().requests == 1);
+    REQUIRE(service.submit(original).job_ids == ids);
+
+    service.tick(2);
+    REQUIRE(execution.starts.back().first == ids[3]);
+    const std::vector<std::string> completed{ids[1]};
+    REQUIRE(service.stageRemoval(completed));
+    REQUIRE(service.confirmRemoval());
+    published(execution, ids[3]);
+    service.tick(3);
+    REQUIRE(service.snapshot().size() == 1);
+    REQUIRE(service.snapshot().front().state == DownloadJobState::Completed);
+    REQUIRE_FALSE(service.hasActiveExecution());
+
+    const std::vector<std::string> last{ids[3]};
+    const auto emptied = service.stageRemoval(last);
+    REQUIRE(emptied);
+    REQUIRE(emptied->jobs.empty());
+    REQUIRE(emptied->receipts.empty());
+    REQUIRE(emptied->archived_receipts.size() == 1);
+    REQUIRE(emptied->archived_receipts.front().job_ids == ids);
+    REQUIRE(service.confirmRemoval());
+    REQUIRE(service.checkpoint() == emptied);
+    REQUIRE(service.capacity().jobs == 0);
+    REQUIRE(service.capacity().requests == 0);
+    REQUIRE(service.capacity().retained_request_bytes == 0);
+    REQUIRE(service.submit(original).job_ids == ids);
+    REQUIRE(importer.imports.size() == 2);
+}
+
+TEST_CASE("A removal is refused whole when any item still has work or recovery", "[download][removal]") {
+    FakeExecution execution;
+    FakeImport importer;
+    RecoveryIdentity identity;
+    DownloadService service(execution, importer, "test", {}, &identity);
+    const auto ids = service.submit(request(1, 3)).job_ids;
+    REQUIRE(service.cancel(ids[0]));
+    const auto before = service.snapshot();
+    REQUIRE_FALSE(service.stageRemoval(std::vector<std::string>{}));
+    REQUIRE_FALSE(service.stageRemoval(std::vector<std::string>{ids[0], ids[1]}));
+    REQUIRE_FALSE(service.stageRemoval(std::vector<std::string>{ids[0], "unknown-1"}));
+    importer.accepted = false;
+    service.tick(0);
+    published(execution, ids[1]);
+    service.tick(1);
+    REQUIRE(service.snapshot()[1].state == DownloadJobState::ImportFailed);
+    REQUIRE_FALSE(service.canRemove(ids[1]));
+    REQUIRE_FALSE(service.confirmRemoval());
+    REQUIRE(service.snapshot().size() == before.size());
+
+    REQUIRE(service.stageRemoval(std::vector<std::string>{ids[0]}));
+    service.discardRemoval();
+    REQUIRE_FALSE(service.confirmRemoval());
+    REQUIRE(service.snapshot().size() == before.size());
+    REQUIRE(service.canRemove(ids[0]));
+
+    RecoveryHarness recovered;
+    REQUIRE_FALSE(recovered.service.canRemove("old-1"));
+    REQUIRE(recovered.service.settleRecoveredDiscard("old-1"));
+    REQUIRE(recovered.service.canRemove("old-1"));
+}
+
+TEST_CASE("Removed items give up their import receipts like archived ones", "[download][removal]") {
+    FakeExecution execution;
+    FakeImport importer;
+    RecoveryIdentity identity;
+    DownloadService service(execution, importer, "test", {}, &identity);
+    const auto ids = service.submit(request(1, 2)).job_ids;
+    REQUIRE(service.cancel(ids[0]));
+    REQUIRE(service.stageRemoval(std::vector<std::string>{ids[0]}));
+    REQUIRE(service.confirmRemoval());
+    service.retireArchivedImportReceipts();
+    service.tick(0);
+    REQUIRE(execution.archived_starts.size() == 1);
+    REQUIRE(execution.archived_starts.front().archived_job_ids == std::vector<std::string>{ids[0]});
+}
+
+TEST_CASE("Only a confirmed publication names the file a removal may delete", "[download][removal]") {
+    FakeExecution execution;
+    FakeImport importer;
+    RecoveryIdentity identity;
+    DownloadService service(execution, importer, "test", {}, &identity);
+    const auto ids = service.submit(request(1, 2)).job_ids;
+    REQUIRE_FALSE(service.publishedMp3(ids[0]));
+    service.tick(0);
+    published(execution, ids[0]);
+    service.tick(1);
+    REQUIRE(service.publishedMp3(ids[0]) == finalPath());
+    REQUIRE(service.cancel(ids[1]));
+    REQUIRE_FALSE(service.publishedMp3(ids[1]));
+    REQUIRE_FALSE(service.publishedMp3("unknown-1"));
+
+    auto history = interruptedCheckpoint(true);
+    FakeExecution restored_execution;
+    FakeImport restored_importer;
+    DownloadService unconfirmed(restored_execution, restored_importer, "fresh", {}, &identity);
+    REQUIRE(unconfirmed.restore(history, {}));
+    REQUIRE_FALSE(unconfirmed.publishedMp3("old-1"));
+    DownloadService confirmed(restored_execution, restored_importer, "fresh", {}, &identity);
+    const std::vector<DownloadImportReceipt> receipts{{.job_id = "old-1", .source_path = finalPath()}};
+    REQUIRE(confirmed.restore(history, receipts));
+    REQUIRE(confirmed.publishedMp3("old-1") == finalPath());
+    REQUIRE(confirmed.canRemove("old-1"));
+}
+
 TEST_CASE("Restored archive preserves namespace and replay without occupying active quota", "[download][archive]") {
     DownloadCheckpoint history;
     history.archived_receipts.push_back(

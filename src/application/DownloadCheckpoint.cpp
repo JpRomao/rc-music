@@ -192,7 +192,16 @@ bool validDownloadCheckpoint(const DownloadCheckpoint& checkpoint) {
             receipt.retained_request_bytes > 36 + receipt.job_ids.size() * (8192 + 800))
             return false;
         std::size_t minimum_bytes = 36;
+        std::size_t removed = 0;
         for (const auto& id : receipt.job_ids) {
+            if (removed < receipt.removed_job_ids.size() && receipt.removed_job_ids[removed] == id) {
+                if (!asciiId(id) || !job_ids.insert(id).second || !retain(id.size()))
+                    return false;
+                // Its URL and title, at least one byte each, counted at admission.
+                minimum_bytes += 2;
+                ++removed;
+                continue;
+            }
             // Admission order is also the one-to-one receipt/job mapping. This rejects
             // duplicates, omissions, reordered associations and orphan records.
             if (job_index >= checkpoint.jobs.size() || checkpoint.jobs[job_index].job_id != id || !retain(id.size()))
@@ -214,7 +223,8 @@ bool validDownloadCheckpoint(const DownloadCheckpoint& checkpoint) {
             minimum_bytes += *source_bytes;
             sources.erase(source);
         }
-        if (receipt.retained_request_bytes < minimum_bytes)
+        if (receipt.retained_request_bytes < minimum_bytes || removed != receipt.removed_job_ids.size() ||
+            removed == receipt.job_ids.size())
             return false;
         original_bytes += receipt.retained_request_bytes;
     }

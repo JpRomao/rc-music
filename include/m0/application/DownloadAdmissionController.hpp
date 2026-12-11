@@ -15,12 +15,15 @@ enum class DownloadAdmissionControllerState {
     AdmissionFailed,
     ArchivePending,
     ArchiveFailed,
+    RemovalPending,
     Blocked,
     Stopping,
     Stopped,
     FinalSaveFailed
 };
 
+// Outcome of the last removal. A failed one leaves the list as it was.
+enum class DownloadRemovalState { Idle, Pending, Saved, Failed };
 enum class DownloadFinalSavePolicy { CloseAfterAttempt, HoldForDecision };
 enum class DownloadQueueClosePolicy { Cancel, Preserve };
 enum class DownloadStartupRecoveryAction { None, RetryCheckpoint, ReloadSession, RenewNamespace, ReviewHistory };
@@ -65,6 +68,11 @@ class DownloadAdmissionController final : public AsyncDownloadSubmission {
     [[nodiscard]] bool archiveSettled();
     [[nodiscard]] bool canRetryArchive() const;
     [[nodiscard]] bool retryArchive();
+    // Takes settled items off the list once the history without them is Saved.
+    // The other downloads go on meanwhile; a failed save keeps every item.
+    [[nodiscard]] bool canRemove(std::string_view job_id) const;
+    [[nodiscard]] bool removeJobs(std::span<const std::string> job_ids);
+    [[nodiscard]] DownloadRemovalState removalState() const;
     // The startup session ledger is a detached, immutable snapshot. Retrying
     // checkpoint I/O cannot replace untrusted session evidence in this owner.
     [[nodiscard]] DownloadStartupRecoveryAction startupRecoveryAction() const;

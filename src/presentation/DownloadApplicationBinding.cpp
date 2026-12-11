@@ -1533,6 +1533,9 @@ void DownloadApplicationBinding::refreshProjection() {
         next.status = tr("O arquivamento ainda não foi confirmado");
         next.warning = tr("Não foi possível confirmar o arquivamento. A lista continua como estava.");
         break;
+    case DownloadAdmissionControllerState::RemovalPending:
+        next.status = tr("Tirando downloads da lista");
+        break;
     case DownloadAdmissionControllerState::Blocked:
         next.status = tr("Downloads bloqueados para preservar o histórico");
         if (startup_action == DownloadStartupRecoveryAction::ReloadSession)
@@ -1598,7 +1601,8 @@ void DownloadApplicationBinding::refreshProjection() {
         state == DownloadAdmissionControllerState::AdmissionPending ||
         state == DownloadAdmissionControllerState::AdmissionFailed ||
         state == DownloadAdmissionControllerState::ArchivePending ||
-        state == DownloadAdmissionControllerState::ArchiveFailed) {
+        state == DownloadAdmissionControllerState::ArchiveFailed ||
+        state == DownloadAdmissionControllerState::RemovalPending) {
         const auto capacity = impl_->download_service.capacity();
         next.capacity = tr("%1/%2 pedidos · %3/%4 itens · %5/%6 bytes de pedidos")
                             .arg(static_cast<qulonglong>(capacity.requests))

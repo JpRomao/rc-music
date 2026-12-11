@@ -39,6 +39,9 @@ struct DownloadCheckpointReceipt final {
     std::vector<std::string> job_ids{};
     // Original logical request bytes preserve admission accounting after restart.
     std::size_t retained_request_bytes{0};
+    // Items taken off the list while others of the same request remain, in
+    // job_ids order. A request left without items becomes an archived receipt.
+    std::vector<std::string> removed_job_ids{};
     bool operator==(const DownloadCheckpointReceipt&) const = default;
 };
 

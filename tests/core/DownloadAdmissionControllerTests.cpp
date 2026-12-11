@@ -1475,6 +1475,98 @@ TEST_CASE("Shutdown retries the same archive checkpoint before acknowledging exi
     REQUIRE(h.importer.calls == 0);
 }
 
+TEST_CASE("Removed downloads leave the list only after the history is saved", "[download][removal]") {
+    AdmissionHarness h;
+    const auto original = recoveredAdmission();
+    loadCancelledAdmission(h, original);
+    const std::vector<std::string> selected{"old-1"};
+    REQUIRE(h.controller.canRemove("old-1"));
+    REQUIRE_FALSE(h.controller.canRemove("unknown-1"));
+    REQUIRE(h.controller.removalState() == DownloadRemovalState::Idle);
+    REQUIRE(h.controller.removeJobs(selected));
+    REQUIRE(h.controller.state() == DownloadAdmissionControllerState::RemovalPending);
+    REQUIRE(h.controller.removalState() == DownloadRemovalState::Pending);
+    REQUIRE(h.service.snapshot().size() == 1);
+    REQUIRE(h.io.saves.back().checkpoint.jobs.empty());
+    REQUIRE_FALSE(h.controller.canRemove("old-1"));
+    REQUIRE_FALSE(h.controller.removeJobs(selected));
+    REQUIRE_FALSE(h.controller.canArchiveSettled());
+    REQUIRE(h.controller.begin(admissionInput(2)).result.error == DownloadSubmissionError::Busy);
+    REQUIRE(h.importer.retirement_offers.empty());
+    h.io.saved();
+    h.controller.tick(1);
+    REQUIRE(h.controller.state() == DownloadAdmissionControllerState::Ready);
+    REQUIRE(h.controller.removalState() == DownloadRemovalState::Saved);
+    REQUIRE(h.service.snapshot().empty());
+    REQUIRE(h.importer.retirement_offers == std::vector<std::vector<std::string>>{selected});
+    REQUIRE(h.controller.poll(admissionInput().request_id)->job_ids == original.receipts[0].job_ids);
+    REQUIRE(h.controller.begin(admissionInput()).result.job_ids == original.receipts[0].job_ids);
+    pendingWithoutAck(h.controller.begin(admissionInput(2)));
+}
+
+TEST_CASE("A removal that cannot be saved keeps the list and the next request working", "[download][removal]") {
+    const auto failure = GENERATE(0, 1, 2, 3);
+    AdmissionHarness h;
+    loadCancelledAdmission(h, recoveredAdmission());
+    const std::vector<std::string> selected{"old-1"};
+    if (failure == 1)
+        h.io.save_command = DownloadCheckpointIoCommand::Busy;
+    h.io.throw_save = failure == 2;
+    REQUIRE(h.controller.removeJobs(selected) == (failure != 1 && failure != 2));
+    h.io.save_command = DownloadCheckpointIoCommand::Accepted;
+    h.io.throw_save = false;
+    if (failure == 0 || failure == 3) {
+        h.io.saved(failure == 0 ? DownloadCheckpointSaveStatus::Failed : DownloadCheckpointSaveStatus::Saved);
+        if (failure == 3) {
+            h.io.deliver_malformed = true;
+            h.io.completion->operation_id += 7;
+        }
+        h.controller.tick(1);
+        h.io.deliver_malformed = false;
+    }
+    REQUIRE(h.controller.state() == DownloadAdmissionControllerState::Ready);
+    REQUIRE(h.controller.removalState() == DownloadRemovalState::Failed);
+    REQUIRE(h.service.snapshot().size() == 1);
+    REQUIRE(h.importer.retirement_offers.empty());
+    if (failure == 2)
+        return; // The uncertain call still owns the single save slot.
+    REQUIRE(h.controller.canRemove("old-1"));
+    pendingWithoutAck(h.controller.begin(admissionInput(2)));
+    REQUIRE(h.io.saves.back().checkpoint.jobs.size() == 2);
+}
+
+TEST_CASE("Closing during a removal still saves the final history", "[download][removal]") {
+    const bool saved = GENERATE(true, false);
+    AdmissionHarness h({}, DownloadFinalSavePolicy::HoldForDecision);
+    loadCancelledAdmission(h, recoveredAdmission());
+    const std::vector<std::string> selected{"old-1"};
+    REQUIRE(h.controller.removeJobs(selected));
+    h.controller.shutdown();
+    h.io.saved(saved ? DownloadCheckpointSaveStatus::Saved : DownloadCheckpointSaveStatus::Failed);
+    h.controller.tick(1);
+    REQUIRE(h.service.snapshot().size() == (saved ? 0U : 1U));
+    REQUIRE(h.io.saves.size() == 2);
+    REQUIRE(h.io.saves.back().checkpoint.jobs.size() == (saved ? 0U : 1U));
+    h.io.saved();
+    h.io.allow_stopped = true;
+    h.controller.tick(2);
+    REQUIRE(h.controller.stopped());
+    REQUIRE(h.controller.saveStatus() == DownloadCheckpointSaveStatus::Saved);
+}
+
+TEST_CASE("A removed item accounts for its retired import at the next start", "[download][removal]") {
+    auto checkpoint = recoveredAdmission();
+    checkpoint.receipts.front().job_ids = {"old-0", "old-1"};
+    checkpoint.receipts.front().removed_job_ids = {"old-0"};
+    checkpoint.jobs.front().state = DownloadJobState::Cancelled;
+    SessionLoadResult session{.status = SessionLoadStatus::Loaded};
+    session.snapshot.retired_download_import_job_ids = {"old-0"};
+    RecoveryAdmissionHarness h(session);
+    h.load({.checkpoint = checkpoint, .status = DownloadCheckpointLoadStatus::Loaded});
+    REQUIRE(h.controller.state() == DownloadAdmissionControllerState::Ready);
+    REQUIRE(h.importer.retirement_offers == std::vector<std::vector<std::string>>{{"old-0"}});
+}
+
 TEST_CASE("Held download exit retains final save failures until an explicit successful retry",
           "[download][final-save-policy]") {
     const auto status =

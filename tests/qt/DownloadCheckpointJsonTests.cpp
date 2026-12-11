@@ -242,6 +242,48 @@ class DownloadCheckpointJsonTests final : public QObject {
         }
     }
 
+    void versionFourRoundTripsItemsRemovedFromALiveRequest() {
+        auto root = validObject();
+        root.insert(u"schemaVersion"_s, 4);
+        root.insert(u"archivedReceipts"_s, QJsonArray{});
+        root.insert(u"resumableJobs"_s, QJsonArray{});
+        auto receipt = root.value(u"receipts"_s).toArray().at(0).toObject();
+        receipt.insert(u"jobIds"_s, QJsonArray{u"job-a"_s, u"job-gone"_s, u"job-b"_s});
+        receipt.insert(u"removedJobIds"_s, QJsonArray{u"job-gone"_s});
+        root.insert(u"receipts"_s, QJsonArray{receipt});
+        const auto decoded = DownloadCheckpointJson::decode(bytes(root));
+        QCOMPARE(decoded.status, DownloadCheckpointJsonStatus::Valid);
+        QVERIFY(decoded.checkpoint);
+        QCOMPARE(decoded.checkpoint->receipts.front().removed_job_ids, std::vector<std::string>{"job-gone"});
+        QCOMPARE(DownloadCheckpointJson::encode(*decoded.checkpoint), bytes(root));
+
+        for (const int version : {1, 2, 3}) {
+            auto older = root;
+            older.insert(u"schemaVersion"_s, version);
+            QCOMPARE(DownloadCheckpointJson::decode(bytes(older)).status, DownloadCheckpointJsonStatus::Invalid);
+        }
+        for (const auto& field : {u"archivedReceipts"_s, u"resumableJobs"_s}) {
+            auto missing = root;
+            missing.remove(field);
+            QCOMPARE(DownloadCheckpointJson::decode(bytes(missing)).status, DownloadCheckpointJsonStatus::Invalid);
+        }
+        const auto withRemoved = [&](const QJsonValue& removed) {
+            auto changed = receipt;
+            changed.insert(u"removedJobIds"_s, removed);
+            auto document = root;
+            document.insert(u"receipts"_s, QJsonArray{changed});
+            return DownloadCheckpointJson::decode(bytes(document)).status;
+        };
+        for (const auto& removed :
+             {QJsonValue{u"job-gone"_s}, QJsonValue{QJsonArray{}}, QJsonValue{QJsonArray{7}},
+              QJsonValue{QJsonArray{u"job-a"_s}}, QJsonValue{QJsonArray{u"job-gone"_s, u"job-gone"_s}}})
+            QCOMPARE(withRemoved(removed), DownloadCheckpointJsonStatus::Invalid);
+        auto unnamed = receipt;
+        unnamed.remove(u"removedJobIds"_s);
+        root.insert(u"receipts"_s, QJsonArray{unnamed});
+        QCOMPARE(DownloadCheckpointJson::decode(bytes(root)).status, DownloadCheckpointJsonStatus::Invalid);
+    }
+
     void versionThreeRoundTripsValidatedSourcesForQueuedRows() {
         const auto document = bytes(resumeObject());
         const auto decoded = DownloadCheckpointJson::decode(document);
@@ -405,7 +447,7 @@ class DownloadCheckpointJsonTests final : public QObject {
 
     void futureSchemaIsDistinguishedBeforeKnownVersionFields_data() {
         QTest::addColumn<QByteArray>("json");
-        QTest::newRow("version-only") << QByteArray{R"({"schemaVersion":4})"};
+        QTest::newRow("version-only") << QByteArray{R"({"schemaVersion":5})"};
         QTest::newRow("foreign-fields") << QByteArray{R"({"schemaVersion":99,"jobs":false,"owner":7})"};
         QTest::newRow("large-future") << QByteArray{R"({"schemaVersion":2147483648})"};
     }
@@ -560,7 +602,7 @@ class DownloadCheckpointJsonTests final : public QObject {
 
     void depthBoundaryCountsContainersNotScalarValues() {
         const auto nested = [](const qsizetype arrays, const QByteArray& scalar) {
-            return QByteArray{"{\"schemaVersion\":4,\"x\":"} + QByteArray(arrays, '[') + scalar +
+            return QByteArray{"{\"schemaVersion\":5,\"x\":"} + QByteArray(arrays, '[') + scalar +
                    QByteArray(arrays, ']') + QByteArray{"}"};
         };
         // The root object counts as one container; scalar values do not count.

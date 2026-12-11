@@ -34,7 +34,7 @@ struct DownloadAdmissionController::Impl {
         std::string id;
         DownloadSubmissionResult result;
     };
-    enum class Purpose { Load, Admission, Resume, Archive, Final };
+    enum class Purpose { Load, Admission, Resume, Archive, Removal, Final };
     struct Operation {
         std::uint64_t id;
         Purpose purpose;
@@ -50,6 +50,7 @@ struct DownloadAdmissionController::Impl {
     std::optional<Receipt> pending;
     std::vector<std::string> retried_jobs;
     std::optional<DownloadCheckpoint> archive_checkpoint;
+    DownloadRemovalState removal{DownloadRemovalState::Idle};
     std::optional<Operation> operation;
     // At most one explicit probe may follow an uncertain operation. If that
     // probe also throws, either ID could own the single native slot. Retain both
@@ -94,6 +95,9 @@ struct DownloadAdmissionController::Impl {
         std::unordered_set<std::string_view> missing(retired_import_job_ids.begin(), retired_import_job_ids.end());
         for (const auto& receipt : checkpoint.archived_receipts)
             for (const auto& id : receipt.job_ids)
+                missing.erase(id);
+        for (const auto& receipt : checkpoint.receipts)
+            for (const auto& id : receipt.removed_job_ids)
                 missing.erase(id);
         return missing.empty();
     }
@@ -157,7 +161,22 @@ struct DownloadAdmissionController::Impl {
         state = DownloadAdmissionControllerState::Blocked;
         return false;
     }
+    bool idle() const {
+        return !operating && !closing && state == DownloadAdmissionControllerState::Ready && !operation &&
+               !uncertain_offer && !pending && !archive_checkpoint;
+    }
     void failedSave(DownloadCheckpointSaveStatus status) {
+        if (removal == DownloadRemovalState::Pending) {
+            // The list never changed, so there is nothing to retry: the next
+            // save replaces whatever this one wrote. Only a call that may still
+            // own the save slot is remembered, for the exit decision.
+            removal = DownloadRemovalState::Failed;
+            service.discardRemoval();
+            if (operation || uncertain_offer)
+                save_status = DownloadCheckpointSaveStatus::Failed;
+            state = closing ? DownloadAdmissionControllerState::Stopping : DownloadAdmissionControllerState::Ready;
+            return;
+        }
         save_status = validSaveStatus(status) ? status : DownloadCheckpointSaveStatus::Failed;
         if (closing) {
             state = holdsFinalFailure() ? DownloadAdmissionControllerState::FinalSaveFailed
@@ -167,12 +186,13 @@ struct DownloadAdmissionController::Impl {
         state = archive_checkpoint ? DownloadAdmissionControllerState::ArchiveFailed
                                    : DownloadAdmissionControllerState::AdmissionFailed;
     }
-    bool save(const Purpose purpose) {
+    // Archive and Removal save a prepared candidate; the others, the current history.
+    bool save(const Purpose purpose, const std::optional<DownloadCheckpoint>& candidate = {}) {
         std::optional<std::uint64_t> offered_id;
+        const bool prepared = purpose == Purpose::Archive || purpose == Purpose::Removal;
         try {
-            const bool archiving = purpose == Purpose::Archive;
-            const auto current = archiving ? std::nullopt : service.checkpoint();
-            const auto& checkpoint = archiving ? archive_checkpoint : current;
+            const auto current = prepared ? std::nullopt : service.checkpoint();
+            const auto& checkpoint = prepared ? candidate : current;
             const auto id = newOperationId();
             if (checkpoint && id) {
                 offered_id = id;
@@ -182,15 +202,15 @@ struct DownloadAdmissionController::Impl {
                     // single-slot contract refuses outstanding native work.
                     operation = Operation{*id, purpose};
                     uncertain_offer.reset();
-                    state = closing     ? DownloadAdmissionControllerState::Stopping
-                            : archiving ? DownloadAdmissionControllerState::ArchivePending
-                                        : DownloadAdmissionControllerState::AdmissionPending;
+                    state = closing                       ? DownloadAdmissionControllerState::Stopping
+                            : purpose == Purpose::Archive ? DownloadAdmissionControllerState::ArchivePending
+                            : purpose == Purpose::Removal ? DownloadAdmissionControllerState::RemovalPending
+                                                          : DownloadAdmissionControllerState::AdmissionPending;
                     return true;
                 }
             }
         } catch (...) {
-            if (offered_id &&
-                (final_save_policy == DownloadFinalSavePolicy::HoldForDecision || purpose == Purpose::Archive)) {
+            if (offered_id && (final_save_policy == DownloadFinalSavePolicy::HoldForDecision || prepared)) {
                 if (!operation)
                     operation = Operation{*offered_id, purpose, true};
                 else if (operation->drain_only)
@@ -305,10 +325,16 @@ struct DownloadAdmissionController::Impl {
                 archive_checkpoint.reset();
                 if (closing)
                     final_attempted = true;
+            } else if (expected.purpose == Purpose::Removal) {
+                if (!service.confirmRemoval()) {
+                    failedSave(DownloadCheckpointSaveStatus::Failed);
+                    return;
+                }
+                removal = DownloadRemovalState::Saved;
             }
             save_status = DownloadCheckpointSaveStatus::Saved;
             state = closing ? DownloadAdmissionControllerState::Stopping : DownloadAdmissionControllerState::Ready;
-            if (expected.purpose == Purpose::Archive)
+            if (expected.purpose == Purpose::Archive || expected.purpose == Purpose::Removal)
                 service.retireArchivedImportReceipts();
         } catch (...) {
             // A drain-only query cannot restore protocol confidence, including
@@ -316,7 +342,8 @@ struct DownloadAdmissionController::Impl {
             if (expected.drain_only)
                 return;
             if (expected.purpose != Purpose::Load &&
-                (final_save_policy == DownloadFinalSavePolicy::HoldForDecision || expected.purpose == Purpose::Archive))
+                (final_save_policy == DownloadFinalSavePolicy::HoldForDecision ||
+                 expected.purpose == Purpose::Archive || expected.purpose == Purpose::Removal))
                 operation = Operation{expected.id, expected.purpose, true};
             else
                 operation.reset();
@@ -429,7 +456,8 @@ DownloadAdmissionResult DownloadAdmissionController::begin(const DownloadRequest
                                         [&](const Impl::Receipt& receipt) { return receipt.id == id; });
         if (known != owner.confirmed.end())
             return {.result = owner.service.submitStaged(request)};
-        if (owner.archive_checkpoint || owner.service.hasUnconfirmedRestoredQueue())
+        if (owner.archive_checkpoint || owner.service.hasUnconfirmedRestoredQueue() ||
+            (owner.operation && owner.operation->purpose == Impl::Purpose::Removal))
             return rejected(DownloadSubmissionError::Busy);
         if (owner.pending) {
             if (owner.pending->id != id)
@@ -479,8 +507,7 @@ bool DownloadAdmissionController::retryAdmission() {
 }
 DownloadRetryStatus DownloadAdmissionController::downloadRetryStatus(const std::string_view job_id) const {
     const auto& owner = *impl_;
-    if (owner.operating || owner.closing || owner.state != DownloadAdmissionControllerState::Ready || owner.operation ||
-        owner.uncertain_offer || owner.pending || owner.archive_checkpoint)
+    if (!owner.idle())
         return DownloadRetryStatus::Unavailable;
     if (std::ranges::find(owner.retried_jobs, job_id) != owner.retried_jobs.end())
         return DownloadRetryStatus::AlreadyRetried;
@@ -518,10 +545,7 @@ DownloadAdmissionResult DownloadAdmissionController::retryDownload(const std::st
     }
 }
 bool DownloadAdmissionController::canArchiveSettled() const {
-    const auto& owner = *impl_;
-    return !owner.operating && !owner.closing && owner.state == DownloadAdmissionControllerState::Ready &&
-           !owner.operation && !owner.uncertain_offer && !owner.pending && !owner.archive_checkpoint &&
-           owner.service.canArchiveSettled();
+    return impl_->idle() && impl_->service.canArchiveSettled();
 }
 bool DownloadAdmissionController::archiveSettled() {
     auto& owner = *impl_;
@@ -529,7 +553,7 @@ bool DownloadAdmissionController::archiveSettled() {
         return false;
     const Impl::Guard guard(owner);
     owner.archive_checkpoint = owner.service.stageSettledArchive();
-    return owner.archive_checkpoint && owner.save(Impl::Purpose::Archive);
+    return owner.archive_checkpoint && owner.save(Impl::Purpose::Archive, owner.archive_checkpoint);
 }
 bool DownloadAdmissionController::canRetryArchive() const {
     const auto& owner = *impl_;
@@ -541,8 +565,21 @@ bool DownloadAdmissionController::retryArchive() {
         return false;
     auto& owner = *impl_;
     const Impl::Guard guard(owner);
-    return owner.save(Impl::Purpose::Archive);
+    return owner.save(Impl::Purpose::Archive, owner.archive_checkpoint);
 }
+bool DownloadAdmissionController::canRemove(const std::string_view job_id) const {
+    return impl_->idle() && impl_->service.canRemove(job_id);
+}
+bool DownloadAdmissionController::removeJobs(const std::span<const std::string> job_ids) {
+    auto& owner = *impl_;
+    if (!owner.idle())
+        return false;
+    const Impl::Guard guard(owner);
+    const auto candidate = owner.service.stageRemoval(job_ids);
+    owner.removal = candidate ? DownloadRemovalState::Pending : DownloadRemovalState::Failed;
+    return candidate && owner.save(Impl::Purpose::Removal, candidate);
+}
+DownloadRemovalState DownloadAdmissionController::removalState() const { return impl_->removal; }
 DownloadStartupRecoveryAction DownloadAdmissionController::startupRecoveryAction() const {
     const auto& owner = *impl_;
     if (owner.operating || owner.closing || owner.healthy_startup || owner.operation ||
@@ -606,7 +643,8 @@ bool DownloadAdmissionController::retryFinalSave() {
         return false;
     const Impl::Guard guard(owner);
     owner.final_attempted = true;
-    return owner.save(owner.archive_checkpoint ? Impl::Purpose::Archive : Impl::Purpose::Final);
+    return owner.save(owner.archive_checkpoint ? Impl::Purpose::Archive : Impl::Purpose::Final,
+                      owner.archive_checkpoint);
 }
 bool DownloadAdmissionController::closeAfterFinalSaveFailure() {
     auto& owner = *impl_;

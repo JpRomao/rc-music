@@ -92,9 +92,20 @@ class DownloadService final : public DownloadSubmission {
     [[nodiscard]] bool canArchiveSettled() const;
     [[nodiscard]] std::optional<DownloadCheckpoint> stageSettledArchive();
     [[nodiscard]] bool confirmSettledArchive() noexcept;
+    // Trusted durable owner only. Takes settled items off the history one by
+    // one. The staged removal keeps only its IDs, so the other downloads go on
+    // while the candidate is saved; confirm it only with matching Saved evidence.
+    // It is refused whole when any item is unknown, unsettled or in recovery.
+    [[nodiscard]] bool canRemove(std::string_view job_id) const;
+    [[nodiscard]] std::optional<DownloadCheckpoint> stageRemoval(std::span<const std::string> job_ids);
+    [[nodiscard]] bool confirmRemoval() noexcept;
+    void discardRemoval() noexcept;
+    // The published file of a settled item: acknowledged in this session, or
+    // proven by its durable import receipt. Unconfirmed candidates never count.
+    [[nodiscard]] std::optional<std::filesystem::path> publishedMp3(std::string_view job_id) const;
     // Trusted checkpoint owner only, after authoritative primary restoration or
-    // matching archive Saved. Supplies archived IDs for receipt compaction and
-    // later execution. Port failure cannot revoke the checkpoint evidence.
+    // matching archive/removal Saved. Supplies the IDs that left the list for
+    // receipt compaction and later execution. Port failure cannot revoke the checkpoint evidence.
     void retireArchivedImportReceipts() noexcept;
     // Live, matching publication acknowledgement plus original typed source
     // only. Finished reviews and historical candidate paths cannot offer lyrics.

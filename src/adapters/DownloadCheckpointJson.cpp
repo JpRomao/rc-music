@@ -21,6 +21,7 @@ namespace {
 
 constexpr std::string_view owner = "rc-music-download-checkpoint";
 constexpr int archive_schema_version = 2;
+constexpr int resume_schema_version = 3;
 constexpr std::string_view resume_youtube_request_id = "00000000-0000-4000-8000-000000000000";
 constexpr std::array<std::string_view, 2> media_kind_names{"audio", "video"};
 constexpr std::array<std::string_view, 12> state_names{"queued",        "downloading", "converting", "publishing",
@@ -225,39 +226,55 @@ class JsonPreflight final {
     }
 };
 
+std::optional<std::vector<std::string>> jobIds(const QJsonValue& value) {
+    if (!value.isArray())
+        return std::nullopt;
+    const auto ids = value.toArray();
+    if (ids.size() > 20)
+        return std::nullopt;
+    std::vector<std::string> decoded;
+    decoded.reserve(static_cast<std::size_t>(ids.size()));
+    for (const auto& id : ids) {
+        if (!id.isString())
+            return std::nullopt;
+        decoded.push_back(id.toString().toUtf8().toStdString());
+    }
+    return decoded;
+}
+
 template <typename Receipt> std::optional<Receipt> receiptIdentity(const QJsonObject& object) {
     if (!object.value(QStringLiteral("requestId")).isString() ||
-        !object.value(QStringLiteral("fingerprint")).isString() || !object.value(QStringLiteral("jobIds")).isArray())
+        !object.value(QStringLiteral("fingerprint")).isString())
         return std::nullopt;
-    const auto ids = object.value(QStringLiteral("jobIds")).toArray();
-    if (ids.isEmpty() || ids.size() > 20)
+    auto ids = jobIds(object.value(QStringLiteral("jobIds")));
+    if (!ids || ids->empty())
         return std::nullopt;
     Receipt decoded{
         .request_id = object.value(QStringLiteral("requestId")).toString().toUtf8().toStdString(),
         .fingerprint = object.value(QStringLiteral("fingerprint")).toString().toUtf8().toStdString(),
     };
-    decoded.job_ids.reserve(static_cast<std::size_t>(ids.size()));
-    for (const auto& id : ids) {
-        if (!id.isString())
-            return std::nullopt;
-        decoded.job_ids.push_back(id.toString().toUtf8().toStdString());
-    }
+    decoded.job_ids = std::move(*ids);
     return decoded;
 }
 
-std::optional<DownloadCheckpointReceipt> receipt(const QJsonValue& value) {
+std::optional<DownloadCheckpointReceipt> receipt(const QJsonValue& value, const bool with_removed) {
     if (!value.isObject())
         return std::nullopt;
-    const auto object = value.toObject();
-    if (!exactKeys(object, {QStringLiteral("requestId"), QStringLiteral("fingerprint"), QStringLiteral("jobIds"),
-                            QStringLiteral("retainedRequestBytes")}))
+    auto object = value.toObject();
+    std::optional<std::vector<std::string>> removed{std::in_place};
+    if (with_removed)
+        removed = jobIds(object.take(QStringLiteral("removedJobIds")));
+    if (!removed || !exactKeys(object, {QStringLiteral("requestId"), QStringLiteral("fingerprint"),
+                                        QStringLiteral("jobIds"), QStringLiteral("retainedRequestBytes")}))
         return std::nullopt;
     const auto retained = unsignedDecimal(object.value(QStringLiteral("retainedRequestBytes")));
     if (!retained || *retained > download_checkpoint_max_bytes || *retained > std::numeric_limits<std::size_t>::max())
         return std::nullopt;
     auto decoded = receiptIdentity<DownloadCheckpointReceipt>(object);
-    if (decoded)
+    if (decoded) {
         decoded->retained_request_bytes = static_cast<std::size_t>(*retained);
+        decoded->removed_job_ids = std::move(*removed);
+    }
     return decoded;
 }
 
@@ -270,13 +287,17 @@ std::optional<DownloadArchivedRequest> archivedReceipt(const QJsonValue& value) 
     return receiptIdentity<DownloadArchivedRequest>(object);
 }
 
-template <typename Receipt> QJsonObject receiptIdentityObject(const Receipt& saved) {
+QJsonArray jobIdsArray(const std::vector<std::string>& job_ids) {
     QJsonArray ids;
-    for (const auto& id : saved.job_ids)
+    for (const auto& id : job_ids)
         ids.append(latin(id));
+    return ids;
+}
+
+template <typename Receipt> QJsonObject receiptIdentityObject(const Receipt& saved) {
     return {{QStringLiteral("requestId"), latin(saved.request_id)},
             {QStringLiteral("fingerprint"), latin(saved.fingerprint)},
-            {QStringLiteral("jobIds"), ids}};
+            {QStringLiteral("jobIds"), jobIdsArray(saved.job_ids)}};
 }
 
 std::optional<DownloadJobSnapshot> job(const QJsonValue& value) {
@@ -389,11 +410,15 @@ void appendText(QCryptographicHash& hash, const std::string& text) {
 QByteArray DownloadCheckpointJson::encode(const DownloadCheckpoint& checkpoint) {
     if (!validDownloadCheckpoint(checkpoint))
         return {};
+    const bool has_removed = std::ranges::any_of(
+        checkpoint.receipts, [](const DownloadCheckpointReceipt& saved) { return !saved.removed_job_ids.empty(); });
     QJsonArray receipts;
     for (const auto& saved : checkpoint.receipts) {
         auto object = receiptIdentityObject(saved);
         object.insert(QStringLiteral("retainedRequestBytes"),
                       decimal(static_cast<std::uint64_t>(saved.retained_request_bytes)));
+        if (has_removed)
+            object.insert(QStringLiteral("removedJobIds"), jobIdsArray(saved.removed_job_ids));
         receipts.append(object);
     }
     QJsonArray jobs;
@@ -415,20 +440,23 @@ QByteArray DownloadCheckpointJson::encode(const DownloadCheckpoint& checkpoint) 
     }
     const bool has_resume = !checkpoint.resumable_jobs.empty();
     const bool has_archive = !checkpoint.archived_receipts.empty();
-    const auto version = has_resume ? schema_version : (has_archive ? archive_schema_version : 1);
+    const auto version = has_removed   ? schema_version
+                         : has_resume  ? resume_schema_version
+                         : has_archive ? archive_schema_version
+                                       : 1;
     QJsonObject object{
         {QStringLiteral("schemaVersion"), version},
         {QStringLiteral("owner"), latin(owner)},
         {QStringLiteral("receipts"), receipts},
         {QStringLiteral("jobs"), jobs},
     };
-    if (has_archive || has_resume) {
+    if (version >= archive_schema_version) {
         QJsonArray archive;
         for (const auto& saved : checkpoint.archived_receipts)
             archive.append(receiptIdentityObject(saved));
         object.insert(QStringLiteral("archivedReceipts"), archive);
     }
-    if (has_resume) {
+    if (version >= resume_schema_version) {
         QJsonArray resumed;
         for (const auto& entry : checkpoint.resumable_jobs) {
             const auto source = resumeObject(entry);
@@ -480,7 +508,7 @@ DownloadCheckpointJsonResult DownloadCheckpointJson::decode(const QByteArrayView
             !archive_value.isArray())
             return {};
         archive = archive_value.toArray();
-    } else if (version == schema_version) {
+    } else if (version == resume_schema_version || version == schema_version) {
         const auto archive_value = object.value(QStringLiteral("archivedReceipts"));
         const auto resume_value = object.value(QStringLiteral("resumableJobs"));
         if (!exactKeys(object,
@@ -490,7 +518,7 @@ DownloadCheckpointJsonResult DownloadCheckpointJson::decode(const QByteArrayView
             return {};
         archive = archive_value.toArray();
         resume = resume_value.toArray();
-        if (resume.isEmpty())
+        if (version == resume_schema_version && resume.isEmpty())
             return {};
     } else
         return {};
@@ -510,11 +538,16 @@ DownloadCheckpointJsonResult DownloadCheckpointJson::decode(const QByteArrayView
     checkpoint.archived_receipts.reserve(static_cast<std::size_t>(archive.size()));
     checkpoint.resumable_jobs.reserve(static_cast<std::size_t>(resume.size()));
     for (const auto& saved : receipts) {
-        auto decoded = receipt(saved);
+        auto decoded = receipt(saved, version == schema_version);
         if (!decoded)
             return {};
         checkpoint.receipts.push_back(std::move(*decoded));
     }
+    // This version exists only for removed items; without any, it is malformed.
+    if (version == schema_version &&
+        std::ranges::all_of(checkpoint.receipts,
+                            [](const DownloadCheckpointReceipt& saved) { return saved.removed_job_ids.empty(); }))
+        return {};
     for (const auto& saved : jobs) {
         auto decoded = job(saved);
         if (!decoded)

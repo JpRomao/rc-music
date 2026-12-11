@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <unordered_set>
 #include <utility>
 
 namespace music_player::m0 {
@@ -10,6 +11,8 @@ namespace {
 constexpr std::size_t max_batch_items = 20;
 constexpr std::size_t max_url_bytes = 8192;
 constexpr std::size_t max_title_bytes = 800;
+// Bound of the IDs that left the list, shared by the session and the execution.
+constexpr std::size_t max_retired_job_ids = download_checkpoint_max_archived_receipts * max_batch_items;
 
 char asciiLower(const char value) {
     return value >= 'A' && value <= 'Z' ? static_cast<char>(value - 'A' + 'a') : value;
@@ -198,6 +201,7 @@ struct DownloadService::Impl {
         std::string fingerprint;
         std::size_t retained_request_bytes{0};
         bool recovered{false};
+        std::vector<std::string> removed_job_ids{};
     };
 
     struct Job {
@@ -221,11 +225,13 @@ struct DownloadService::Impl {
         std::optional<DownloadItem> restored_source{};
     };
 
-    struct ArchivePlan {
+    // A complete replacement of the history, prepared before it is saved.
+    struct HistoryPlan {
         std::vector<Receipt> receipts;
         std::vector<Job> jobs;
         std::vector<DownloadArchivedRequest> archived_receipts;
         std::vector<DownloadRecoveryItem> recovery_items;
+        std::vector<std::size_t> active;
         std::size_t retained_request_bytes{0};
     };
 
@@ -238,7 +244,8 @@ struct DownloadService::Impl {
     std::vector<Job> jobs;
     std::vector<DownloadArchivedRequest> archived_receipts;
     std::vector<std::string> acknowledged_archived_job_ids;
-    std::optional<ArchivePlan> staged_archive;
+    std::optional<HistoryPlan> staged_archive;
+    std::vector<std::string> staged_removal;
     DownloadRecoveryReport recovery_report{};
     // Indices of the jobs with a native execution slot (L8: up to max_active_jobs).
     std::vector<std::size_t> active;
@@ -312,23 +319,93 @@ struct DownloadService::Impl {
         return item && item->youtube ? &*item->youtube : nullptr;
     }
 
+    static bool settled(const DownloadJobState state) {
+        return state == DownloadJobState::Cancelled || state == DownloadJobState::Failed ||
+               state == DownloadJobState::Completed || state == DownloadJobState::Imported;
+    }
+
     bool eligibleForArchive(const std::size_t receipt_index) const {
         return std::ranges::all_of(jobs, [&](const Job& job) {
             if (job.receipt_index != receipt_index)
                 return true;
-            switch (job.view.state) {
-            case DownloadJobState::Cancelled:
-            case DownloadJobState::Failed:
-            case DownloadJobState::Completed:
-            case DownloadJobState::Imported:
-                break;
-            default:
+            if (!settled(job.view.state))
                 return false;
-            }
             // A live YouTube publication can still supply a lyric offer.
             const auto* source = livePublishedYoutubeSource(job);
             return !source || !source->fetch_lyrics;
         });
+    }
+
+    // A settled item never changes again, so a removal staged earlier still
+    // applies after the remaining downloads have moved on.
+    static bool removable(const Job& job) {
+        return settled(job.view.state) && !job.awaiting_confirmation &&
+               job.recovered_import != DownloadImportState::Pending;
+    }
+
+    static DownloadArchivedRequest archivedRequest(const Receipt& receipt) {
+        return {
+            .request_id = receipt.request.request_id, .fingerprint = receipt.fingerprint, .job_ids = receipt.job_ids};
+    }
+
+    // Copies the jobs that stay. receipt_indices holds the new place of each
+    // receipt, or the receipt count for one that leaves.
+    void keepJobs(HistoryPlan& plan, const std::span<const std::size_t> receipt_indices,
+                  const std::unordered_set<std::string_view>& removed) const {
+        std::vector<std::size_t> job_indices(jobs.size(), jobs.size());
+        for (std::size_t index = 0; index < jobs.size(); ++index) {
+            const auto& job = jobs[index];
+            const auto receipt_index = receipt_indices[job.receipt_index];
+            if (receipt_index == receipts.size() || removed.contains(job.view.job_id))
+                continue;
+            job_indices[index] = plan.jobs.size();
+            plan.jobs.push_back(job);
+            plan.jobs.back().receipt_index = receipt_index;
+        }
+        // A job that holds an execution slot is never settled, so it stays.
+        for (const auto index : active)
+            plan.active.push_back(job_indices[index]);
+        for (const auto& item : recovery_report.items)
+            if (std::ranges::any_of(plan.jobs, [&](const Job& job) { return job.view.job_id == item.job_id; }))
+                plan.recovery_items.push_back(item);
+    }
+
+    std::optional<HistoryPlan> planRemoval(const std::span<const std::string> ids) const {
+        const std::unordered_set<std::string_view> selected(ids.begin(), ids.end());
+        const auto found = std::ranges::count_if(
+            jobs, [&](const Job& job) { return selected.contains(job.view.job_id) && removable(job); });
+        if (selected.empty() || static_cast<std::size_t>(found) != selected.size())
+            return std::nullopt;
+        HistoryPlan plan;
+        plan.archived_receipts = archived_receipts;
+        std::vector<std::size_t> receipt_indices(receipts.size(), receipts.size());
+        for (std::size_t index = 0; index < receipts.size(); ++index) {
+            auto receipt = receipts[index];
+            std::vector<std::string> removed;
+            for (const auto& id : receipt.job_ids)
+                if (selected.contains(id) ||
+                    std::ranges::find(receipt.removed_job_ids, id) != receipt.removed_job_ids.end())
+                    removed.push_back(id);
+            if (removed.size() == receipt.job_ids.size()) {
+                plan.archived_receipts.push_back(archivedRequest(receipt));
+                continue;
+            }
+            receipt.removed_job_ids = std::move(removed);
+            receipt_indices[index] = plan.receipts.size();
+            plan.retained_request_bytes += receipt.retained_request_bytes;
+            plan.receipts.push_back(std::move(receipt));
+        }
+        keepJobs(plan, receipt_indices, selected);
+        return plan;
+    }
+
+    void commit(HistoryPlan& plan) noexcept {
+        receipts.swap(plan.receipts);
+        jobs.swap(plan.jobs);
+        archived_receipts.swap(plan.archived_receipts);
+        recovery_report.items.swap(plan.recovery_items);
+        active.swap(plan.active);
+        retained_request_bytes = plan.retained_request_bytes;
     }
 
     static std::optional<DownloadCheckpoint> makeCheckpoint(std::span<const Receipt> active_receipts,
@@ -345,7 +422,8 @@ struct DownloadService::Impl {
             result.receipts.push_back({.request_id = receipt.request.request_id,
                                        .fingerprint = receipt.fingerprint,
                                        .job_ids = receipt.job_ids,
-                                       .retained_request_bytes = receipt.retained_request_bytes});
+                                       .retained_request_bytes = receipt.retained_request_bytes,
+                                       .removed_job_ids = receipt.removed_job_ids});
         }
         for (const auto& job : active_jobs) {
             auto view = job.view;
@@ -647,9 +725,13 @@ bool DownloadService::restoreImpl(const DownloadCheckpoint& checkpoint,
             return fail(DownloadRecoveryStatus::InvalidHistory);
         auto prefix = state.prefix;
         const auto has_archived_id = [&](const auto& matches) {
-            return std::ranges::any_of(checkpoint.archived_receipts, [&](const DownloadArchivedRequest& receipt) {
-                return std::ranges::any_of(receipt.job_ids, matches);
-            });
+            return std::ranges::any_of(checkpoint.archived_receipts,
+                                       [&](const DownloadArchivedRequest& receipt) {
+                                           return std::ranges::any_of(receipt.job_ids, matches);
+                                       }) ||
+                   std::ranges::any_of(checkpoint.receipts, [&](const DownloadCheckpointReceipt& receipt) {
+                       return std::ranges::any_of(receipt.removed_job_ids, matches);
+                   });
         };
         const auto conflicts = [&](const std::string& candidate) {
             const auto family = candidate + '-';
@@ -664,6 +746,8 @@ bool DownloadService::restoreImpl(const DownloadCheckpoint& checkpoint,
             auto maximum_choices = checkpoint.jobs.size() + confirmed_imports.size() + 1;
             for (const auto& archived : checkpoint.archived_receipts)
                 maximum_choices += archived.job_ids.size();
+            for (const auto& receipt : checkpoint.receipts)
+                maximum_choices += receipt.removed_job_ids.size();
             bool selected = false;
             // Keep the existing three-digit families, then widen the suffix
             // within the 40-byte prefix limit. The delimiter makes all families
@@ -784,6 +868,9 @@ bool DownloadService::restoreImpl(const DownloadCheckpoint& checkpoint,
         for (std::size_t receipt_index = 0; receipt_index < checkpoint.receipts.size(); ++receipt_index) {
             const auto& original = checkpoint.receipts[receipt_index];
             for (std::size_t item_index = 0; item_index < original.job_ids.size(); ++item_index) {
+                if (std::ranges::find(original.removed_job_ids, original.job_ids[item_index]) !=
+                    original.removed_job_ids.end())
+                    continue;
                 const auto found = std::find_if(jobs.begin(), jobs.end(), [&](const Impl::Job& job) {
                     return job.view.job_id == original.job_ids[item_index];
                 });
@@ -796,7 +883,8 @@ bool DownloadService::restoreImpl(const DownloadCheckpoint& checkpoint,
                                 .job_ids = original.job_ids,
                                 .fingerprint = original.fingerprint,
                                 .retained_request_bytes = original.retained_request_bytes,
-                                .recovered = true});
+                                .recovered = true,
+                                .removed_job_ids = original.removed_job_ids});
         }
 
         auto archived = checkpoint.archived_receipts;
@@ -880,7 +968,7 @@ DownloadSubmissionResult DownloadService::submitImpl(const DownloadRequest& requ
             return {.error = error};
         return {.error = DownloadSubmissionError::None, .job_ids = archived->job_ids};
     }
-    if (state.staged_archive)
+    if (state.staged_archive || !state.staged_removal.empty())
         return {.error = DownloadSubmissionError::Busy};
 
     const auto count = request.items.size();
@@ -973,7 +1061,7 @@ DownloadServiceCapacity DownloadService::capacity() const noexcept {
 bool DownloadService::canArchiveSettled() const {
     const auto& state = *impl_;
     if (state.calling_port || state.closed || !state.valid_configuration || state.identity == nullptr ||
-        state.staged_archive || !state.active.empty() ||
+        state.staged_archive || !state.staged_removal.empty() || !state.active.empty() ||
         state.archived_receipts.size() >= download_checkpoint_max_archived_receipts ||
         std::ranges::any_of(state.jobs, [](const Impl::Job& job) {
             return job.awaiting_confirmation || job.view.state == DownloadJobState::Queued ||
@@ -992,36 +1080,23 @@ std::optional<DownloadCheckpoint> DownloadService::stageSettledArchive() {
         return std::nullopt;
     auto& state = *impl_;
     try {
-        Impl::ArchivePlan plan;
+        Impl::HistoryPlan plan;
         plan.archived_receipts = state.archived_receipts;
         plan.receipts.reserve(state.receipts.size());
         plan.jobs.reserve(state.jobs.size());
-        const auto removed = state.receipts.size();
-        std::vector<std::size_t> retained_indices(state.receipts.size(), removed);
+        std::vector<std::size_t> retained_indices(state.receipts.size(), state.receipts.size());
         for (std::size_t index = 0; index < state.receipts.size(); ++index) {
             const auto& receipt = state.receipts[index];
             if (plan.archived_receipts.size() < download_checkpoint_max_archived_receipts &&
                 state.eligibleForArchive(index)) {
-                plan.archived_receipts.push_back({.request_id = receipt.request.request_id,
-                                                  .fingerprint = receipt.fingerprint,
-                                                  .job_ids = receipt.job_ids});
+                plan.archived_receipts.push_back(Impl::archivedRequest(receipt));
             } else {
                 retained_indices[index] = plan.receipts.size();
                 plan.retained_request_bytes += receipt.retained_request_bytes;
                 plan.receipts.push_back(receipt);
             }
         }
-        for (const auto& job : state.jobs) {
-            const auto index = retained_indices[job.receipt_index];
-            if (index == removed)
-                continue;
-            plan.jobs.push_back(job);
-            plan.jobs.back().receipt_index = index;
-        }
-        for (const auto& item : state.recovery_report.items) {
-            if (std::ranges::any_of(plan.jobs, [&](const Impl::Job& job) { return job.view.job_id == item.job_id; }))
-                plan.recovery_items.push_back(item);
-        }
+        state.keepJobs(plan, retained_indices, {});
         auto candidate = Impl::makeCheckpoint(plan.receipts, plan.jobs, plan.archived_receipts);
         if (!candidate)
             return std::nullopt;
@@ -1036,28 +1111,82 @@ bool DownloadService::confirmSettledArchive() noexcept {
     auto& state = *impl_;
     if (state.calling_port || !state.staged_archive)
         return false;
-    auto& plan = *state.staged_archive;
-    state.receipts.swap(plan.receipts);
-    state.jobs.swap(plan.jobs);
-    state.archived_receipts.swap(plan.archived_receipts);
-    state.recovery_report.items.swap(plan.recovery_items);
-    state.retained_request_bytes = plan.retained_request_bytes;
+    state.commit(*state.staged_archive);
     state.staged_archive.reset();
     return true;
 }
 
+bool DownloadService::canRemove(const std::string_view job_id) const {
+    auto& state = *impl_;
+    if (state.calling_port || state.closed || !state.valid_configuration || state.identity == nullptr ||
+        state.staged_archive || !state.staged_removal.empty())
+        return false;
+    const auto* job = state.find(job_id);
+    return job && Impl::removable(*job);
+}
+
+std::optional<DownloadCheckpoint> DownloadService::stageRemoval(const std::span<const std::string> job_ids) {
+    auto& state = *impl_;
+    if (!std::ranges::all_of(job_ids, [&](const std::string& id) { return canRemove(id); }))
+        return std::nullopt;
+    try {
+        std::vector<std::string> staged(job_ids.begin(), job_ids.end());
+        const auto plan = state.planRemoval(staged);
+        if (!plan)
+            return std::nullopt;
+        auto candidate = Impl::makeCheckpoint(plan->receipts, plan->jobs, plan->archived_receipts);
+        if (candidate)
+            state.staged_removal.swap(staged);
+        return candidate;
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
+bool DownloadService::confirmRemoval() noexcept {
+    auto& state = *impl_;
+    if (state.calling_port || state.staged_removal.empty())
+        return false;
+    try {
+        auto plan = state.planRemoval(state.staged_removal);
+        if (!plan)
+            return false;
+        state.commit(*plan);
+        state.staged_removal.clear();
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+void DownloadService::discardRemoval() noexcept { impl_->staged_removal.clear(); }
+
+std::optional<std::filesystem::path> DownloadService::publishedMp3(const std::string_view job_id) const {
+    const auto* job = impl_->find(job_id);
+    if (!job || (job->view.state != DownloadJobState::Completed && job->view.state != DownloadJobState::Imported))
+        return std::nullopt;
+    const auto& path = job->view.state == DownloadJobState::Imported && !job->candidate_mp3.empty()
+                           ? job->candidate_mp3
+                           : job->view.completed_mp3;
+    return validPublishedPath(path) ? std::optional{path} : std::nullopt;
+}
+
 void DownloadService::retireArchivedImportReceipts() noexcept {
     auto& state = *impl_;
-    if (state.calling_port || state.archived_receipts.empty())
+    if (state.calling_port)
         return;
     try {
-        std::size_t count = 0;
-        for (const auto& receipt : state.archived_receipts)
-            count += receipt.job_ids.size();
         std::vector<std::string> archived_job_ids;
-        archived_job_ids.reserve(count);
         for (const auto& receipt : state.archived_receipts)
             archived_job_ids.insert(archived_job_ids.end(), receipt.job_ids.begin(), receipt.job_ids.end());
+        for (const auto& receipt : state.receipts)
+            archived_job_ids.insert(archived_job_ids.end(), receipt.removed_job_ids.begin(),
+                                    receipt.removed_job_ids.end());
+        if (archived_job_ids.empty())
+            return;
+        // Evidence past the bound is only held longer, never wrong.
+        if (archived_job_ids.size() > max_retired_job_ids)
+            archived_job_ids.resize(max_retired_job_ids);
         state.acknowledged_archived_job_ids.swap(archived_job_ids);
         const PortCall guard(state.calling_port);
         state.importer.retireArchivedReceipts(state.acknowledged_archived_job_ids);
