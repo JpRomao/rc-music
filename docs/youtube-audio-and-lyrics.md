@@ -246,7 +246,7 @@ Em 2026-12-11 o runtime passou a usar yt-dlp 2026.12.6 e yt-dlp-ejs 0.9.0, porqu
 
 O ensaio offline passou com os dois pacotes novos e o programa C++ real. Com a internet, cinco vídeos resolveram o desafio e devolveram trechos de áudio (HTTP 206), e a rota `tv_samsung`, testada sozinha, passou depois de esperar 5 segundos. Nenhum áudio foi salvo. O runtime usa CPython, Expat e Node iguais aos anteriores.
 
-**Recusa ocasional.** Em cerca de 65 resoluções pela `visionos`, três receberam um endereço que devolve o primeiro trecho e responde 403 no resto. Resolver o mesmo vídeo de novo funcionou. Pela `tv_samsung` não houve recusa em cerca de 28. A amostra não basta para comparar as rotas, e o app ainda não tenta de novo sozinho nesse caso.
+**Recusa ocasional.** Em cerca de 65 resoluções pela `visionos`, três receberam um endereço que devolve o primeiro trecho e responde 403 no resto. Resolver o mesmo vídeo de novo funcionou. Pela `tv_samsung` não houve recusa em cerca de 28. A amostra não basta para comparar as rotas. O app já cobre esse caso: após um 403, resolve o vídeo mais uma vez e recomeça o download do zero. Se a segunda tentativa também for recusada, o item falha e fica à espera de "Tentar novamente".
 
 ## Factory de runtime na worker
 
