@@ -65,6 +65,21 @@ QtObject {
     readonly property string destinationsPair: qsTr("%1 · %2")
     // The accessible name of a card action: the download, then the action.
     readonly property string actionFor: qsTr("%1: %2")
+    readonly property string select: qsTr("Selecionar")
+    readonly property string selectAll: qsTr("Selecionar tudo")
+    readonly property string removeMarked: qsTr("Remover…")
+    readonly property string removeFromList: qsTr("Remover da lista…")
+    readonly property string confirmRemove: qsTr("Remover")
+    readonly property string confirmRemoveFiles: qsTr("Remover e apagar")
+    readonly property string removeNoFiles: qsTr("Nenhum arquivo de música será apagado.")
+    readonly property string removeOpenSong: qsTr("A música aberta no player só pode sair da lista agora. O arquivo continua no computador.")
+    readonly property string removeKeepsOpenSong: qsTr("A música aberta no player não será apagada e continua na lista.")
+    readonly property string removeRestoreAdvice: qsTr("Se restaurar da Lixeira, adicione de novo ao RC Music.")
+    // Why a download cannot leave the list yet.
+    readonly property string removeAfterCancel: qsTr("Cancele antes de remover")
+    readonly property string removeAfterRecovery: qsTr("Encerre a recuperação antes de remover")
+    readonly property string removeAfterQueue: qsTr("Adicione à fila antes de remover")
+    readonly property string removeAfterFinish: qsTr("Espere terminar para remover")
     property NavigationText navigation: NavigationText {}
 
     function actionName(title, action) {
@@ -84,6 +99,25 @@ QtObject {
             return copyFailed;
         }
         return "";
+    }
+    function selectedCount(count) {
+        return count === 0 ? qsTr("Nenhum selecionado") : qsTr("%n selecionado", "Downloads marcados para remover", count);
+    }
+    function removeTitle(count) {
+        return qsTr("Remover %n download da lista?", "Pergunta antes de remover downloads", count);
+    }
+    function deleteFiles(count) {
+        return qsTr("Apagar também os arquivos MP3", "Opção ao remover downloads", count);
+    }
+    // What happens when only the items leave the list.
+    function removeKeepsFiles(files, openSong) {
+        if (files === 0)
+            return openSong ? removeOpenSong : removeNoFiles;
+        return qsTr("As músicas continuam no computador e no RC Music.", "Músicas dos downloads removidos", files + (openSong ? 1 : 0));
+    }
+    function removeWarning(files, openSong) {
+        const trash = qsTr("%n arquivo vai para a Lixeira e sai da fila, da biblioteca e das playlists.", "Arquivos dos downloads removidos", files);
+        return openSong ? trash + " " + removeKeepsOpenSong : trash;
     }
     function lyricsToReview(count) {
         return qsTr("%n faixa baixada tem letra para revisar", "Faixas baixadas com letra para revisar", count);

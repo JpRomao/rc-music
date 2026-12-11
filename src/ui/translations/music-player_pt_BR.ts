@@ -85,6 +85,46 @@
     </context>
     <context>
         <name>DownloadText</name>
+        <message numerus="yes">
+            <source>%n selecionado</source>
+            <comment>Downloads marcados para remover</comment>
+            <translation>
+                <numerusform>%n selecionado</numerusform>
+                <numerusform>%n selecionados</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>Remover %n download da lista?</source>
+            <comment>Pergunta antes de remover downloads</comment>
+            <translation>
+                <numerusform>Remover %n download da lista?</numerusform>
+                <numerusform>Remover %n downloads da lista?</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>Apagar também os arquivos MP3</source>
+            <comment>Opção ao remover downloads</comment>
+            <translation>
+                <numerusform>Apagar também o arquivo MP3</numerusform>
+                <numerusform>Apagar também os arquivos MP3</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>As músicas continuam no computador e no RC Music.</source>
+            <comment>Músicas dos downloads removidos</comment>
+            <translation>
+                <numerusform>A música continua no computador e no RC Music.</numerusform>
+                <numerusform>As músicas continuam no computador e no RC Music.</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n arquivo vai para a Lixeira e sai da fila, da biblioteca e das playlists.</source>
+            <comment>Arquivos dos downloads removidos</comment>
+            <translation>
+                <numerusform>%n arquivo vai para a Lixeira e sai da fila, da biblioteca e das playlists.</numerusform>
+                <numerusform>%n arquivos vão para a Lixeira e saem da fila, da biblioteca e das playlists.</numerusform>
+            </translation>
+        </message>
         <message>
             <location filename="../qml/DownloadText.qml" line="4"/>
             <source>Cancelar</source>

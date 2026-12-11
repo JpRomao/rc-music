@@ -168,6 +168,15 @@ Até três downloads rodam ao mesmo tempo; os demais ficam aguardando e começam
 
 Na página **Atividade**, os filtros **Todos**, **Com erro**, **Concluídos**, **Aguardando** e **Baixando** mostram só os downloads daquele estado. Com o teclado, o grupo de filtros é uma parada do Tab, e as setas para a esquerda e a direita trocam de filtro. Downloads cancelados aparecem só em **Todos**. Ao lado dos filtros, **Arquivar encerrados** tira da lista os downloads encerrados depois de uma confirmação. Os MP3, as letras salvas e a fila continuam como estão.
 
+Para tirar da lista só alguns downloads, use **Selecionar**: cada cartão ganha uma caixa, e a barra mostra quantos estão marcados. **Selecionar tudo** marca os que o filtro mostra; **Remover…** pergunta antes de agir. Para um download só, use **Remover da lista…** no ⋯ do cartão ou a tecla **Delete**. Um download em andamento precisa ser cancelado antes.
+
+A pergunta tem a opção **Apagar também os arquivos MP3**, que começa desmarcada:
+
+- **Desmarcada:** o download sai da lista, e a música continua no computador, na fila, na biblioteca e nas playlists.
+- **Marcada:** o MP3 vai para a **Lixeira** do Windows e sai da fila, da biblioteca e das playlists. Se você o restaurar da Lixeira, adicione a música de novo ao RC Music. A música aberta no player não é apagada e continua na lista.
+
+Durante a seleção, **Espaço** ou **Enter** marca o download escolhido com as setas, **Ctrl+A** marca todos os que o filtro mostra e **Esc** termina a seleção.
+
 **Abrir pasta de downloads**, no alto da página, abre o destino atual no Explorador. Em **Configurações > Downloads**, **Pasta padrão de downloads** mostra o caminho atual (cortado no meio quando não cabe; o leitor de tela lê o caminho inteiro). **Alterar pasta…** abre a escolha de uma pasta local existente no mesmo volume da pasta de downloads do aplicativo; ao escolher ou cancelar, o foco volta ao botão, e o resultado aparece logo abaixo. A mudança vale para novas transferências. Os arquivos que já foram baixados ficam onde estão.
 
 Quando uma faixa baixada tem letra para revisar, o aviso oferece **Revisar letras**, que abre **Letra da faixa baixada**. Escolha a versão encontrada na lista, confira a prévia e preencha o nome e o **Tipo de versão** antes de salvar; o tipo não vem marcado. **Ver outros resultados** busca as gravações no LRCLIB, com os mesmos selos da busca do player, e o formato precisa ser escolhido quando a gravação tem mais de um; com um só, ele já vem escolhido. Use **Abrir no Letras.mus.br** para acessar a página associada. Copie cada versão que quiser guardar. No diálogo, escolha **Colar letra**, marque **Usar página do Letras como origem** e use **Colar outra versão** para reunir original, romanização e traduções. **Prontas para salvar** mostra os nomes das versões reunidas, por exemplo “Original, Tradução”. Clique em **Salvar versões** para salvar o conjunto. [Fluxo de revisão](download-lyrics.md)

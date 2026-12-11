@@ -43,6 +43,7 @@ ItemDelegate {
     required property string reviewText
     required property bool validationBusy
     required property string validationText
+    required property bool canRemove
 
     // The binding the card acts on, and the library's ledger of confirmed downloads.
     property var downloads: null
@@ -51,6 +52,9 @@ ItemDelegate {
     property bool pageOpened: false
     // The current card of the focused list: the list keeps the focus, so the screen reader follows this.
     property bool cursorFocused: false
+    // The list is choosing the downloads to remove: the whole card is a check mark and its actions wait.
+    property bool selecting: false
+    property bool marked: false
     // Only the current card puts its buttons in the Tab order.
     property bool actionsInTab: false
     // Where Tab goes after the ⋯.
@@ -150,6 +154,27 @@ ItemDelegate {
     // In high contrast the current card of a focused list wears the system selection: its ground and its ink.
     readonly property bool selected: contract.highContrast && cursorFocused
     readonly property color primaryInk: selected ? contract.accentTextColor : contract.textPrimaryColor
+    // The card works as a checkbox.
+    readonly property bool markable: selecting && canRemove
+    readonly property color checkInk: {
+        if (selected)
+            return contract.accentTextColor;
+        if (marked)
+            return contract.accentColor;
+        return contract.highContrast ? contract.textPrimaryColor : contract.textSecondaryColor;
+    }
+    // Why the download cannot leave the list yet, during the selection.
+    readonly property string removalBlock: {
+        if (!selecting || canRemove)
+            return "";
+        if (canCancel)
+            return labels.removeAfterCancel;
+        if (jobState === "interrupted")
+            return labels.removeAfterRecovery;
+        if (jobState === "import_failed")
+            return labels.removeAfterQueue;
+        return labels.removeAfterFinish;
+    }
     readonly property color secondaryInk: selected ? contract.accentTextColor : contract.textSecondaryColor
 
     // Off, the retry says why.
@@ -247,12 +272,17 @@ ItemDelegate {
     rightPadding: 12
     focusPolicy: Qt.NoFocus
     hoverEnabled: true
-    Accessible.role: Accessible.ListItem
+    Accessible.role: markable ? Accessible.CheckBox : Accessible.ListItem
     Accessible.name: title
-    Accessible.description: statusText
+    Accessible.description: removalBlock.length > 0 ? labels.destinationsLine([statusText, removalBlock]) : statusText
+    Accessible.checkable: markable
+    Accessible.checked: markable && marked
+    Accessible.onToggleAction: root.clicked()
+    Accessible.onPressAction: root.clicked()
     Accessible.focusable: true
     Accessible.focused: cursorFocused
     // Set here, so the buttons' Shift+Tab back to the card cannot rewire it.
+    // During the selection the buttons are hidden, and the Tab goes past them.
     KeyNavigation.tab: primaryButton.visible && primaryButton.enabled ? primaryButton : moreButton
 
     TapHandler {
@@ -271,6 +301,34 @@ ItemDelegate {
     contentItem: RowLayout {
         spacing: 14
 
+        // The check mark, drawn as the checkbox's. A download that cannot leave keeps the space empty.
+        Item {
+            objectName: "download-check-space"
+            Layout.alignment: Qt.AlignTop
+            Layout.topMargin: 10
+            implicitWidth: 20
+            implicitHeight: 20
+            visible: root.selecting
+
+            Rectangle {
+                objectName: "download-check"
+                anchors.fill: parent
+                visible: root.canRemove
+                radius: 6
+                color: root.marked ? root.checkInk : "transparent"
+                border.width: 2
+                border.color: root.checkInk
+
+                ShellIcon {
+                    objectName: "check-icon"
+                    anchors.centerIn: parent
+                    iconName: "check"
+                    size: 14
+                    color: root.selected ? root.contract.selectionColor : root.contract.accentTextColor
+                    visible: root.marked
+                }
+            }
+        }
         AuroraIconCircle {
             objectName: "download-state-icon"
             Layout.alignment: Qt.AlignTop
@@ -311,6 +369,18 @@ ItemDelegate {
                 font.pixelSize: root.contract.typeCaption
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
+            }
+            Text {
+                objectName: "download-remove-blocked"
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: root.removalBlock
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                color: root.secondaryInk
+                font.family: root.contract.bodyFontFamily
+                font.pixelSize: root.contract.typeCaption
+                Accessible.ignored: true
             }
             Text {
                 objectName: "download-error"
@@ -468,7 +538,7 @@ ItemDelegate {
                 contract: root.contract
                 controlId: "download-primary"
                 compact: true
-                visible: root.primaryKind !== DownloadCard.PrimaryKind.None
+                visible: !root.selecting && root.primaryKind !== DownloadCard.PrimaryKind.None
                 enabled: root.primaryEnabled
                 // On the selection of high contrast the action carries its own outlined canvas, as the playlist rows do.
                 kind: root.selected ? AuroraButton.Tonal : root.primaryLook.kind
@@ -505,6 +575,7 @@ ItemDelegate {
                 id: moreButton
 
                 Layout.alignment: Qt.AlignVCenter
+                visible: !root.selecting
                 contract: root.contract
                 controlId: "download-more"
                 iconName: "more"

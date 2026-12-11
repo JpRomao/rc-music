@@ -40,6 +40,7 @@ TestCase {
             "canValidateMedia": false,
             "canImportRecovered": false,
             "canReleaseValidation": false,
+            "canRemove": false,
             "reviewText": "",
             "reviewBusy": false,
             "validationText": "",
@@ -1532,6 +1533,389 @@ TestCase {
         tryCompare(dialog, "visible", false);
         tryCompare(archive, "activeFocus", true);
         compare(archive.text, "Tentar arquivar novamente");
+    }
+    // Three downloads: two that can leave the list and one still running.
+    function addRemovableJobs() {
+        addJob("done", "completed", "Concluído", false, false, false, 1);
+        addJob("live", "downloading", "Baixando", true, false, false, 0.4);
+        addJob("gone", "failed", "Falhou", false, false, false, 0);
+        jobs.setProperty(0, "canRemove", true);
+        jobs.setProperty(2, "canRemove", true);
+    }
+    function selectionPart(name) {
+        return findChild(shell, "downloads-selection-" + name);
+    }
+    function beginSelection() {
+        const select = findChild(shell, "downloads-select");
+        verify(select && select.visible && select.enabled, "the page offers the selection");
+        clickVisible(select);
+        tryCompare(findChild(shell, "downloads-selection"), "visible", true);
+        verify(waitForPolish(shell));
+    }
+    function removalDialog() {
+        return findChild(shell, "downloads-remove-confirmation");
+    }
+    function openRemovalDialog() {
+        clickVisible(selectionPart("remove"));
+        const dialog = removalDialog();
+        tryCompare(dialog, "opened", true);
+        return dialog;
+    }
+    function test_selectionMarksOnlyWhatCanLeaveTheList() {
+        addJob("live", "downloading", "Baixando", true, false, false, 0.4);
+        openDownloads();
+        const select = findChild(shell, "downloads-select");
+        verify(!select.visible, "nothing in the list can be removed");
+        jobs.clear();
+        addRemovableJobs();
+        tryCompare(select, "visible", true);
+        compare(select.text, "Selecionar");
+        verifyTarget(select);
+        verify(!findChild(rowAt(0), "download-check").visible);
+        compare(rowAt(0).Accessible.role, Accessible.ListItem);
+
+        beginSelection();
+        verify(!findChild(shell, "downloads-toolbar").visible, "the selection takes the place of the toolbar");
+        compare(selectionPart("count").text, "Nenhum selecionado");
+        verify(!selectionPart("remove").enabled);
+        ["all", "cancel"].forEach(name => verifyTarget(selectionPart(name)));
+        const done = rowAt(0);
+        const live = rowAt(1);
+        for (const card of [done, live])
+            verify(!card.primaryControl.visible && !card.moreControl.visible, "the actions of the cards wait");
+        const box = findChild(done, "download-check");
+        verify(box.visible && !findChild(box, "check-icon").visible);
+        verify(!findChild(findChild(live, "download-check-space"), "download-check").visible, "no mark for what cannot leave");
+        const reason = findChild(live, "download-remove-blocked");
+        verify(reason.visible);
+        compare(reason.text, "Cancele antes de remover");
+        verify(!findChild(done, "download-remove-blocked").visible);
+        compare(live.Accessible.role, Accessible.ListItem);
+        compare(live.Accessible.description, "Baixando · Cancele antes de remover");
+        compare(done.Accessible.role, Accessible.CheckBox);
+        verify(done.Accessible.checkable && !done.Accessible.checked);
+
+        clickVisible(done);
+        compare(selectionPart("count").text, "1 selecionado");
+        verify(findChild(box, "check-icon").visible && done.Accessible.checked);
+        verify(selectionPart("remove").enabled);
+        clickVisible(live);
+        compare(selectionPart("count").text, "1 selecionado");
+        clickVisible(selectionPart("all"));
+        compare(selectionPart("count").text, "2 selecionados");
+        clickVisible(done);
+        compare(selectionPart("count").text, "1 selecionado");
+        verify(!done.Accessible.checked);
+        // A mark goes with the right to remove what it marks.
+        jobs.setProperty(2, "canRemove", false);
+        tryCompare(selectionPart("count"), "text", "Nenhum selecionado");
+        mouseClick(done, done.width / 2, done.height / 2, Qt.RightButton);
+        verify(!cardMenu().visible, "no card menu during the selection");
+        clickVisible(done);
+        compare(selectionPart("count").text, "1 selecionado");
+
+        clickVisible(selectionPart("cancel"));
+        verify(!findChild(shell, "downloads-selection").visible);
+        verify(findChild(shell, "downloads-toolbar").visible);
+        tryCompare(select, "activeFocus", true);
+        verify(done.moreControl.visible && !box.visible);
+        compare(done.Accessible.role, Accessible.ListItem);
+        beginSelection();
+        compare(selectionPart("count").text, "Nenhum selecionado", "a new selection starts empty");
+        compare(downloads.removals, []);
+    }
+    function test_selectAllTakesOnlyWhatTheFilterShows() {
+        addRemovableJobs();
+        const panel = openDownloads();
+        panel.jobFilter = 1;
+        beginSelection();
+        clickVisible(selectionPart("all"));
+        compare(selectionPart("count").text, "1 selecionado");
+        openRemovalDialog();
+        clickVisible(findChild(shell, "downloads-remove-confirm"));
+        compare(downloads.removals, ["gone:false"]);
+    }
+    function test_selectionEndsWithThePageOrWithNothingToRemove() {
+        addRemovableJobs();
+        const panel = openDownloads();
+        const bar = findChild(shell, "downloads-selection");
+        beginSelection();
+        jobs.clear();
+        tryCompare(bar, "visible", false);
+        addRemovableJobs();
+        tryCompare(findChild(shell, "downloads-select"), "visible", true);
+        beginSelection();
+        clickVisible(selectionPart("all"));
+        openRemovalDialog();
+        panel.close();
+        tryCompare(removalDialog(), "visible", false);
+        verify(!bar.visible);
+        openDownloads();
+        verify(!bar.visible && findChild(shell, "downloads-toolbar").visible);
+        compare(downloads.removals, []);
+    }
+    function test_removalFromTheListKeepsTheFilesUnlessAsked() {
+        downloads.removalFiles = {
+            "count": 1,
+            "openInPlayer": false
+        };
+        addRemovableJobs();
+        openDownloads();
+        beginSelection();
+        clickVisible(selectionPart("all"));
+        const remove = selectionPart("remove");
+        let dialog = openRemovalDialog();
+        compare(dialogTitle(dialog).text, "Remover 2 downloads da lista?");
+        const cancel = findChild(shell, "downloads-remove-cancel");
+        const confirm = findChild(shell, "downloads-remove-confirm");
+        const files = findChild(shell, "downloads-remove-files");
+        const warning = findChild(shell, "downloads-remove-warning");
+        tryCompare(cancel, "activeFocus", true);
+        compare(dialogConsequence(dialog).text, "A música continua no computador e no RC Music.");
+        compare(files.text, "Apagar também o arquivo MP3");
+        verify(files.visible && !files.checked && !warning.visible);
+        compare(confirm.text, "Remover");
+        compare(confirm.kind, AuroraButton.Primary);
+
+        clickVisible(files);
+        verify(files.checked && warning.visible);
+        compare(warning.text, "1 arquivo vai para a Lixeira e sai da fila, da biblioteca e das playlists.");
+        compare(warning.tone, AuroraFeedback.Warning);
+        compare(files.Accessible.description, warning.text);
+        compare(dialogConsequence(dialog).text, "Se restaurar da Lixeira, adicione de novo ao RC Music.");
+        verify(confirm.Accessible.description.includes("Lixeira"));
+        compare(confirm.text, "Remover e apagar");
+        compare(confirm.kind, AuroraButton.DangerFilled);
+        ["downloads-remove-files", "downloads-remove-cancel", "downloads-remove-confirm"].forEach(name => verifyTarget(findChild(shell, name)));
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+        tryCompare(remove, "activeFocus", true);
+        compare(downloads.removals, []);
+        compare(selectionPart("count").text, "2 selecionados", "giving up keeps the selection");
+
+        // The question never opens with the files already chosen.
+        dialog = openRemovalDialog();
+        verify(!files.checked && confirm.text === "Remover");
+        clickVisible(confirm);
+        compare(downloads.removals, ["done,gone:false"]);
+        tryCompare(dialog, "visible", false);
+        verify(!findChild(shell, "downloads-selection").visible, "the removal ends the selection");
+        const list = findChild(shell, "downloads-list");
+        tryCompare(list, "activeFocus", true);
+
+        beginSelection();
+        clickVisible(rowAt(0));
+        dialog = openRemovalDialog();
+        compare(dialogTitle(dialog).text, "Remover 1 download da lista?");
+        clickVisible(files);
+        clickVisible(confirm);
+        compare(downloads.removals, ["done,gone:false", "done:true"]);
+    }
+    function test_removalSaysWhatHappensToTheFiles_data() {
+        return [
+            {
+                tag: "no-file",
+                count: 0,
+                open: false,
+                consequence: "Nenhum arquivo de música será apagado.",
+                choice: ""
+            },
+            {
+                tag: "open-song",
+                count: 0,
+                open: true,
+                consequence: "A música aberta no player só pode sair da lista agora. O arquivo continua no computador.",
+                choice: ""
+            },
+            {
+                tag: "several",
+                count: 3,
+                open: false,
+                consequence: "As músicas continuam no computador e no RC Music.",
+                choice: "Apagar também os arquivos MP3",
+                warning: "3 arquivos vão para a Lixeira e saem da fila, da biblioteca e das playlists."
+            },
+            {
+                tag: "several-and-open-song",
+                count: 2,
+                open: true,
+                consequence: "As músicas continuam no computador e no RC Music.",
+                choice: "Apagar também os arquivos MP3",
+                warning: "2 arquivos vão para a Lixeira e saem da fila, da biblioteca e das playlists. A música aberta no player não será apagada e continua na lista."
+            }
+        ];
+    }
+    function test_removalSaysWhatHappensToTheFiles(data) {
+        downloads.removalFiles = {
+            "count": data.count,
+            "openInPlayer": data.open
+        };
+        addRemovableJobs();
+        openDownloads();
+        beginSelection();
+        clickVisible(selectionPart("all"));
+        const dialog = openRemovalDialog();
+        compare(dialogConsequence(dialog).text, data.consequence);
+        const files = findChild(shell, "downloads-remove-files");
+        compare(files.visible, data.choice.length > 0);
+        if (data.choice.length > 0) {
+            compare(files.text, data.choice);
+            clickVisible(files);
+            compare(findChild(shell, "downloads-remove-warning").text, data.warning);
+        }
+    }
+    function test_removalNeedsTheHistoryFreeAndAcceptance() {
+        addRemovableJobs();
+        openDownloads();
+        beginSelection();
+        clickVisible(selectionPart("all"));
+        downloads.canRemoveDownloads = false;
+        verify(!selectionPart("remove").enabled);
+        downloads.canRemoveDownloads = true;
+        const dialog = openRemovalDialog();
+        const confirm = findChild(shell, "downloads-remove-confirm");
+        downloads.canRemoveDownloads = false;
+        verify(!confirm.enabled, "the history became busy meanwhile");
+        downloads.canRemoveDownloads = true;
+        downloads.removalAccepted = false;
+        clickVisible(confirm);
+        compare(downloads.removals, ["done,gone:false"]);
+        tryCompare(dialog, "visible", false);
+        compare(selectionPart("count").text, "2 selecionados", "a refused removal keeps the selection");
+    }
+    function test_cardMenuRemovesOneDownload() {
+        addRemovableJobs();
+        openDownloads();
+        openCardMenu(rowAt(1));
+        compare(shownCardMenuEntries(), ["information"], "a running download is cancelled first");
+        keyClick(Qt.Key_Escape);
+        tryCompare(cardMenu(), "visible", false);
+        openCardMenu(rowAt(0));
+        compare(shownCardMenuEntries(), ["information", "separator", "remove"]);
+        const entry = menuEntry("remove");
+        compare(entry.text, "Remover da lista…");
+        compare(entry.iconName, "trash");
+        downloads.canRemoveDownloads = false;
+        verify(!entry.enabled);
+        downloads.canRemoveDownloads = true;
+        verify(entry.enabled);
+        mouseClick(entry);
+        const dialog = removalDialog();
+        tryCompare(dialog, "opened", true);
+        compare(dialogTitle(dialog).text, "Remover 1 download da lista?");
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+        tryCompare(shell, "activeFocusItem", rowAt(0));
+        compare(downloads.removals, []);
+        triggerCardMenuItem(rowAt(0), "remove");
+        tryCompare(dialog, "opened", true);
+        clickVisible(findChild(shell, "downloads-remove-confirm"));
+        compare(downloads.removals, ["done:false"]);
+        verify(!findChild(shell, "downloads-selection").visible);
+    }
+    function test_cardMenuHasNoRemovalWithoutItsBinding() {
+        downloads = createTemporaryObject(plainBindingComponent, testCase);
+        addRemovableJobs();
+        openDownloads();
+        verify(!findChild(shell, "downloads-select").visible);
+        openCardMenu(rowAt(0));
+        compare(shownCardMenuEntries(), ["information"]);
+    }
+    function test_selectionFromTheKeyboard() {
+        driver.enqueueLocalSelection(["C:/Music/A.mp3", "C:/Music/B.mp3"]);
+        findChild(shell, "open-audio").Accessible.pressAction();
+        tryCompare(presenter, "playbackState", PlayerPresenter.Loading);
+        driver.publishLocalPlaying();
+        tryCompare(presenter, "playbackState", PlayerPresenter.Playing);
+        const pauses = driver.localPauseCount();
+        addRemovableJobs();
+        const panel = openDownloads();
+        const list = findChild(shell, "downloads-list");
+        const bar = findChild(shell, "downloads-selection");
+        const select = findChild(shell, "downloads-select");
+        const dialog = removalDialog();
+        const count = selectionPart("count");
+
+        // Outside the selection, Delete asks about the current download alone.
+        list.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Delete);
+        verify(!dialog.visible, "a running download does not leave");
+        keyClick(Qt.Key_Home);
+        keyClick(Qt.Key_Delete);
+        tryCompare(dialog, "opened", true);
+        compare(dialogTitle(dialog).text, "Remover 1 download da lista?");
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+        tryCompare(shell, "activeFocusItem", list.currentItem);
+
+        select.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryCompare(bar, "visible", true);
+        tryCompare(shell, "activeFocusItem", list.currentItem);
+        keyClick(Qt.Key_Space);
+        compare(count.text, "1 selecionado");
+        keyClick(Qt.Key_Return);
+        compare(count.text, "Nenhum selecionado");
+        keyClick(Qt.Key_Delete);
+        verify(!dialog.visible, "nothing is marked");
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Space);
+        compare(count.text, "Nenhum selecionado");
+        keyClick(Qt.Key_A, Qt.ControlModifier);
+        compare(count.text, "2 selecionados");
+        keyClick(Qt.Key_Menu);
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        verify(!cardMenu().visible);
+        keyClick(Qt.Key_Delete);
+        tryCompare(dialog, "opened", true);
+        compare(dialogTitle(dialog).text, "Remover 2 downloads da lista?");
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+
+        // Shift+Tab walks the bar back to the folder; Tab from the list leaves the page.
+        list.currentItem.forceActiveFocus(Qt.TabFocusReason);
+        for (const name of ["cancel", "remove", "all"]) {
+            keyClick(Qt.Key_Backtab);
+            tryCompare(selectionPart(name), "activeFocus", true);
+        }
+        keyClick(Qt.Key_Backtab);
+        tryCompare(findChild(shell, "downloads-open-folder"), "activeFocus", true);
+        for (const name of ["all", "remove", "cancel"]) {
+            keyClick(Qt.Key_Tab);
+            tryCompare(selectionPart(name), "activeFocus", true);
+        }
+        keyClick(Qt.Key_Tab);
+        tryCompare(list, "activeFocus", true);
+        keyClick(Qt.Key_Tab);
+        tryVerify(() => !inside(shell.activeFocusItem, panel.contentItem));
+
+        list.currentItem.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Escape);
+        verify(!bar.visible && panel.opened, "Esc ends the selection first");
+        verify(list.activeFocus);
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !panel.visible);
+        compare(driver.localPauseCount(), pauses);
+        compare(downloads.removals, []);
+    }
+    function test_removalResultIsShownUntilThePageCloses() {
+        addRemovableJobs();
+        const panel = openDownloads();
+        const feedback = findChild(shell, "downloads-removal-feedback");
+        verify(!feedback.visible);
+        downloads.removalText = "2 downloads removidos da lista.";
+        verify(feedback.visible);
+        compare(feedback.text, "2 downloads removidos da lista.");
+        compare(feedback.tone, AuroraFeedback.Success);
+        downloads.removalProblem = true;
+        compare(feedback.tone, AuroraFeedback.Error);
+        panel.close();
+        compare(downloads.removalText, "");
+        openDownloads();
+        downloads.removalText = "1 download removido da lista.";
+        beginSelection();
+        verify(!feedback.visible, "a new selection clears the last result");
     }
     function test_recoveredImportConfirmation() {
         addJob("final-a", "interrupted", "Interrompido", false, false, false, 1);
@@ -3363,7 +3747,7 @@ TestCase {
     }
     function test_activityCaptures_data() {
         const rows = [];
-        for (const scene of ["list", "menu", "recovery", "information"]) {
+        for (const scene of ["list", "menu", "recovery", "information", "selection", "removal"]) {
             for (const size of [[1440, 900], [720, 520]]) {
                 for (const dark of [false, true]) {
                     rows.push({
@@ -3476,6 +3860,25 @@ TestCase {
             compare(findChild(shell, "downloads-attention").tone, AuroraNotice.Error, "the unsaved history notice");
             const menu = openAttentionMenu();
             compare(shownAttentionItems(menu).map(entry => entry.objectName), ["downloads-attention-menu-exit"]);
+        } else if (data.scene === "selection" || data.scene === "removal") {
+            addJob("done", "completed", "Concluído", false, false, false, 1);
+            jobs.setProperty(0, "title", "Lia Campos — Luz de Inverno [clipe oficial]");
+            addJob("live", "downloading", "Baixando · 64%", true, false, false, 0.64);
+            jobs.setProperty(1, "title", "Lia Campos — Maré de Vidro (ao vivo)");
+            addJob("gone", "failed", "Falhou", false, false, false, 0);
+            jobs.setProperty(2, "title", "Vento Lento — Sol de Março");
+            jobs.setProperty(2, "errorText", "O site recusou o acesso ao áudio. Escolha a mídia novamente.");
+            jobs.setProperty(0, "canRemove", true);
+            jobs.setProperty(2, "canRemove", true);
+            openDownloads();
+            beginSelection();
+            clickVisible(selectionPart("all"));
+            clickVisible(rowAt(0));
+            clickVisible(rowAt(0));
+            if (data.scene === "removal") {
+                openRemovalDialog();
+                clickVisible(findChild(shell, "downloads-remove-files"));
+            }
         } else {
             addJob("gone", "failed", "Falhou", false, false, false, 0);
             jobs.setProperty(0, "title", "Vento Lento — Sol de Março");
@@ -3668,6 +4071,27 @@ TestCase {
             return true;
         }
     }
+    // A binding with no removal, as an older one.
+    Component {
+        id: plainBindingComponent
+
+        QtObject {
+            property bool canArchiveSettled: false
+            property bool canCloseAfterFinalSaveFailure: false
+            property bool canRetryAdmission: false
+            property bool canRetryArchive: false
+            property bool canRetryFinalSave: false
+            property bool canRetryStartup: false
+            property bool canRenewNamespace: false
+            property var jobsModel: jobs
+            property string statusText: ""
+            property string warningText: ""
+
+            function downloadInformation(jobId) {
+                return jobId;
+            }
+        }
+    }
     Component {
         id: bindingComponent
 
@@ -3722,9 +4146,29 @@ TestCase {
             property string statusText: "Downloads disponíveis"
             property int unsafeCloses: 0
             property string warningText: ""
+            property bool canRemoveDownloads: true
+            property bool removalAccepted: true
+            property var removals: []
+            property var removalFiles: ({
+                    "count": 1,
+                    "openInPlayer": false
+                })
+            property string removalText: ""
+            property bool removalProblem: false
             // Lines the real model adds to the information, for the long cases.
             property string informationTail: ""
 
+            function removableFiles(jobIds) {
+                return removalFiles;
+            }
+            function removeDownloads(jobIds, deleteFiles) {
+                removals = removals.concat([jobIds.join() + ":" + deleteFiles]);
+                return removalAccepted;
+            }
+            function dismissRemovalText() {
+                removalText = "";
+                removalProblem = false;
+            }
             function retryDownload(jobId) {
                 downloadRetries = downloadRetries.concat([jobId]);
                 return true;

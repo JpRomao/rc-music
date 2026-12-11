@@ -489,6 +489,7 @@ TestCase {
                 "canValidateMedia": false,
                 "canImportRecovered": false,
                 "canReleaseValidation": false,
+                "canRemove": false,
                 "reviewText": "",
                 "reviewBusy": false,
                 "validationText": "",

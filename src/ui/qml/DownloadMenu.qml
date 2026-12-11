@@ -4,7 +4,7 @@ import QtQuick
 import MusicPlayer.M0
 
 // The Mais ações menu of a download: the information, then the review when it is not the card's own action, the
-// validation and its release and, apart, the end of the recovery. Only what applies is there. Every item checks its
+// validation and its release and, apart, the removal from the list or the end of the recovery. Only what applies is there. Every item checks its
 // own state before it asks; the page checks that the download is still the one the menu opened for.
 AuroraMenu {
     id: root
@@ -26,12 +26,15 @@ AuroraMenu {
     property bool validationBusy: false
     property bool canReleaseValidation: false
     property string releaseText
+    property bool removeShown: false
+    property bool removeEnabled: false
     property bool canDiscardPartials: false
 
     signal informationRequested
     signal reviewRequested
     signal validateRequested
     signal releaseRequested
+    signal removeRequested
     signal discardRequested
 
     objectName: controlId + "-menu"
@@ -90,12 +93,26 @@ AuroraMenu {
                 root.releaseRequested();
         }
     }
-    // Information is always above it and the end of the recovery is the last item: the line never sits at an edge.
+    // Information is always above it and an item that takes something away is below: the line never sits at an edge.
     AuroraMenuSeparator {
         objectName: root.controlId + "-menu-separator"
         contract: root.contract
-        visible: root.canDiscardPartials
+        visible: root.removeShown || root.canDiscardPartials
         height: visible ? implicitHeight : 0
+    }
+    AuroraMenuItem {
+        contract: root.contract
+        controlId: root.controlId + "-menu-remove"
+        iconName: "trash"
+        text: labels.removeFromList
+        danger: true
+        visible: root.removeShown
+        enabled: visible && root.targetValid && root.removeEnabled && root.identityCurrent
+        height: visible ? implicitHeight : 0
+        onTriggered: {
+            if (enabled)
+                root.removeRequested();
+        }
     }
     AuroraMenuItem {
         contract: root.contract

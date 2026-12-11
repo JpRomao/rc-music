@@ -22,7 +22,7 @@ ColumnLayout {
         Lyrics
     }
 
-    readonly property bool blockingUiOpen: attentionMenu.visible || cardMenu.visible || informationDialog.visible || archiveConfirmation.visible || discardConfirmation.visible || importConfirmation.visible || exitConfirmation.visible
+    readonly property bool blockingUiOpen: attentionMenu.visible || cardMenu.visible || removalConfirmation.visible || informationDialog.visible || archiveConfirmation.visible || discardConfirmation.visible || importConfirmation.visible || exitConfirmation.visible
     readonly property var jobsList: jobsListView
     required property var panel
 
@@ -59,6 +59,7 @@ ColumnLayout {
     property bool lyricsPending: false
     property bool informationPending: false
     property bool discardPending: false
+    property bool removePending: false
     // The card the download menu opened for, and the state it had then.
     property DownloadCard menuCard: null
     property string menuStateToken: ""
@@ -120,6 +121,8 @@ ColumnLayout {
             return exitConfirmation;
         case DownloadsPanel.DialogKind.Information:
             return informationDialog;
+        case DownloadsPanel.DialogKind.Remove:
+            return removalConfirmation;
         }
         return null;
     }
@@ -219,7 +222,7 @@ ColumnLayout {
     // The first usable stop of the page, in Tab order. Whichever it is (the folder action can be hidden or
     // waiting), Shift+Tab from it leaves the page through the relay, as from the folder action.
     function firstStop() {
-        const stops = [openFolderButton, attentionNotice.primaryButton, attentionNotice.moreShown ? attentionMore() : null, filterStop()];
+        const stops = [openFolderButton, attentionNotice.primaryButton, attentionNotice.moreShown ? attentionMore() : null, filterStop(), markAllButton];
         return stops.find(item => root.usable(item)) || null;
     }
     function backtabFrom(item) {
@@ -235,14 +238,14 @@ ColumnLayout {
     // Tab from the list: the action of the current card, else its ⋯.
     function firstCardControl() {
         const card = jobsListView.currentItem as DownloadCard;
-        if (!card)
+        if (!card || root.selection.active)
             return root.panel.focusRelayAfter;
         return root.usable(card.primaryControl) ? card.primaryControl : card.moreControl;
     }
     // The stop right before the list; the bindings read what decides it, so they follow it.
     function lastTopControl() {
         const chosen = filters.visible && filters.currentIndex >= 0 ? filterStop() : null;
-        const stops = [openFolderButton, attentionNotice.primaryButton, attentionNotice.moreShown ? attentionMore() : null, chosen, archiveButton].filter(item => root.usable(item));
+        const stops = [openFolderButton, attentionNotice.primaryButton, attentionNotice.moreShown ? attentionMore() : null, chosen, selectButton, archiveButton, markAllButton, removeMarkedButton, cancelSelectionButton].filter(item => root.usable(item));
         return stops.length > 0 ? stops[stops.length - 1] : root.panel.focusRelayBefore;
     }
     function reclaimFocus() {
@@ -291,6 +294,59 @@ ColumnLayout {
             return "";
         return root.panel.emptyText();
     }
+    // The list takes the focus, so the keyboard marks the current download at once.
+    function beginSelection() {
+        if (root.panel.removalAvailable)
+            root.panel.downloads.dismissRemovalText();
+        root.selection.begin();
+        root.moveCursor(Math.max(0, jobsListView.currentIndex));
+        (jobsListView.currentItem || jobsListView).forceActiveFocus(Qt.TabFocusReason);
+    }
+    function endSelection(): bool {
+        if (!root.selection.active)
+            return false;
+        const held = [markAllButton, removeMarkedButton, cancelSelectionButton].some(button => button.activeFocus);
+        root.selection.end();
+        if (held)
+            Qt.callLater(root.focusAfterSelection);
+        return true;
+    }
+    function focusAfterSelection() {
+        if (!root.panel.opened)
+            return;
+        if (root.usable(selectButton))
+            selectButton.forceActiveFocus(Qt.TabFocusReason);
+        else
+            root.focusList();
+    }
+    function toggleMark(card) {
+        if (root.selection.active && card && card.canRemove && root.panel.rowIdentityCurrent(card))
+            root.selection.toggle(card.jobId);
+    }
+    // The keys of the removal in the list; false leaves the key to the rest of the page.
+    function removalKey(event): bool {
+        const card = jobsListView.currentItem as DownloadCard;
+        const plain = event.modifiers === Qt.NoModifier || event.modifiers === Qt.KeypadModifier;
+        if (event.key === Qt.Key_Delete && plain) {
+            if (root.selection.active)
+                root.panel.requestRemoval(root.selection.marked, card);
+            else if (card && card.canRemove && root.panel.rowActionAllowed(card))
+                root.panel.requestRemoval([card.jobId], card);
+            return true;
+        }
+        if (!root.selection.active)
+            return false;
+        if (event.key === Qt.Key_A && event.modifiers === Qt.ControlModifier) {
+            root.selection.markAll();
+            return true;
+        }
+        if (plain && (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+            if (!event.isAutoRepeat)
+                root.toggleMark(card);
+            return true;
+        }
+        return false;
+    }
     // Every action checks the card's row identity and its own live state first, as the buttons of the fixture do.
     function runPrimary(card, opener) {
         root.moveCursor(card.index);
@@ -319,7 +375,7 @@ ColumnLayout {
     // The menu hangs from the card and gives the focus back to the ⋯ that opened it, else to the card: the list's
     // navigation focus (the list is a focus scope and would hand it to the button it last held).
     function openCardMenu(card, index, keyboard) {
-        if (!card || index < 0 || jobsListView.itemAtIndex(index) !== card || !root.panel.rowActionAllowed(card))
+        if (root.selection.active || !card || index < 0 || jobsListView.itemAtIndex(index) !== card || !root.panel.rowActionAllowed(card))
             return;
         root.moveCursor(index);
         const target = card.moreControl.activeFocus ? card.moreControl : card;
@@ -339,6 +395,7 @@ ColumnLayout {
         root.menuStateToken = "";
         root.informationPending = false;
         root.discardPending = false;
+        root.removePending = false;
         cardMenu.close();
     }
     // Later, not inside the change: closing writes what the binding reads. Until then the items are already off.
@@ -351,6 +408,15 @@ ColumnLayout {
             attentionMenu.close();
     }
 
+    // Not a child of the layout: it draws nothing.
+    readonly property DownloadSelection selection: DownloadSelection {
+        model: root.panel.filteredJobsModel
+        // Nothing left to choose.
+        onRemovableChanged: {
+            if (removable.length === 0)
+                root.endSelection();
+        }
+    }
     NavigationText {
         id: navigationLabels
     }
@@ -393,6 +459,9 @@ ColumnLayout {
             root.lyricsPending = false;
             attentionMenu.close();
             root.closeCardMenu();
+            root.selection.end();
+            if (root.panel.removalAvailable)
+                root.panel.downloads.dismissRemovalText();
         }
     }
 
@@ -472,6 +541,23 @@ ColumnLayout {
         maximumWidth: root.width - 2 * root.ringBleed
         text: root.panel.openFolderAvailable && typeof root.panel.downloads.downloadDirectoryStatus === "string" ? root.panel.downloads.downloadDirectoryStatus : ""
     }
+    AuroraFeedback {
+        id: removalFeedback
+
+        Layout.leftMargin: root.ringBleed
+        Layout.rightMargin: root.ringBleed
+        objectName: "downloads-removal-feedback"
+        contract: root.panel.contract
+        tone: root.panel.removalAvailable && root.panel.downloads.removalProblem === true ? AuroraFeedback.Error : AuroraFeedback.Success
+        maximumWidth: root.width - 2 * root.ringBleed
+        text: root.panel.removalAvailable ? root.panel.downloads.removalText : ""
+
+        function announceResult() {
+            if (root.panel.opened && text.length > 0)
+                removalFeedback.Accessible.announce(text, Accessible.Polite);
+        }
+        onTextChanged: Qt.callLater(announceResult)
+    }
     AuroraNotice {
         id: attentionNotice
 
@@ -511,7 +597,7 @@ ColumnLayout {
         Layout.leftMargin: root.ringBleed
         Layout.rightMargin: root.ringBleed
         spacing: 8
-        visible: root.panel.downloads !== null
+        visible: root.panel.downloads !== null && !root.selection.active
 
         AuroraSegmented {
             id: filters
@@ -529,6 +615,18 @@ ColumnLayout {
             target: filters
             property: "currentIndex"
             value: root.panel.jobFilter
+        }
+        AuroraButton {
+            id: selectButton
+
+            contract: root.panel.contract
+            controlId: "downloads-select"
+            kind: AuroraButton.Quiet
+            compact: true
+            text: labels.select
+            visible: root.panel.removalAvailable && root.selection.removable.length > 0
+
+            onClicked: root.beginSelection()
         }
         AuroraButton {
             id: archiveButton
@@ -550,6 +648,70 @@ ColumnLayout {
                     root.panel.requestArchiveConsent();
                 }
             }
+        }
+    }
+
+    // The selection takes the place of the toolbar.
+    Flow {
+        objectName: "downloads-selection"
+        Layout.fillWidth: true
+        Layout.leftMargin: root.ringBleed
+        Layout.rightMargin: root.ringBleed
+        spacing: 8
+        visible: root.selection.active
+
+        Text {
+            objectName: "downloads-selection-count"
+            height: markAllButton.height
+            rightPadding: 8
+            verticalAlignment: Text.AlignVCenter
+            text: labels.selectedCount(root.selection.marked.length)
+            textFormat: Text.PlainText
+            color: root.panel.contract.textPrimaryColor
+            font.family: root.panel.contract.bodyFontFamily
+            font.pixelSize: root.panel.contract.typeBody
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+        }
+        AuroraButton {
+            id: markAllButton
+
+            KeyNavigation.backtab: root.backtabFrom(markAllButton)
+            contract: root.panel.contract
+            controlId: "downloads-selection-all"
+            kind: AuroraButton.Quiet
+            compact: true
+            text: labels.selectAll
+
+            onClicked: root.selection.markAll()
+        }
+        AuroraButton {
+            id: removeMarkedButton
+
+            contract: root.panel.contract
+            controlId: "downloads-selection-remove"
+            kind: AuroraButton.Tonal
+            compact: true
+            iconName: "trash"
+            enabled: root.selection.marked.length > 0 && root.panel.removalReady
+            text: labels.removeMarked
+
+            onClicked: root.panel.requestRemoval(root.selection.marked, removeMarkedButton)
+            onActiveFocusChanged: {
+                if (!activeFocus && !enabled)
+                    Qt.callLater(root.keepFocusInPage);
+            }
+        }
+        AuroraButton {
+            id: cancelSelectionButton
+
+            contract: root.panel.contract
+            controlId: "downloads-selection-cancel"
+            kind: AuroraButton.Quiet
+            compact: true
+            text: labels.cancel
+
+            onClicked: root.endSelection()
         }
     }
 
@@ -609,10 +771,13 @@ ColumnLayout {
             cursorFocused: jobsListView.navigationFocused && ListView.isCurrentItem
             actionsInTab: ListView.isCurrentItem
             tabExit: root.panel.focusRelayAfter
+            selecting: root.selection.active
+            marked: root.selection.marked.includes(card.jobId)
 
             onClicked: {
                 root.moveCursor(card.index);
                 card.forceActiveFocus(Qt.MouseFocusReason);
+                root.toggleMark(card);
             }
             onPrimaryTriggered: opener => root.runPrimary(card, opener)
             onMoreRequested: opener => root.openCardMenu(card, card.index, card.moreByKeyboard)
@@ -633,6 +798,10 @@ ColumnLayout {
             // the Shift+Tab of that action, over the card the action names.
             if (event.key === Qt.Key_Tab) {
                 root.firstCardControl().forceActiveFocus(Qt.TabFocusReason);
+                event.accepted = true;
+                return;
+            }
+            if (navigationFocused && root.removalKey(event)) {
                 event.accepted = true;
                 return;
             }
@@ -747,6 +916,53 @@ ColumnLayout {
             }
         }
         AuroraConfirmDialog {
+            id: removalConfirmation
+
+            property Item opener: null
+            // The choice as the text tells it: the checkbox, when hidden, deletes nothing.
+            readonly property bool deletesFiles: root.panel.removalFiles > 0 && deleteFilesBox.checked
+            readonly property string warning: labels.removeWarning(root.panel.removalFiles, root.panel.removalOpenSong)
+
+            objectName: "downloads-remove-confirmation"
+            contract: root.panel.contract
+            controlId: "downloads-remove"
+            question: labels.removeTitle(root.panel.removalJobIds.length)
+            consequence: deletesFiles ? labels.removeRestoreAdvice : labels.removeKeepsFiles(root.panel.removalFiles, root.panel.removalOpenSong)
+            confirmText: deletesFiles ? labels.confirmRemoveFiles : labels.confirmRemove
+            destructive: deletesFiles
+            confirmEnabled: root.panel.removalReady && root.panel.removalOwner === root.panel.downloads
+
+            onAboutToShow: deleteFilesBox.checked = false
+            onConfirmed: {
+                if (root.panel.confirmRemoval(removalConfirmation.deletesFiles)) {
+                    removalConfirmation.opener = null;
+                    root.selection.end();
+                }
+            }
+            onClosed: {
+                root.panel.invalidateRemoval();
+                root.restoreFocus(removalConfirmation, removalConfirmation.opener, root.focusList);
+            }
+
+            AuroraCheckBox {
+                id: deleteFilesBox
+
+                width: parent ? parent.width : implicitWidth
+                contract: root.panel.contract
+                controlId: "downloads-remove-files"
+                text: labels.deleteFiles(root.panel.removalFiles)
+                visible: root.panel.removalFiles > 0
+                Accessible.description: removalConfirmation.deletesFiles ? removalConfirmation.warning : ""
+            }
+            AuroraFeedback {
+                objectName: "downloads-remove-warning"
+                contract: root.panel.contract
+                tone: AuroraFeedback.Warning
+                maximumWidth: parent ? parent.width : -1
+                text: removalConfirmation.deletesFiles ? removalConfirmation.warning : ""
+            }
+        }
+        AuroraConfirmDialog {
             id: importConfirmation
 
             property Item opener: null
@@ -822,6 +1038,8 @@ ColumnLayout {
             validationBusy: root.menuCard !== null && root.menuCard.validationBusy
             canReleaseValidation: root.menuCard !== null && root.menuCard.canReleaseValidation
             releaseText: root.menuCard !== null && root.menuCard.validationBusy ? labels.cancelValidation : labels.releaseValidation
+            removeShown: root.panel.removalAvailable && root.menuCard !== null && root.menuCard.canRemove
+            removeEnabled: root.panel.removalReady
             canDiscardPartials: root.menuCard !== null && root.menuCard.canDiscardPartials
 
             // Information and the end of the recovery open a dialog: they wait for the menu's closed.
@@ -832,6 +1050,10 @@ ColumnLayout {
             onDiscardRequested: {
                 if (root.menuCardCurrent && root.panel.rowActionAllowed(root.menuCard))
                     root.discardPending = true;
+            }
+            onRemoveRequested: {
+                if (root.menuCardCurrent && root.panel.rowActionAllowed(root.menuCard))
+                    root.removePending = true;
             }
             onReviewRequested: {
                 const card = root.menuCard;
@@ -853,11 +1075,14 @@ ColumnLayout {
                 const opener = cardMenu.focusTarget;
                 const information = root.informationPending && root.menuCardCurrent;
                 const discard = root.discardPending && root.menuCardCurrent && card.canDiscardPartials && !card.reviewBusy;
+                const remove = root.removePending && root.menuCardCurrent && card.canRemove;
                 root.closeCardMenu();
                 if (information)
                     root.panel.showInformation(card, opener);
                 else if (discard)
                     root.panel.requestDiscardConsent(card.jobId, opener);
+                else if (remove)
+                    root.panel.requestRemoval([card.jobId], opener);
             }
         }
         AuroraMenu {

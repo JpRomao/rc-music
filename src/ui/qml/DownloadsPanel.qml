@@ -26,6 +26,13 @@ PageSurface {
     property bool discardConsentWithoutFiles: false
     property Item discardRestoreFocusItem: null
     readonly property bool discardConsentCurrent: opened && !lyricsDialog.visible && discardConsentOwner !== null && discardConsentOwner === downloads && discardConsentToken.length > 0 && downloads.discardConsentJobId === discardConsentJobId && downloads.discardConsentToken === discardConsentToken && discardConsentWithoutFiles === (downloads.discardConsentWithoutFiles === true)
+    // The downloads the person is asked about before they leave the list, and what their files are.
+    property var removalOwner: null
+    property var removalJobIds: []
+    property int removalFiles: 0
+    property bool removalOpenSong: false
+    readonly property bool removalAvailable: downloads !== null && typeof downloads.removeDownloads === "function"
+    readonly property bool removalReady: removalAvailable && downloads.canRemoveDownloads === true
     property var importConsentOwner: null
     property string importConsentJobId: ""
     property string importConsentToken: ""
@@ -60,7 +67,8 @@ PageSurface {
         Import,
         Discard,
         Exit,
-        Information
+        Information,
+        Remove
     }
     // The loaded content: the Aurora page or the frozen fixture. Both answer the same calls.
     readonly property var content: contentLoader.item
@@ -74,7 +82,7 @@ PageSurface {
         return opened && downloads !== null && row !== null && row.validationIdentityCurrent() && content !== null && content.jobsList.itemAtIndex(row.index) === row;
     }
     function rowActionAllowed(row) {
-        return rowIdentityCurrent(row) && !dialogOpen(DownloadsPanel.DialogKind.Archive) && !dialogOpen(DownloadsPanel.DialogKind.Discard) && !dialogOpen(DownloadsPanel.DialogKind.Import) && !dialogOpen(DownloadsPanel.DialogKind.Exit) && !dialogOpen(DownloadsPanel.DialogKind.Information) && !lyricsDialog.visible;
+        return rowIdentityCurrent(row) && !anyDialogOpen() && !lyricsDialog.visible;
     }
     function showInformation(row, opener) {
         if (!rowActionAllowed(row) || typeof downloads.downloadInformation !== "function")
@@ -127,7 +135,7 @@ PageSurface {
     }
 
     function canPromptArchive() {
-        return opened && archiveAvailable && !dialogOpen(DownloadsPanel.DialogKind.Archive) && !dialogOpen(DownloadsPanel.DialogKind.Discard) && !dialogOpen(DownloadsPanel.DialogKind.Import) && !dialogOpen(DownloadsPanel.DialogKind.Exit) && !lyricsDialog.visible;
+        return opened && archiveAvailable && !anyDialogOpen() && !lyricsDialog.visible;
     }
     function requestArchiveConsent() {
         if (!canPromptArchive())
@@ -165,7 +173,7 @@ PageSurface {
         closeDialog(DownloadsPanel.DialogKind.Archive);
     }
     function canPromptDiscard() {
-        return opened && downloads !== null && !dialogOpen(DownloadsPanel.DialogKind.Archive) && !dialogOpen(DownloadsPanel.DialogKind.Discard) && !dialogOpen(DownloadsPanel.DialogKind.Exit) && !dialogOpen(DownloadsPanel.DialogKind.Import) && !lyricsDialog.visible;
+        return opened && downloads !== null && !anyDialogOpen() && !lyricsDialog.visible;
     }
     function requestDiscardConsent(jobId, opener) {
         if (!canPromptDiscard())
@@ -212,7 +220,7 @@ PageSurface {
         invalidateDiscardConsent();
     }
     function requestRecoveredImportConsent(jobId, opener, row) {
-        if (!opened || downloads === null || dialogOpen(DownloadsPanel.DialogKind.Archive) || dialogOpen(DownloadsPanel.DialogKind.Import) || dialogOpen(DownloadsPanel.DialogKind.Discard) || dialogOpen(DownloadsPanel.DialogKind.Exit) || !row || !row.canImportRecovered || row.validationBusy || !row.validationIdentityCurrent() || row.jobId !== jobId || content === null || content.jobsList.itemAtIndex(row.index) !== row)
+        if (!opened || downloads === null || anyDialogOpen() || !row || !row.canImportRecovered || row.validationBusy || !row.validationIdentityCurrent() || row.jobId !== jobId || content === null || content.jobsList.itemAtIndex(row.index) !== row)
             return;
         const owner = downloads;
         if (owner.requestRecoveredImport(jobId) !== true)
@@ -249,6 +257,31 @@ PageSurface {
         invalidateImportConsent();
     }
 
+    function requestRemoval(jobIds, opener) {
+        if (!opened || !removalReady || jobIds.length === 0 || anyDialogOpen() || lyricsDialog.visible)
+            return;
+        const files = downloads.removableFiles(jobIds);
+        removalOwner = downloads;
+        removalJobIds = jobIds;
+        removalFiles = files.count;
+        removalOpenSong = files.openInPlayer === true;
+        openDialog(DownloadsPanel.DialogKind.Remove, opener);
+    }
+    function invalidateRemoval() {
+        removalOwner = null;
+        closeDialog(DownloadsPanel.DialogKind.Remove);
+    }
+    // True when the binding took the removal: it starts now and reports its result later.
+    function confirmRemoval(deleteFiles: bool): bool {
+        if (!dialogOpened(DownloadsPanel.DialogKind.Remove) || !removalReady || removalOwner !== downloads)
+            return false;
+        return removalOwner.removeDownloads(removalJobIds, deleteFiles) === true;
+    }
+    // Esc ends the selection before it closes the page; false when there is none.
+    function endSelection(): bool {
+        return content !== null && typeof content.endSelection === "function" && content.endSelection();
+    }
+
     function confirmCloseWithoutSave() {
         if (!dialogOpened(DownloadsPanel.DialogKind.Exit) || !closeWithoutSaveAvailable || closeConsentOwner !== downloads || closeConsentWarning !== warning)
             return;
@@ -264,6 +297,9 @@ PageSurface {
     }
     function dialogOpen(kind): bool {
         return content !== null && content.dialogOpen(kind);
+    }
+    function anyDialogOpen(): bool {
+        return [DownloadsPanel.DialogKind.Archive, DownloadsPanel.DialogKind.Import, DownloadsPanel.DialogKind.Discard, DownloadsPanel.DialogKind.Exit, DownloadsPanel.DialogKind.Information, DownloadsPanel.DialogKind.Remove].some(kind => dialogOpen(kind));
     }
     function dialogOpened(kind): bool {
         return content !== null && content.dialogOpened(kind);
@@ -293,7 +329,7 @@ PageSurface {
         open();
     }
     function requestCloseWithoutSave() {
-        if (!closeWithoutSaveAvailable || dialogOpen(DownloadsPanel.DialogKind.Archive) || dialogOpen(DownloadsPanel.DialogKind.Exit) || dialogOpen(DownloadsPanel.DialogKind.Discard) || dialogOpen(DownloadsPanel.DialogKind.Import))
+        if (!closeWithoutSaveAvailable || anyDialogOpen())
             return;
         closeConsentOwner = downloads;
         closeConsentWarning = warning;
@@ -401,6 +437,7 @@ PageSurface {
     }
 
     onAboutToHide: {
+        invalidateRemoval();
         invalidateInformation();
         invalidateArchiveConsent();
         invalidateCloseConsent();
@@ -446,6 +483,8 @@ PageSurface {
         });
     }
     onDownloadsChanged: {
+        endSelection();
+        invalidateRemoval();
         invalidateInformation();
         invalidateArchiveConsent();
         invalidateCloseConsent();
