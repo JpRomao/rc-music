@@ -89,6 +89,8 @@ SongEditBinding::~SongEditBinding() { abandonReading(); }
 
 void SongEditBinding::setDownloads(Downloads downloads) { downloads_ = std::move(downloads); }
 
+void SongEditBinding::setQueue(Queue queue) { queue_ = std::move(queue); }
+
 std::vector<DownloadSong> SongEditBinding::downloads() const {
     return downloads_ ? downloads_() : std::vector<DownloadSong>{};
 }
@@ -115,6 +117,10 @@ QString SongEditBinding::year() const { return form_.year; }
 QString SongEditBinding::track() const { return form_.track; }
 QString SongEditBinding::fileName() const { return pathText(path_.stem()); }
 QString SongEditBinding::problem() const { return problem_; }
+
+QString SongEditBinding::queuedFile(const QString& occurrence_id) const {
+    return queue_ ? queue_(occurrence_id) : QString{};
+}
 
 bool SongEditBinding::canEdit(const QString& path) const { return isMp3(pathOf(path)); }
 

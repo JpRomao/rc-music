@@ -153,6 +153,12 @@ class PrefixTranslator final : public QTranslator {
         matches(R"(\bopenName\(\s*$)")) {
         return true;
     }
+    if (QStringList{QStringLiteral("title"), QStringLiteral("artist"), QStringLiteral("album"), QStringLiteral("year"),
+                    QStringLiteral("track")}
+            .contains(literal) &&
+        matches(R"(\berrorOf\(\s*$)")) {
+        return true;
+    }
     if (QStringList{QStringLiteral("remove"), QStringLiteral("reload")}.contains(literal) &&
         matches(R"(^\s*confirmMode\s*=\s*$)")) {
         return true;
@@ -819,6 +825,11 @@ void ShellUiContractTests::distinguishesTechnicalDataFromVisibleText_data() {
                                    << QStringLiteral("saveQueue") << true;
     QTest::newRow("confirmation-mode") << QStringLiteral("confirmMode = \"reload\";") << QStringLiteral("reload")
                                        << true;
+    QTest::newRow("field-code") << QStringLiteral("errorText: dialog.errorOf(\"title\", labels.textTooLong)")
+                                << QStringLiteral("title") << true;
+    QTest::newRow("field-visible-argument") << QStringLiteral("errorText: dialog.errorOf(\"title\", \"Texto longo\")")
+                                            << QStringLiteral("Texto longo") << false;
+    QTest::newRow("visible-field-code") << QStringLiteral("text: \"title\"") << QStringLiteral("title") << false;
     QTest::newRow("language-code") << QStringLiteral(
                                           "languageField.text = draft ? draft.language : (romaji ? \"ja\" : \"\");")
                                    << QStringLiteral("ja") << true;

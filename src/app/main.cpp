@@ -1045,6 +1045,10 @@ int main(int argc, char* argv[]) {
                          &music_player::m0::PlaylistsBinding::beginShutdown);
 #ifdef M0_QT_COMBINED_AUDIO
         lyrics_binding.setQueuedLyricsMetadataExtractor(song_edits.extractor());
+        song_edit_binding.setQueue(
+            [guarded_presenter = QPointer<PlayerPresenter>{&presenter}](const QString& occurrence_id) {
+                return guarded_presenter ? guarded_presenter->queuedFilePath(occurrence_id) : QString{};
+            });
 #endif
         lyrics_binding.setQueueLyricsSource(
             [guarded_presenter = QPointer<PlayerPresenter>{&presenter}](const QString& occurrence_id) {

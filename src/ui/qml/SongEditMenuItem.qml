@@ -1,8 +1,8 @@
 import QtQuick
 import MusicPlayer.M0
 
-// "Editar informações…" of a song, by its file, or of a download, by its job. It asks the binding once the menu is
-// gone, so the dialog gives the focus back to the page. Without the binding it is not there.
+// The entry that edits a song, by its file, or a download, by its job. It asks the binding once the menu is gone, so
+// the dialog gives the focus back to the page. Without the binding it is not there.
 AuroraMenuItem {
     id: item
 

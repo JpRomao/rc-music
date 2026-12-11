@@ -35,12 +35,15 @@ class SongEditBinding final : public QObject {
   public:
     using Path = std::filesystem::path;
     using Downloads = std::function<std::vector<DownloadSong>()>;
+    using Queue = std::function<QString(const QString& occurrence_id)>;
 
     explicit SongEditBinding(SongEdits& edits, QObject* parent = nullptr);
     ~SongEditBinding() override;
 
     // The download list, asked whenever it is needed. Call refreshDownloads when it changes.
     void setDownloads(Downloads downloads);
+    // The file of a queue row; empty when it has none to edit.
+    void setQueue(Queue queue);
     // Hands the edits made to downloads over to the files that arrived.
     void refreshDownloads();
     // The file of a download the player has not confirmed yet: it must not change.
@@ -54,6 +57,7 @@ class SongEditBinding final : public QObject {
     [[nodiscard]] QString fileName() const;
     [[nodiscard]] QString problem() const;
 
+    Q_INVOKABLE QString queuedFile(const QString& occurrence_id) const;
     // Only MP3 files take the information.
     Q_INVOKABLE bool canEdit(const QString& path) const;
     // Both answer with opened(), or with a problem.
@@ -80,6 +84,7 @@ class SongEditBinding final : public QObject {
     SongEdits& edits_;
     const std::shared_ptr<const MetadataExtractor> reader_;
     Downloads downloads_{};
+    Queue queue_{};
     QFutureWatcher<std::optional<MetadataTags>> reading_{};
     std::shared_ptr<std::atomic_bool> abandoned_{};
     Form form_{};

@@ -85,7 +85,7 @@ AuroraMenu {
         contract: root.contract
         controlId: root.controlId + "-menu-edit"
         songEdit: root.songEdit
-        path: root.songEdit !== null && root.available ? root.presenter.queuedFilePath(root.occurrenceId) : ""
+        path: root.songEdit !== null && root.available ? root.songEdit.queuedFile(root.occurrenceId) : ""
         available: root.available
         targetValid: root.targetValid
     }

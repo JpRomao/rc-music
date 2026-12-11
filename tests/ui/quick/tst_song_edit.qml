@@ -26,9 +26,14 @@ TestCase {
         property var calls: []
         // The fields the next save refuses.
         property var refuse: []
+        // The files of the queue by the ID of their rows.
+        property var queued: ({})
         signal opened
         function canEdit(path) {
             return path.toLowerCase().endsWith(".mp3");
+        }
+        function queuedFile(id) {
+            return queued[id] ?? "";
         }
         function editFile(path) {
             calls = calls.concat(["file:" + path]);
@@ -66,6 +71,7 @@ TestCase {
         driver.resetLocalScenario();
         fake.calls = [];
         fake.refuse = [];
+        fake.queued = ({});
         fake.problem = "";
         fake.album = "";
         shell = createTemporaryObject(shellComponent, null);
@@ -272,6 +278,8 @@ TestCase {
         tryCompare(presenter, "playbackState", PlayerPresenter.Playing);
         shell.setQueueOpen(true);
         tryVerify(() => list.visible && list.activeFocus);
+        list.forceLayout();
+        paths.forEach((path, index) => fake.queued[list.itemAtIndex(index).occurrenceId] = path);
         return list;
     }
     function queueEntry(list, index) {

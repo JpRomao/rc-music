@@ -254,6 +254,13 @@ class SongEditBindingTests final : public QObject {
         QCOMPARE(h.opened->size(), 0);
         QVERIFY(!h.binding->problem().isEmpty());
     }
+    void theQueueSaysWhichFileARowIs() {
+        Harness h;
+        QCOMPARE(h.binding->queuedFile(QStringLiteral("row-1")), QString{});
+        h.binding->setQueue([](const QString& id) { return id == QStringLiteral("row-1") ? song_text : QString{}; });
+        QCOMPARE(h.binding->queuedFile(QStringLiteral("row-1")), song_text);
+        QCOMPARE(h.binding->queuedFile(QStringLiteral("row-2")), QString{});
+    }
     void withoutDownloadsThereIsNothingToImport() {
         Harness h;
         h.binding->setDownloads({});

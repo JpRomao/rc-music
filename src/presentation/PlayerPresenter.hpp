@@ -473,7 +473,7 @@ class PlayerPresenter final : public QObject {
     // The source of the current local occurrence; empty on the fixture, while following a room and with no track.
     [[nodiscard]] std::optional<std::filesystem::path> currentLocalSource() const;
     // The file of a queue row that plays; empty for any other.
-    Q_INVOKABLE QString queuedFilePath(const QString& occurrence_id) const;
+    [[nodiscard]] QString queuedFilePath(const QString& occurrence_id) const;
     // Listening room (C++ composition only, never QML). While the room play order is on, the queue
     // order is the play order, as RoomHostPlayer requires: shuffle never picks the next track at
     // random. Shuffle is a physical permutation of the pending part (after the current item) instead,
