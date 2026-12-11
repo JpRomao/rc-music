@@ -26,6 +26,8 @@ TestCase {
         property var results: []
         property var searches: []
         property var downloads: []
+        property var forms: []
+        property bool refuses: false
         property var previews: []
         property bool linksMode: false
         property var linkIssues: []
@@ -42,8 +44,27 @@ TestCase {
         function cancel() {
             cancels += 1;
         }
-        function download(id) {
+        function downloadSuggestion(id) {
+            const row = results.find(entry => entry.videoId === id);
+            return {
+                music: row.title,
+                artist: row.channel
+            };
+        }
+        function download(id, music, artist, fileName, playlistId) {
+            if (refuses) {
+                statusText = "Os downloads estão ocupados agora.";
+                return false;
+            }
             downloads = downloads.concat([id]);
+            forms = forms.concat([
+                {
+                    music: music,
+                    artist: artist,
+                    fileName: fileName,
+                    playlistId: playlistId
+                }
+            ]);
             return true;
         }
         function openPreview(id) {
@@ -62,12 +83,33 @@ TestCase {
             return true;
         }
     }
+    QtObject {
+        id: lists
+        property bool ready: true
+        property bool busy: false
+        property bool interactionAllowed: true
+        property bool hasPendingChange: false
+        property bool canRetrySave: false
+        property bool canAddFiles: true
+        property bool canReplaceFile: true
+        property string statusText: ""
+        property string selectedPlaylistId: ""
+        property var playlists: []
+        property var entries: []
+        function selectPlaylist(id) {
+            return true;
+        }
+        function retryLoad() {
+            return true;
+        }
+    }
     Component {
         id: shellComponent
         Main {
             uiContract: testCase.contract
             presenter: testCase.presenter
             onlineSearch: finder
+            playlists: lists
         }
     }
     function init() {
@@ -79,6 +121,21 @@ TestCase {
         finder.results = [];
         finder.searches = [];
         finder.downloads = [];
+        finder.forms = [];
+        finder.refuses = false;
+        lists.ready = true;
+        lists.playlists = [
+            {
+                id: "7",
+                name: "Favoritas 日本 <b>",
+                count: 0
+            },
+            {
+                id: "9",
+                name: "Viagem",
+                count: 3
+            }
+        ];
         finder.previews = [];
         finder.linksMode = false;
         finder.linkIssues = [];
@@ -279,6 +336,7 @@ TestCase {
         compare(download.Accessible.name, "Baixar o áudio de Canção do Mar");
         verify(!findChild(first, "search-requested").visible);
         mouseClick(download);
+        confirmForm();
         compare(finder.downloads, ["aB0-_Cd1EF2"]);
 
         const asked = rowOf(list, "Zz9_-Yy8Xx7");
@@ -946,8 +1004,9 @@ TestCase {
         verify(box.x + menu.width <= shell.width + 1);
         verify(box.y + menu.height <= shell.height + 1);
         mouseClick(download);
-        compare(finder.downloads, ["aB0-_Cd1EF1"]);
         waitMenuGone(menu);
+        confirmForm();
+        compare(finder.downloads, ["aB0-_Cd1EF1"]);
         tryVerify(() => list.activeFocus);
         compare(finder.previews, []);
     }
@@ -994,6 +1053,7 @@ TestCase {
         compare(download.Accessible.description, "Já pedida já está na Atividade");
         tryVerify(() => findChild(menu, "search-menu-preview").activeFocus);
         download.triggered();
+        verify(!downloadForm().visible);
         compare(finder.downloads, []);
     }
     function test_doubleClickAndEnterDoNothing() {
@@ -1005,6 +1065,7 @@ TestCase {
         keyClick(Qt.Key_Return);
         keyClick(Qt.Key_Enter);
         compare(finder.downloads, []);
+        verify(!downloadForm().visible);
         compare(finder.previews, []);
         verify(resultMenu() === null || !resultMenu().visible);
     }
@@ -1024,6 +1085,7 @@ TestCase {
         waitMenuGone(menu);
         findChild(menu, "search-menu-download").triggered();
         findChild(menu, "search-menu-preview").triggered();
+        verify(!downloadForm().visible);
         compare(finder.downloads, []);
         compare(finder.previews, []);
     }
@@ -1038,6 +1100,7 @@ TestCase {
         tryVerify(() => !findChild(menu, "search-menu-download").enabled);
         verify(menu.visible);
         findChild(menu, "search-menu-download").triggered();
+        verify(!downloadForm().visible);
         compare(finder.downloads, []);
     }
     function test_theMenuClosesWhenTheSearchBecomesUnavailable() {
@@ -1056,8 +1119,9 @@ TestCase {
         menu = openMenuOnRow(list, "aB0-_Cd1EF2");
         compare(menu.title, "Faixa 2");
         mouseClick(findChild(menu, "search-menu-download"));
-        compare(finder.downloads, ["aB0-_Cd1EF2"]);
         waitMenuGone(menu);
+        confirmForm();
+        compare(finder.downloads, ["aB0-_Cd1EF2"]);
     }
     function loadATrack() {
         driver.enqueueLocalSelection(["C:/Fixture/Primeira.mp3", "C:/Fixture/Repetida.mp3"]);
@@ -1102,7 +1166,180 @@ TestCase {
         verify(!findChild(menu, "search-menu-download").enabled);
         verify(findChild(menu, "search-menu-preview").enabled);
         findChild(menu, "search-menu-download").triggered();
+        verify(!downloadForm().visible);
         compare(finder.downloads, []);
+    }
+    // The form that opens before a download.
+    function downloadForm() {
+        return findChild(shell, "search-download-form");
+    }
+    function formPart(name) {
+        const part = findChild(downloadForm(), "search-download-" + name);
+        verify(part, name);
+        return part;
+    }
+    function confirmForm() {
+        tryCompare(downloadForm(), "opened", true);
+        mouseClick(formPart("confirm"));
+        tryVerify(() => !downloadForm().visible);
+    }
+    // Opens the form of one result and waits for its first field.
+    function openForm(title = "Canção do Mar", channel = "Lia Campos") {
+        const panel = openSearch();
+        const list = publish(panel, [
+            {
+                videoId: "aB0-_Cd1EF2",
+                title: title,
+                channel: channel,
+                durationText: "3:37",
+                requested: false
+            }
+        ]);
+        mouseClick(findChild(rowOf(list, "aB0-_Cd1EF2"), "search-download"));
+        tryCompare(downloadForm(), "opened", true);
+        tryVerify(() => formPart("music").activeFocus);
+        return list;
+    }
+    function typeOver(field, text) {
+        field.forceActiveFocus();
+        field.selectAll();
+        keyClick(Qt.Key_Delete);
+        for (const letter of text)
+            keyClick(letter);
+    }
+    function test_theDownloadFormOpensFilledIn() {
+        openForm();
+        compare(downloadForm().title, "Baixar música");
+        compare(formPart("music").text, "Canção do Mar");
+        compare(formPart("artist").text, "Lia Campos");
+        compare(formPart("file").text, "Canção do Mar - Lia Campos");
+        compare(formPart("playlist").displayText, "Nenhuma");
+        compare(formPart("music").Accessible.name, "Nome da música");
+        compare(formPart("artist").Accessible.name, "Nome do artista");
+        compare(formPart("file").Accessible.name, "Nome do arquivo");
+        compare(formPart("playlist").Accessible.name, "Adicionar à playlist");
+        compare(finder.downloads, []);
+        keyClick(Qt.Key_Return);
+        tryVerify(() => !downloadForm().visible);
+        compare(finder.downloads, ["aB0-_Cd1EF2"]);
+        compare(finder.forms, [
+            {
+                music: "Canção do Mar",
+                artist: "Lia Campos",
+                fileName: "Canção do Mar - Lia Campos",
+                playlistId: ""
+            }
+        ]);
+    }
+    function test_theFileNameFollowsTheOtherFieldsUntilItIsEdited() {
+        openForm("Mar", "Lia");
+        typeOver(formPart("music"), "Sol");
+        compare(formPart("file").text, "Sol - Lia");
+        typeOver(formPart("artist"), "Rui");
+        compare(formPart("file").text, "Sol - Rui");
+        typeOver(formPart("file"), "meu arquivo");
+        typeOver(formPart("music"), "Lua");
+        compare(formPart("file").text, "meu arquivo");
+        // Emptied, it shows what it falls back to and follows again.
+        typeOver(formPart("file"), "");
+        compare(formPart("file").placeholderText, "Lua - Rui");
+        typeOver(formPart("artist"), "Ana");
+        compare(formPart("file").text, "Lua - Ana");
+    }
+    function test_musicAndArtistAreRequired() {
+        openForm("Mar", "");
+        verify(!formPart("confirm").enabled, "a video without a channel has no artist yet");
+        compare(formPart("artist-error").text, "Escreva o nome do artista.");
+        compare(formPart("file").text, "Mar");
+        keyClick(Qt.Key_Return);
+        compare(finder.downloads, []);
+        verify(downloadForm().visible);
+        typeOver(formPart("artist"), "Lia");
+        verify(formPart("confirm").enabled);
+        verify(!formPart("artist-error").visible);
+        typeOver(formPart("music"), "  ");
+        verify(!formPart("confirm").enabled);
+        compare(formPart("music-error").text, "Escreva o nome da música.");
+    }
+    function test_theChosenPlaylistGoesWithTheDownload() {
+        openForm();
+        const select = formPart("playlist");
+        compare(select.count, 3);
+        select.forceActiveFocus();
+        keyClick(Qt.Key_Down);
+        compare(select.displayText, "Favoritas 日本 <b>");
+        keyClick(Qt.Key_Down);
+        compare(select.displayText, "Viagem");
+        confirmForm();
+        compare(finder.forms[0].playlistId, "9");
+        // The next form starts without a playlist again.
+        mouseClick(findChild(rowOf(findChild(shell, "search-results"), "aB0-_Cd1EF2"), "search-download"));
+        tryCompare(downloadForm(), "opened", true);
+        compare(select.displayText, "Nenhuma");
+    }
+    function test_withoutPlaylistsTheFormOffersNone() {
+        lists.ready = false;
+        openForm();
+        compare(formPart("playlist").count, 1);
+        compare(formPart("playlist").displayText, "Nenhuma");
+        shell.playlists = null;
+        confirmForm();
+        compare(finder.forms[0].playlistId, "");
+    }
+    function test_theFormCanBeCancelled() {
+        const list = openForm();
+        mouseClick(formPart("cancel"));
+        tryVerify(() => !downloadForm().visible);
+        tryVerify(() => list.activeFocus);
+        compare(finder.downloads, []);
+        mouseClick(findChild(rowOf(list, "aB0-_Cd1EF2"), "search-download"));
+        tryCompare(downloadForm(), "opened", true);
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !downloadForm().visible);
+        compare(shell.currentPage, "search");
+        compare(finder.downloads, []);
+    }
+    function test_aRefusedDownloadKeepsTheFormOpenWithTheReason() {
+        openForm();
+        finder.refuses = true;
+        mouseClick(formPart("confirm"));
+        verify(downloadForm().visible);
+        compare(formPart("refusal").text, "Os downloads estão ocupados agora.");
+        verify(formPart("refusal").visible);
+        finder.refuses = false;
+        confirmForm();
+        compare(finder.downloads, ["aB0-_Cd1EF2"]);
+    }
+    function test_theFormSilencesTheWindowShortcuts() {
+        loadATrack();
+        openForm();
+        compare(shell.windowContextFree, false);
+        const audio = playbackCommands();
+        keyClick(Qt.Key_Space);
+        compare(playbackCommands(), audio);
+    }
+    function test_theFormClosesWhenTheSearchBecomesUnavailable() {
+        openForm();
+        finder.available = false;
+        tryVerify(() => !downloadForm().visible);
+    }
+    function test_theFormFitsTheMinimumWindow() {
+        shell.width = 720;
+        shell.height = 520;
+        tryCompare(shell.contentItem, "height", 520);
+        openForm();
+        for (const name of ["cancel", "confirm"]) {
+            const button = formPart(name);
+            const box = button.mapToItem(shell.contentItem, 0, 0);
+            verify(box.y >= 0 && box.y + button.height <= 520, name);
+        }
+        formPart("playlist").forceActiveFocus();
+        const view = findChild(downloadForm(), "dialog-scroll");
+        tryVerify(() => {
+            const select = formPart("playlist");
+            const top = select.mapToItem(view, 0, 0).y;
+            return top >= 0 && top + select.height <= view.height;
+        });
     }
     function test_closingThePageClosesTheMenu() {
         const panel = openSearch();
@@ -1118,7 +1355,7 @@ TestCase {
     // keyboard. They are evidence for visual review and are saved only when RC_MUSIC_UI_ARTIFACT_DIR is set.
     function test_searchCaptures_data() {
         const rows = [];
-        for (const scene of ["results", "busy", "links", "menu"]) {
+        for (const scene of ["results", "busy", "links", "menu", "form"]) {
             for (const size of [[1440, 900], [720, 520]]) {
                 for (const dark of [false, true]) {
                     rows.push({
@@ -1176,7 +1413,10 @@ TestCase {
             field.text = "lia campos";
             finder.statusText = "5 resultados para “lia campos”.";
             const list = publish(panel, captureResults());
-            if (data.scene === "results") {
+            if (data.scene === "form") {
+                mouseClick(findChild(rowOf(list, "aB0-_Cd1EF1"), "search-download"));
+                tryCompare(downloadForm(), "opened", true);
+            } else if (data.scene === "results") {
                 const hovered = rowOf(list, "aB0-_Cd1EF1");
                 mouseMove(hovered, 100, hovered.height / 2);
                 tryCompare(hovered, "emphasized", true);

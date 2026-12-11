@@ -173,6 +173,7 @@ function(rc_music_add_ui target support qml_output)
             PlaylistMosaic.qml
             PlaylistEntryRow.qml
             LibraryPanel.qml
+            SearchDownloadDialog.qml
             SearchResultMenu.qml
             SearchResultRow.qml
             SearchText.qml

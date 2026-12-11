@@ -19,6 +19,7 @@ PageSurface {
     objectName: "search-panel"
     required property ShellUiContract contract
     property var onlineSearch: null
+    property var playlists: null
     readonly property bool available: onlineSearch !== null && onlineSearch.available
     readonly property bool busy: available && onlineSearch.busy
     readonly property var results: available ? onlineSearch.results : []
@@ -34,12 +35,17 @@ PageSurface {
     property bool linksChosen: false
     // True while the keyboard sat on the bar when a search started, so it can follow the search.
     property bool keyboardOnBar: false
-    blockingUiOpen: resultMenu.visible
+    blockingUiOpen: resultMenu.visible || downloadForm.visible
     onAvailableChanged: {
-        if (!available)
+        if (!available) {
             closeResultMenu();
+            downloadForm.close();
+        }
     }
-    onClosed: closeResultMenu()
+    onClosed: {
+        closeResultMenu();
+        downloadForm.close();
+    }
     readonly property Item modeField: linksChosen ? linksField.input : queryField.input
     onSurfaceOpened: {
         if (available)
@@ -108,6 +114,9 @@ PageSurface {
             list.positionViewAtBeginning();
         }
         syncResultMenu();
+        // The form asks about one listed result: without it there is nothing left to download.
+        if (downloadForm.visible && rowOf(downloadForm.videoId) < 0)
+            downloadForm.close();
     }
     // The menu follows its result: the same state as the row, and gone when the result left the list.
     function syncResultMenu() {
@@ -143,8 +152,10 @@ PageSurface {
         list.forceActiveFocus(Qt.MouseFocusReason);
     }
     function requestDownload(videoId) {
-        if (available && rowOf(videoId) >= 0)
-            onlineSearch.download(videoId);
+        const index = rowOf(videoId);
+        if (!available || index < 0 || resultsModel.get(index).requested || onlineSearch.requesting)
+            return;
+        downloadForm.openFor(videoId, resultsModel.get(index).title, onlineSearch.downloadSuggestion(videoId));
     }
     function requestPreview(videoId) {
         if (available && rowOf(videoId) >= 0)
@@ -432,6 +443,16 @@ PageSurface {
         Item {
             Layout.fillHeight: true
             visible: !list.visible
+        }
+    }
+    SearchDownloadDialog {
+        id: downloadForm
+        contract: root.contract
+        onlineSearch: root.onlineSearch
+        playlists: root.playlists
+        onClosed: {
+            if (root.visible && list.visible)
+                list.forceActiveFocus(Qt.OtherFocusReason);
         }
     }
     SearchResultMenu {

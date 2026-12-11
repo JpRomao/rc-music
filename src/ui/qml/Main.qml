@@ -749,6 +749,7 @@ ApplicationWindow {
         contract: window.uiContract
         compact: window.width <= window.uiContract.compactWidth
         onlineSearch: window.onlineSearch
+        playlists: window.playlists
         enabled: !window.presenter.exiting
         onClosed: {
             if (window.active && !window.presenter.exiting && !libraryPanel.visible && !roomPanel.visible && !playlistsPanel.visible && !downloadsPanel.visible && !preferencesPanel.visible && searchButton.visible)

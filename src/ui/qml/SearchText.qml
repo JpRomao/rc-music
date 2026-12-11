@@ -10,6 +10,15 @@ QtObject {
     readonly property string cancel: qsTr("Cancelar busca")
     readonly property string resultsName: qsTr("Resultados da busca")
     readonly property string download: qsTr("Baixar")
+    readonly property string formTitle: qsTr("Baixar música")
+    readonly property string musicField: qsTr("Nome da música")
+    readonly property string musicMissing: qsTr("Escreva o nome da música.")
+    readonly property string artistField: qsTr("Nome do artista")
+    readonly property string artistMissing: qsTr("Escreva o nome do artista.")
+    readonly property string fileField: qsTr("Nome do arquivo")
+    readonly property string defaultFileName: qsTr("%1 - %2")
+    readonly property string playlistField: qsTr("Adicionar à playlist")
+    readonly property string noPlaylist: qsTr("Nenhuma")
     readonly property string downloadName: qsTr("Baixar o áudio de %1")
     readonly property string requested: qsTr("Pedido")
     readonly property string preview: qsTr("Abrir no YouTube")
@@ -39,6 +48,12 @@ QtObject {
         if (durationText.length === 0)
             return named;
         return navigation.fillTwo(channelAndDuration, named, durationText);
+    }
+    // The file name a download gets when none is written.
+    function fileNameFor(music, artist) {
+        if (music.length === 0 || artist.length === 0)
+            return music + artist;
+        return navigation.fillTwo(defaultFileName, music, artist);
     }
     // What a screen reader says for a row: title, channel and length, each placeholder-safe.
     function resultName(title, channel, durationText) {
