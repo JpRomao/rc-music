@@ -581,7 +581,6 @@ class WindowsYoutubeBrokerProcessTests final : public QObject {
         const auto row = [](const char* name, const Failure failure) {
             QTest::newRow(name) << QString::fromLatin1(name) << static_cast<int>(failure);
         };
-        row("node-nonzero", Failure::Unavailable);
         row("node-malformed", Failure::InvalidResult);
         row("node-error", Failure::InvalidResult);
         row("node-extra-field", Failure::InvalidResult);
@@ -612,6 +611,29 @@ class WindowsYoutubeBrokerProcessTests final : public QObject {
         QVERIFY(!QFile::exists(h.marker(QStringLiteral("extractor-response-1.json"))));
         QVERIFY(h.lease.expired());
         QVERIFY(!QDir(h.runtime_directory).exists());
+        h.verifySources();
+    }
+    // YouTube can change its player faster than the solver follows. The audio often needs no solution at all, so a
+    // solver that crashes leaves its requests unsolved, as in yt-dlp, instead of refusing the whole video.
+    void aCrashedSolverLeavesItsRequestsUnsolvedAndTheExtractorGoesOn() {
+        Fixture h;
+        QVERIFY(h.initialize(QStringLiteral("node-nonzero")));
+        WindowsYoutubeBrokerProcess process([&] { return h.prepare(); });
+        DrainGuard guard{&process, h};
+        QVERIFY(process.start(video_id, 0));
+        Collected result;
+        QVERIFY(collect(process, result));
+        QCOMPARE(result.update.state, State::Exited);
+        QCOMPARE(result.update.error, Failure::None);
+        const auto decoded = decodeYoutubeAudioResolution(result.output, video_id);
+        QVERIFY(decoded.audio);
+        QCOMPARE(decoded.audio->title, QStringLiteral("Synthetic broker song"));
+        // What the crashed solver had written never reaches the extractor.
+        const auto response = h.report(QStringLiteral("extractor-response-1.json"));
+        QCOMPARE(response.value("responses").toArray(),
+                 (QJsonArray{QJsonObject{{"type", "error"}, {"code", "unavailable"}}}));
+        QVERIFY(!result.errors.contains("PRIVATE_NODE_DIAGNOSTIC"));
+        QVERIFY(h.lease.expired());
         h.verifySources();
     }
     void groupAndAggregateTrafficQuotasAreEnforced_data() {

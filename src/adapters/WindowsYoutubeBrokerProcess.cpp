@@ -91,6 +91,11 @@ DownloadFailure readScript(const QString& path, QByteArray& output) {
     output = std::move(bytes);
     return DownloadFailure::None;
 }
+// The solver's own shape for a request it could not solve, once per request.
+QByteArray unsolved(const std::size_t requests) {
+    QByteArrayList responses(static_cast<qsizetype>(requests), R"({"type":"error","error":"unavailable"})");
+    return R"({"type":"result","responses":[)" + responses.join(',') + "]}";
+}
 } // namespace
 
 struct WindowsYoutubeBrokerProcess::Impl final {
@@ -308,6 +313,11 @@ struct WindowsYoutubeBrokerProcess::Impl final {
             break;
         }
     }
+    // A player the authenticated solver cannot read. The formats that need no solution are still good.
+    bool solverCrashed(const Child& child, const WindowsDownloadProcessUpdate& native) const {
+        return &child == &node && native.state == WindowsDownloadProcessState::Exited && native.exit_code &&
+               *native.exit_code != 0;
+    }
     std::optional<WindowsDownloadProcessUpdate> sampleChild(Child& child, const qint64 now_ms) {
         try {
             auto native = child.process->poll(now_ms);
@@ -315,7 +325,7 @@ struct WindowsYoutubeBrokerProcess::Impl final {
             if (!stopping || (!first_failure && !user_cancelled)) {
                 if (native.state == WindowsDownloadProcessState::Failed)
                     stop(failure(native.error));
-                else if (native.state == WindowsDownloadProcessState::Exited &&
+                else if (native.state == WindowsDownloadProcessState::Exited && !solverCrashed(child, native) &&
                          (!native.exit_code || *native.exit_code != 0))
                     stop(native.exit_code ? DownloadFailure::Unavailable : DownloadFailure::InvalidResult);
                 else if (native.state == WindowsDownloadProcessState::Cancelled)
@@ -360,6 +370,7 @@ struct WindowsYoutubeBrokerProcess::Impl final {
         }
         if (!terminal(native->state))
             return;
+        const bool crashed = solverCrashed(node, *native);
         const bool refused = node.refused_start;
         node.process.reset(); // No response is forwarded before this ACK.
         if (stopping)
@@ -372,6 +383,8 @@ struct WindowsYoutubeBrokerProcess::Impl final {
             stop(DownloadFailure::InvalidResult);
             return;
         }
+        if (crashed) // Nothing it wrote is trusted: the extractor only learns that each request is unsolved.
+            node_output = unsolved(challenge->requests.size());
         auto encoded = encodeYoutubeBrokerResponse(expected_sequence, *challenge, std::move(node_output));
         if (!encoded) {
             stop(DownloadFailure::InvalidResult);

@@ -231,7 +231,10 @@ int extractor(const QString& test_case) {
             response->value("seq") != group || !response->value("responses").isArray())
             return 80;
         const auto values = response->value("responses").toArray();
-        const QJsonObject expected{{"type", "result"}, {"data", QJsonObject{{key, QStringLiteral("solved:") + key}}}};
+        const auto expected =
+            test_case == QLatin1String("node-nonzero")
+                ? QJsonObject{{"type", "error"}, {"code", "unavailable"}}
+                : QJsonObject{{"type", "result"}, {"data", QJsonObject{{key, QStringLiteral("solved:") + key}}}};
         if (values.size() != 1 || values.first().toObject() != expected ||
             !marker(QStringLiteral("extractor-response-%1.json").arg(group), json(*response)))
             return 81;
