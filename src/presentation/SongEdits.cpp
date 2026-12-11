@@ -170,14 +170,20 @@ SongEdits::SongEdits(QString config_directory, std::shared_ptr<const MetadataExt
 SongEdits::~SongEdits() {
     worker_.disconnect(this);
     blockSignals(true);
+    const auto close = [this](const Written& written) {
+        if (written.status == SongTagWriteStatus::Written)
+            finish(written);
+        else
+            waiting_.insert(written.key);
+    };
     if (writing_) {
         worker_.waitForFinished();
-        finish(worker_.result());
+        close(worker_.result());
     }
     const auto songs = songs_;
     for (const auto& song : songs)
         if (!waiting_.contains(song.key))
-            finish({song.key, song.edit, writer_(song.path, song.edit)});
+            close({song.key, song.edit, writer_(song.path, song.edit)});
 }
 
 std::unique_ptr<MetadataExtractor> SongEdits::extractor() const {
@@ -258,6 +264,21 @@ void SongEdits::downloaded(const QString& job_id, const Path& path) {
     // Saves both: the edit of the song and the download that gave it.
     if (!editSong(path, edit))
         save();
+}
+
+void SongEdits::forget(const Path& path) {
+    const auto key = songKey(path);
+    if (std::erase_if(songs_, [&](const Song& song) { return song.key == key; }) == 0)
+        return;
+    overlay_->remove(key);
+    save();
+}
+
+void SongEdits::forgetDownload(const QString& job_id) {
+    if (std::erase_if(downloads_, [&](const Download& download) { return download.job_id == job_id; }) == 0)
+        return;
+    save();
+    emit downloadsChanged();
 }
 
 std::vector<SongEdits::Download>::iterator SongEdits::find(const QString& job_id) {

@@ -205,6 +205,50 @@ class SongEditsTests final : public QObject {
         QCOMPARE(h.files->written().size(), std::size_t{1});
         QVERIFY(h.document().contains("Mar aberto"));
     }
+    void closingKeepsWhatAFileRefusedToTellLater() {
+        Harness h;
+        h.held = song;
+        h.files->outcome = SongTagWriteStatus::Refused;
+        QVERIFY(h.edits->editSong(song, renamed));
+        h.open();
+        // Nobody was there to read why. The app still shows the new name, so it asks again and says so.
+        QCOMPARE(h.files->written().size(), std::size_t{1});
+        QVERIFY(h.document().contains("Mar aberto"));
+        QCOMPARE(h.read().display_title, "Mar aberto");
+        QSignalSpy refused(h.edits.get(), &SongEdits::refused);
+        h.held.clear();
+        h.edits->resume();
+        QTRY_COMPARE(refused.size(), 1);
+        QCOMPARE(h.read().display_title, "Mar");
+        QVERIFY(!h.document().contains("Mar aberto"));
+    }
+    void aDeletedSongTakesItsEditAlong() {
+        Harness h;
+        h.held = song;
+        QVERIFY(h.edits->editSong(song, renamed));
+        h.edits->forget(other);
+        QCOMPARE(h.read().display_title, "Mar aberto");
+        h.edits->forget(song_elsewise);
+        QCOMPARE(h.read().display_title, "Mar");
+        QVERIFY(!h.document().contains("Mar aberto"));
+        h.held.clear();
+        h.edits->resume();
+        QTest::qWait(50);
+        QCOMPARE(h.files->written(), Writes{});
+    }
+    void aDeletedSongStopsBeingWritten() {
+        Harness h;
+        h.files->gate.acquire(1000);
+        h.files->outcome = SongTagWriteStatus::Missing;
+        QVERIFY(h.edits->editSong(song, renamed));
+        QTest::qWait(50);
+        h.edits->forget(song);
+        h.files->gate.release(1000);
+        QTest::qWait(150);
+        QCOMPARE(h.files->written().size(), std::size_t{1});
+        h.open();
+        QCOMPARE(h.read().display_title, "Mar");
+    }
     void closingDuringAWriteKeepsItsResult() {
         Harness h;
         h.files->gate.acquire(1000);
@@ -320,6 +364,17 @@ class SongEditsTests final : public QObject {
         QCOMPARE(h.files->written(), Writes{});
         QVERIFY(h.edits->editDownload(job, {.title = ""}, true));
         QVERIFY(h.edits->downloadTitles().isEmpty());
+    }
+    void aDownloadForgetsItsEdit() {
+        Harness h;
+        QVERIFY(h.edits->editDownload(job, {.title = "Um"}, true));
+        QSignalSpy changed(h.edits.get(), &SongEdits::downloadsChanged);
+        h.edits->forgetDownload(QStringLiteral("job-2"));
+        QCOMPARE(changed.size(), 0);
+        h.edits->forgetDownload(job);
+        QCOMPARE(changed.size(), 1);
+        QVERIFY(h.edits->downloadTitles().isEmpty());
+        QVERIFY(!h.document().contains("job-1"));
     }
     void anInvalidEditIsRefused() {
         Harness h;

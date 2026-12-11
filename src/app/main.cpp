@@ -785,6 +785,8 @@ int main(int argc, char* argv[]) {
                                      std::vector<std::filesystem::path> paths;
                                      for (const auto& file : files)
                                          paths.emplace_back(file.toStdU16String());
+                                     for (const auto& path : paths)
+                                         song_edits.forget(path);
                                      static_cast<void>(presenter.removeSourcesFromQueue(paths));
                                      if (library_binding)
                                          library_binding->removeSources(paths);

@@ -39,8 +39,8 @@ class SongEdits final : public QObject {
 
     SongEdits(QString config_directory, std::shared_ptr<const MetadataExtractor> files, SongTagWriter writer,
               SongEditsOptions options = {}, QObject* parent = nullptr);
-    // Waits for the write in progress, then writes what was still held: by now the player closed its file. What its
-    // file already refused to take stays for the next start.
+    // Waits for the write in progress, then writes what was still held: by now the player closed its file. What does
+    // not get into its file stays for the next start, which can tell people about it.
     ~SongEdits() override;
 
     // The same file, however the two paths are written.
@@ -65,6 +65,10 @@ class SongEdits final : public QObject {
     [[nodiscard]] bool hasDownloadsWaiting() const;
     // The download's file is ready. A repeated delivery changes nothing.
     void downloaded(const QString& job_id, const Path& path);
+    // The file went to the trash: another one with its name is another song.
+    void forget(const Path& path);
+    // The download goes by the name it came with.
+    void forgetDownload(const QString& job_id);
 
   signals:
     // The song reads differently now, or its file was just written and can be read again.

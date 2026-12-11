@@ -74,6 +74,10 @@ SongEditBinding::SongEditBinding(SongEdits& edits, QObject* parent)
         report(tr("Não foi possível abrir as informações de “%1”.").arg(name));
     });
     connect(&edits_, &SongEdits::refused, this, [this](const QString& path) {
+        // The download it came from goes by the name in the file again.
+        for (const auto& song : downloads())
+            if (!song.mp3.empty() && SongEdits::sameSong(song.mp3, pathOf(path)))
+                edits_.forgetDownload(QString::fromStdString(song.job_id));
         report(tr("Não foi possível mudar as informações de “%1”. O arquivo pode estar protegido contra gravação.")
                    .arg(pathText(pathOf(path).stem())));
     });

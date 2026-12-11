@@ -177,6 +177,17 @@ class SongEditBindingTests final : public QObject {
         QCOMPARE(h.save({"Novo", "Lia", "Costa", "1999", "3"}), QStringList{});
         QTRY_VERIFY(h.binding->problem().contains(QStringLiteral("Mar - Lia")));
     }
+    void aRefusedFileGivesTheDownloadItsNameBack() {
+        Harness h;
+        h.files->outcome = SongTagWriteStatus::Refused;
+        h.downloads = {{.job_id = job.toStdString(), .title = "Mar", .mp3 = song, .confirmed = true}};
+        h.binding->editDownload(job);
+        QTRY_COMPARE(h.opened->size(), 1);
+        QCOMPARE(h.save({"Novo", "Lia", "Costa", "1999", "3"}), QStringList{});
+        QCOMPARE(h.edits->downloadTitles().value(job), QStringLiteral("Novo"));
+        QTRY_VERIFY(!h.binding->problem().isEmpty());
+        QVERIFY(h.edits->downloadTitles().isEmpty());
+    }
     void theLastRequestWins() {
         Harness h;
         h.files->tags["C:/Music/Outra.mp3"] = {.title = "Outra"};
