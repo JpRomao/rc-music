@@ -204,6 +204,9 @@ set_target_properties(rc_music_playlists_binding_tests PROPERTIES AUTOMOC ON)
 add_ui_test(rc_music_download_playlists_tests rc_music.playlists.downloads
     "${RC_MUSIC_SOURCE_ROOT}/tests/qt/DownloadPlaylistsTests.cpp" rc_music_playlists)
 set_target_properties(rc_music_download_playlists_tests PROPERTIES AUTOMOC ON)
+add_ui_test(rc_music_song_edits_tests rc_music.song-edits.store
+    "${RC_MUSIC_SOURCE_ROOT}/tests/qt/SongEditsTests.cpp" rc_music_song_edits)
+set_target_properties(rc_music_song_edits_tests PROPERTIES AUTOMOC ON)
 add_ui_test(rc_music_playlists_restart_tests rc_music.playlists.restart
     "${RC_MUSIC_SOURCE_ROOT}/tests/qt/PlaylistsRestartTests.cpp" rc_music_playlists)
 set_target_properties(rc_music_playlists_restart_tests PROPERTIES AUTOMOC ON)

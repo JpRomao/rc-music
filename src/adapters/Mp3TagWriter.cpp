@@ -115,7 +115,7 @@ struct Audio final {
 }
 
 // Sets the fields that differ in every tag the file has, in its ID3v2 version.
-[[nodiscard]] bool edit(const fs::path& path, const MetadataTags& from, const MetadataTags& to) {
+[[nodiscard]] bool retag(const fs::path& path, const MetadataTags& from, const MetadataTags& to) {
     TagLib::MPEG::File file{path.c_str(), false};
     if (!file.isValid() || file.readOnly())
         return false;
@@ -166,7 +166,7 @@ struct Copy final {
     return SongTagWriteStatus::Refused;
 }
 
-[[nodiscard]] SongTagWriteStatus write(const fs::path& path, const MetadataTags& tags) {
+[[nodiscard]] SongTagWriteStatus write(const fs::path& path, const SongEdit& edit) {
     const TagLibMetadataExtractor extractor;
     const auto read = extractor.read(path);
     if (const auto* const error = std::get_if<MetadataReadError>(&read))
@@ -174,6 +174,8 @@ struct Copy final {
     const auto& song = std::get<TrackMetadata>(read);
     if (song.audio.container != "MP3")
         return SongTagWriteStatus::Unsupported;
+    auto tags = song.tags;
+    edit.applyTo(tags);
     if (sameTags(song.tags, tags))
         return SongTagWriteStatus::Written;
     const auto size = fs::file_size(path);
@@ -188,7 +190,7 @@ struct Copy final {
     copy_path += ".rcmusic-tmp";
     const Copy copy{std::move(copy_path)};
     fs::copy_file(path, copy.path, fs::copy_options::overwrite_existing);
-    if (!edit(copy.path, song.tags, tags))
+    if (!retag(copy.path, song.tags, tags))
         return SongTagWriteStatus::Refused;
     const auto edited = extractor.read(copy.path);
     const auto* const result = std::get_if<TrackMetadata>(&edited);
@@ -212,9 +214,9 @@ struct Copy final {
 }
 } // namespace
 
-SongTagWriteStatus writeMp3Tags(const fs::path& path, const MetadataTags& tags) {
+SongTagWriteStatus writeMp3Tags(const fs::path& path, const SongEdit& edit) {
     try {
-        return write(path, tags);
+        return write(path, edit);
     } catch (...) {
         return SongTagWriteStatus::Refused;
     }

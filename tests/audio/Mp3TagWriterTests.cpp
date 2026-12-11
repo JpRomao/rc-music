@@ -75,11 +75,19 @@ void requireTags(const MetadataTags& tags, const MetadataTags& expected) {
     REQUIRE(tags.year == expected.year);
 }
 
-const MetadataTags edited{.title = "Tempo Perdido — ao vivo 日本",
-                          .artist = "Legião Urbana",
-                          .album = "Dois",
-                          .track_number = 3,
-                          .year = 1986};
+const SongEdit edited{.title = "Tempo Perdido — ao vivo 日本",
+                      .artist = "Legião Urbana",
+                      .album = "Dois",
+                      .track_number = 3,
+                      .year = 1986};
+// Takes every field away.
+const SongEdit cleared{.title = "", .artist = "", .album = "", .track_number = 0, .year = 0};
+
+[[nodiscard]] MetadataTags tagsOf(const SongEdit& edit) {
+    MetadataTags tags;
+    edit.applyTo(tags);
+    return tags;
+}
 } // namespace
 
 TEST_CASE("An edit changes the tags of an MP3 and nothing else", "[metadata][song-tags]") {
@@ -98,7 +106,7 @@ TEST_CASE("An edit changes the tags of an MP3 and nothing else", "[metadata][son
     REQUIRE(writeMp3Tags(song.path, edited) == SongTagWriteStatus::Written);
 
     const auto after = song.read();
-    requireTags(after.tags, edited);
+    requireTags(after.tags, tagsOf(edited));
     REQUIRE(after.artwork);
     REQUIRE(*after.artwork->rgba8888 == *before.artwork->rgba8888);
     REQUIRE(after.audio.duration_ms == before.audio.duration_ms);
@@ -127,7 +135,7 @@ TEST_CASE("A field that did not change keeps what the file says about it", "[met
     REQUIRE(tags.track_number == 3);
     REQUIRE(tags.year == 1986);
     tags.title = "Outro nome";
-    REQUIRE(writeMp3Tags(song.path, tags) == SongTagWriteStatus::Written);
+    REQUIRE(writeMp3Tags(song.path, {.title = "Outro nome"}) == SongTagWriteStatus::Written);
     requireTags(song.read().tags, tags);
     TagLib::MPEG::File file{song.path.c_str()};
     REQUIRE(file.ID3v2Tag()->frameList("TRCK").front()->toString() == "3/12");
@@ -138,7 +146,7 @@ TEST_CASE("An edit keeps the version of the tag in the file", "[metadata][song-t
     Song song{"valid/mp3-cbr-stereo.mp3"};
     REQUIRE(song.bytes().startsWith(QByteArray("ID3\x03", 4)));
     REQUIRE(writeMp3Tags(song.path, edited) == SongTagWriteStatus::Written);
-    requireTags(song.read().tags, edited);
+    requireTags(song.read().tags, tagsOf(edited));
     REQUIRE(song.bytes().startsWith(QByteArray("ID3\x03", 4)));
 }
 
@@ -157,9 +165,10 @@ TEST_CASE("An emptied field leaves every tag of the file", "[metadata][song-tags
         }
         REQUIRE(file.save(TagLib::MPEG::File::AllTags, TagLib::File::StripNone));
     }
-    const MetadataTags only_title{.title = "Novo"};
+    auto only_title = cleared;
+    only_title.title = "Novo";
     REQUIRE(writeMp3Tags(song.path, only_title) == SongTagWriteStatus::Written);
-    requireTags(song.read().tags, only_title);
+    requireTags(song.read().tags, tagsOf(only_title));
     {
         TagLib::MPEG::File file{song.path.c_str()};
         REQUIRE(file.hasID3v1Tag());
@@ -167,7 +176,7 @@ TEST_CASE("An emptied field leaves every tag of the file", "[metadata][song-tags
         REQUIRE(file.ID3v1Tag()->title() == "Novo");
         REQUIRE(file.APETag()->artist().isEmpty());
     }
-    REQUIRE(writeMp3Tags(song.path, {}) == SongTagWriteStatus::Written);
+    REQUIRE(writeMp3Tags(song.path, cleared) == SongTagWriteStatus::Written);
     const auto nothing = song.read();
     requireTags(nothing.tags, {});
     REQUIRE(nothing.display_title == "Canção é");
@@ -177,7 +186,10 @@ TEST_CASE("The same information leaves the file alone", "[metadata][song-tags]")
     Song song{"valid/mp3-unicode-tags.mp3"};
     const auto before = song.bytes();
     const auto written = fs::last_write_time(song.path);
-    REQUIRE(writeMp3Tags(song.path, song.read().tags) == SongTagWriteStatus::Written);
+    const auto tags = song.read().tags;
+    REQUIRE(tags.title);
+    REQUIRE(writeMp3Tags(song.path, {.title = tags.title, .artist = tags.artist}) == SongTagWriteStatus::Written);
+    REQUIRE(writeMp3Tags(song.path, {}) == SongTagWriteStatus::Written);
     REQUIRE(song.bytes() == before);
     REQUIRE(fs::last_write_time(song.path) == written);
 }
