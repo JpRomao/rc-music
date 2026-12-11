@@ -108,6 +108,20 @@ TEST_CASE("relocating keeps the ID and refuses another record's path", "[library
     CHECK(library.findByPath(track(0)) == nullptr);
 }
 
+TEST_CASE("a record is found whatever the order of the catalog", "[library]") {
+    LibrarySnapshot snapshot{{}, 10};
+    for (const std::uint64_t id : {7, 2, 9, 1, 4})
+        snapshot.records.push_back({id, track(static_cast<std::size_t>(id)), "", "", "", std::nullopt, true});
+    LocalLibrary library;
+    REQUIRE(library.restore(snapshot));
+    for (const auto& record : snapshot.records) {
+        REQUIRE(library.find(record.id));
+        CHECK(library.find(record.id)->source_path == record.source_path);
+    }
+    for (const std::uint64_t id : {0, 3, 5, 10})
+        CHECK(library.find(id) == nullptr);
+}
+
 TEST_CASE("restore accepts only consistent snapshots", "[library]") {
     const LibrarySnapshot valid{{{3, track(0), "", "", "", std::nullopt, true}}, 4};
     LocalLibrary library;

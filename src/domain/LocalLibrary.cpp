@@ -182,6 +182,12 @@ LibraryRelocation LocalLibrary::relocate(const std::uint64_t id, std::filesystem
 }
 
 const LibraryRecord* LocalLibrary::find(const std::uint64_t id) const noexcept {
+    // New songs go to the end with a higher ID, so this is where the record nearly always is. The queue asks for each
+    // of its songs whenever the library changes.
+    const auto guess = std::partition_point(snapshot_.records.begin(), snapshot_.records.end(),
+                                            [id](const auto& record) { return record.id < id; });
+    if (guess != snapshot_.records.end() && guess->id == id)
+        return &*guess;
     const auto found = std::find_if(snapshot_.records.begin(), snapshot_.records.end(),
                                     [id](const auto& record) { return record.id == id; });
     return found == snapshot_.records.end() ? nullptr : &*found;
