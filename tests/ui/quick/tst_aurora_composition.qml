@@ -451,6 +451,40 @@ TestCase {
         tryCompare(presenter, "playbackState", PlayerPresenter.Loading);
         tryCompare(subtitle, "text", "1 faixa");
     }
+    // The queue of eight scrolled to its end. The card moved first is what makes a replaced queue build cards while the
+    // old ones are released.
+    function scrolledReorderedQueue() {
+        loadEightTracks(true);
+        const list = findChild(shell, "home-queue-list");
+        verify(presenter.moveQueueOccurrence(shelfCard(list, 6).occurrenceId, 7));
+        shelfCard(list, 7);
+        verify(list.contentX > 0);
+        return list;
+    }
+    function test_shelfHeightDoesNotFollowTheBuiltCards() {
+        const list = scrolledReorderedQueue();
+        const cardHeight = shelfCard(list, 7).height;
+        verify(cardHeight > 0);
+        compare(list.height, cardHeight, "the list is as tall as its cards");
+        verify(presenter.clearQueue());
+        tryVerify(() => list.contentItem.children.every(child => child.occurrenceId === undefined));
+        compare(list.height, cardHeight, "releasing every card keeps the height");
+    }
+    // A height read from the built cards fell to zero in the middle of the release: the scroll bar then moved the list,
+    // which built cards again and ended in a binding loop. A hidden window does not lay the list out between the two.
+    function test_replacingTheQueueInAHiddenWindowHasNoBindingLoop() {
+        const list = scrolledReorderedQueue();
+        shell.visible = false;
+        verify(presenter.clearQueue());
+        driver.enqueueLocalSelection(["C:/Música/Sozinha.mp3"]);
+        findChild(shell, "open-audio").Accessible.pressAction();
+        tryCompare(presenter, "playbackState", PlayerPresenter.Loading);
+        tryCompare(list, "count", 1);
+        shell.visible = true;
+        tryVerify(() => list.itemAtIndex(0) !== null);
+        compare(list.itemAtIndex(0).displayTitle, "Sozinha");
+        compare(list.height, list.itemAtIndex(0).height);
+    }
     function test_cardTitleWrapsToTwoLinesAndKeepsTheFullName() {
         loadQueue();
         const longTitle = "Palavra longa ".repeat(9).substring(0, 120);

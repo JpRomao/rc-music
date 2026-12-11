@@ -170,6 +170,12 @@ Item {
         text: root.feedbackText
         tone: root.feedbackProblem ? AuroraFeedback.Error : AuroraFeedback.Success
     }
+    // Every card of a shelf is an AuroraTrackCard. The height must not come from the cards the list has built
+    // (childrenRect): releasing them all would shrink the list while it lays itself out, a binding loop.
+    AuroraTrackCardMetrics {
+        id: cardMetrics
+        contract: root.contract
+    }
     // The list does not clip itself, so the focus ring of a card shows; this frame clips it a ring away.
     Item {
         id: frame
@@ -184,7 +190,7 @@ Item {
             x: root.ringBleed
             y: root.ringBleed
             width: root.width
-            height: contentItem.childrenRect.height
+            height: cardMetrics.cardHeight
             model: root.model
             delegate: root.delegate
             orientation: ListView.Horizontal

@@ -493,9 +493,8 @@ PageSurface {
             keyNavigationEnabled: true
             leftMargin: ringBleed
             topMargin: ringBleed
-            cellWidth: 150 + gap
-            // Room for the cover, two title lines and the subtitle, as the card itself measures them.
-            cellHeight: 150 + 10 + Math.ceil(titleMetrics.height * 2) + 4 + Math.ceil(captionMetrics.height) + gap
+            cellWidth: cardMetrics.coverSize + gap
+            cellHeight: cardMetrics.cardHeight + gap
             model: root.library !== null ? root.library.model : null
             ScrollBar.vertical: AccessibleScrollBar {
                 contract: root.contract
@@ -506,16 +505,9 @@ PageSurface {
             Keys.onPressed: event => root.viewKeyPressed(grid, event)
             Accessible.role: Accessible.List
             Accessible.name: navigationLabels.library
-            FontMetrics {
-                id: titleMetrics
-                font.family: root.contract.bodyFontFamily
-                font.pixelSize: root.contract.typeBody
-                font.weight: Font.DemiBold
-            }
-            FontMetrics {
-                id: captionMetrics
-                font.family: root.contract.bodyFontFamily
-                font.pixelSize: root.contract.typeCaption
+            AuroraTrackCardMetrics {
+                id: cardMetrics
+                contract: root.contract
             }
             delegate: Item {
                 id: cell

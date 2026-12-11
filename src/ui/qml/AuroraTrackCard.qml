@@ -39,15 +39,11 @@ ItemDelegate {
     // True from the pointer press on the more button until its click.
     property bool morePressedByPointer: false
 
-    readonly property int coverSize: 150
-    readonly property int titleGap: 10
-    readonly property int subtitleGap: 4
-    // Room for two title lines, so every card of a shelf has the same height; the subtitle follows the rendered title and the free room stays below it.
-    readonly property real titleSlot: Math.ceil(titleMetrics.height * 2)
+    readonly property int coverSize: metrics.coverSize
 
     width: coverSize
     implicitWidth: coverSize
-    implicitHeight: coverSize + titleGap + titleSlot + subtitleGap + Math.ceil(captionMetrics.height)
+    implicitHeight: metrics.cardHeight
     padding: 0
     // An unavailable card is dimmed as in the mockup (60%): the cover and the texts, not the chip, which keeps its
     // contrast; the reason is in the accessible description.
@@ -117,16 +113,9 @@ ItemDelegate {
         }
     }
 
-    FontMetrics {
-        id: titleMetrics
-        font.family: root.contract.bodyFontFamily
-        font.pixelSize: root.contract.typeBody
-        font.weight: Font.DemiBold
-    }
-    FontMetrics {
-        id: captionMetrics
-        font.family: root.contract.bodyFontFamily
-        font.pixelSize: root.contract.typeCaption
+    AuroraTrackCardMetrics {
+        id: metrics
+        contract: root.contract
     }
 
     background: null
@@ -230,7 +219,7 @@ ItemDelegate {
         Text {
             id: titleText
             objectName: "shelf-card-title"
-            y: artwork.height + root.titleGap
+            y: artwork.height + metrics.titleGap
             width: parent.width
             text: root.title
             font.family: root.contract.bodyFontFamily
@@ -246,7 +235,7 @@ ItemDelegate {
         }
         Text {
             objectName: "shelf-card-subtitle"
-            y: titleText.y + titleText.height + root.subtitleGap
+            y: titleText.y + titleText.height + metrics.subtitleGap
             width: parent.width
             text: root.subtitle
             font.family: root.contract.bodyFontFamily
