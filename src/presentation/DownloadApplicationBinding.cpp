@@ -1316,6 +1316,10 @@ bool DownloadApplicationBinding::retryDownload(const QString& job_id) {
         return pending;
     });
 }
+std::vector<DownloadSong> DownloadApplicationBinding::songs() const { return impl_->download_service.songs(); }
+void DownloadApplicationBinding::setSongTitles(QHash<QString, QString> titles) {
+    impl_->model.setSongTitles(std::move(titles));
+}
 QString DownloadApplicationBinding::downloadInformation(const QString& job_id) const {
     if (QThread::currentThread() != thread())
         return {};

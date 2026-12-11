@@ -22,6 +22,12 @@ bool removable(const DownloadJobState state) {
            state == DownloadJobState::Failed || state == DownloadJobState::Cancelled;
 }
 
+// A cancelled or failed download leaves no song.
+bool leavesSong(const DownloadJobState state) {
+    return state != DownloadJobState::Cancelling && state != DownloadJobState::Cancelled &&
+           state != DownloadJobState::Failed;
+}
+
 bool hasFinalFile(const DownloadJobState state) {
     return state == DownloadJobState::Completed || state == DownloadJobState::ImportFailed ||
            state == DownloadJobState::Importing || state == DownloadJobState::Imported;
@@ -326,7 +332,7 @@ QVariant DownloadJobsModel::data(const QModelIndex& index, const int role) const
         return QString::fromStdString(item.job_id);
     case Qt::DisplayRole:
     case TitleRole:
-        return QString::fromStdString(item.title);
+        return song_titles_.value(QString::fromStdString(item.job_id), QString::fromStdString(item.title));
     case StateRole:
         return stateName(item.state);
     case StatusTextRole:
@@ -363,6 +369,8 @@ QVariant DownloadJobsModel::data(const QModelIndex& index, const int role) const
         return downloadInformation(QString::fromStdString(item.job_id));
     case CanRemoveRole:
         return removable(item.state);
+    case CanEditSongRole:
+        return leavesSong(item.state);
     case CanReviewFilesRole:
         return review_available_ && !review_unavailable_ && review_job_id_.isEmpty() && validation_job_id_.isEmpty() &&
                item.state == DownloadJobState::Interrupted;
@@ -482,7 +490,8 @@ QHash<int, QByteArray> DownloadJobsModel::roleNames() const {
             {CanRetryDownloadRole, "canRetryDownload"},
             {RetryDownloadReasonRole, "retryDownloadReason"},
             {DownloadInformationRole, "downloadInformation"},
-            {CanRemoveRole, "canRemove"}};
+            {CanRemoveRole, "canRemove"},
+            {CanEditSongRole, "canEditSong"}};
 }
 
 QString DownloadJobsModel::downloadInformation(const QString& job_id) const {
@@ -539,6 +548,14 @@ void DownloadJobsModel::setDownloadRetryStatuses(QHash<QString, DownloadRetrySta
     if (!items_.empty())
         emit dataChanged(index(0, 0), index(rowCount() - 1, 0),
                          {CanRetryDownloadRole, RetryDownloadReasonRole, DownloadInformationRole});
+}
+
+void DownloadJobsModel::setSongTitles(QHash<QString, QString> titles) {
+    if (song_titles_ == titles)
+        return;
+    song_titles_.swap(titles);
+    if (!items_.empty())
+        emit dataChanged(index(0, 0), index(rowCount() - 1, 0), {Qt::DisplayRole, TitleRole});
 }
 
 int DownloadJobsModel::activeCount() const noexcept { return active_count_; }

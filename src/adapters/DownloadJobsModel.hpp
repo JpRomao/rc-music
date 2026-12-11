@@ -42,7 +42,8 @@ class DownloadJobsModel final : public QAbstractListModel {
         CanRetryDownloadRole,
         RetryDownloadReasonRole,
         DownloadInformationRole,
-        CanRemoveRole
+        CanRemoveRole,
+        CanEditSongRole
     };
     Q_ENUM(Role)
 
@@ -54,6 +55,8 @@ class DownloadJobsModel final : public QAbstractListModel {
     [[nodiscard]] int completedCount() const noexcept;
     void refresh();
     void setDownloadRetryStatuses(QHash<QString, DownloadRetryStatus> statuses);
+    // The names people gave to the songs, by job ID, shown instead of the ones asked for.
+    void setSongTitles(QHash<QString, QString> titles);
     [[nodiscard]] QString downloadInformation(const QString& job_id) const;
     Q_INVOKABLE bool cancel(const QString& job_id);
     Q_INVOKABLE bool retryImport(const QString& job_id);
@@ -85,6 +88,7 @@ class DownloadJobsModel final : public QAbstractListModel {
     DownloadService& service_;
     std::vector<DownloadJobSnapshot> items_{};
     QHash<QString, DownloadRetryStatus> retry_statuses_{};
+    QHash<QString, QString> song_titles_{};
     int active_count_{0};
     int completed_count_{0};
     bool refreshing_{false};

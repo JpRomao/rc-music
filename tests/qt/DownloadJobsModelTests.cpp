@@ -822,7 +822,8 @@ class DownloadJobsModelTests final : public QObject {
                                          "canRetryDownload",
                                          "retryDownloadReason",
                                          "downloadInformation",
-                                         "canRemove"};
+                                         "canRemove",
+                                         "canEditSong"};
         QCOMPARE(roles.size(), expected.size());
         for (const auto& role : expected)
             QVERIFY(roles.values().contains(role));
@@ -858,6 +859,58 @@ class DownloadJobsModelTests final : public QObject {
         QCOMPARE(execution.starts, 0);
         QCOMPARE(execution.polls, 0);
         QCOMPARE(importer.calls, 0);
+    }
+
+    void anEditedNameReplacesTheOneAskedFor() {
+        Execution execution;
+        Importer importer;
+        DownloadService service(execution, importer, "model");
+        QCOMPARE(service.submit(request()).error, DownloadSubmissionError::None);
+        QCOMPARE(service.submit(request(other_request_id, "Second")).error, DownloadSubmissionError::None);
+        DownloadJobsModel model(service);
+        QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+        const auto edited = value(model, DownloadJobsModel::JobIdRole, 1).toString();
+        model.setSongTitles({{edited, QStringLiteral("Mar aberto")}});
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(changed.front().at(2).value<QList<int>>(),
+                 (QList<int>{Qt::DisplayRole, DownloadJobsModel::TitleRole}));
+        QCOMPARE(value(model, DownloadJobsModel::TitleRole).toString(), QStringLiteral("Audio"));
+        QCOMPARE(value(model, DownloadJobsModel::TitleRole, 1).toString(), QStringLiteral("Mar aberto"));
+        QCOMPARE(value(model, Qt::DisplayRole, 1).toString(), QStringLiteral("Mar aberto"));
+        model.setSongTitles({{edited, QStringLiteral("Mar aberto")}});
+        QCOMPARE(changed.size(), 1);
+        model.setSongTitles({});
+        QCOMPARE(value(model, DownloadJobsModel::TitleRole, 1).toString(), QStringLiteral("Second"));
+    }
+
+    void onlyADownloadThatLeavesASongCanBeEdited() {
+        Execution execution;
+        Importer importer;
+        DownloadService service(execution, importer, "model");
+        const auto receipt = service.submit(request());
+        QCOMPARE(service.submit(request(other_request_id, "Second")).error, DownloadSubmissionError::None);
+        DownloadJobsModel model(service);
+        QVERIFY(value(model, DownloadJobsModel::CanEditSongRole).toBool());
+        service.tick(0);
+        model.refresh();
+        QVERIFY(value(model, DownloadJobsModel::CanEditSongRole).toBool());
+        QVERIFY(service.cancel(receipt.job_ids[0]));
+        model.refresh();
+        QCOMPARE(value(model, DownloadJobsModel::StateRole).toString(), QStringLiteral("cancelling"));
+        QVERIFY(!value(model, DownloadJobsModel::CanEditSongRole).toBool());
+        execution.update.state = DownloadExecutionState::Cancelled;
+        service.tick(1);
+        model.refresh();
+        QCOMPARE(value(model, DownloadJobsModel::StateRole).toString(), QStringLiteral("cancelled"));
+        QVERIFY(!value(model, DownloadJobsModel::CanEditSongRole).toBool());
+        service.tick(2);
+        execution.update = {
+            .job_id = execution.active_id, .state = DownloadExecutionState::Failed, .error = DownloadFailure::Network};
+        service.tick(3);
+        model.refresh();
+        QCOMPARE(value(model, DownloadJobsModel::StateRole, 1).toString(), QStringLiteral("failed"));
+        QVERIFY(!value(model, DownloadJobsModel::CanEditSongRole, 1).toBool());
     }
 
     void refreshAppendsAndProgressDoesNotResetRowsOrFocus() {

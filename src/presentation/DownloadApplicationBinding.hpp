@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractItemModel>
+#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -11,6 +12,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace music_player::m0 {
 class PlayerPresenter;
@@ -18,6 +20,7 @@ class DownloadAdmissionController;
 class DownloadService;
 class DownloadRecoveryReview;
 class DownloadRecoveryValidation;
+struct DownloadSong;
 enum class ExitPreparationState;
 enum class DownloadRecoveryReviewAction;
 
@@ -134,6 +137,10 @@ class DownloadApplicationBinding final : public QObject {
     // automatic_polling is false. Neither method admits remote requests.
     [[nodiscard]] bool start();
     void poll();
+    // Trusted composition only: the songs of the list, and the names people gave
+    // them, by job ID.
+    [[nodiscard]] std::vector<DownloadSong> songs() const;
+    void setSongTitles(QHash<QString, QString> titles);
     Q_INVOKABLE bool retryStartup();
     Q_INVOKABLE bool renewNamespace();
     Q_INVOKABLE bool retryAdmission();
