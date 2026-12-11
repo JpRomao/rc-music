@@ -30,7 +30,7 @@ NOTICE_SOURCES = {
     "ejs-license": "notices/ejs-LICENSE.txt",
     "pyinstaller-license": "notices/pyinstaller-COPYING.txt",
 }
-EMPTY_INSTALL_MARKER = "extractor/_internal/yt_dlp_ejs-0.8.0.dist-info/REQUESTED"
+EMPTY_INSTALL_MARKER = "extractor/_internal/yt_dlp_ejs-0.9.0.dist-info/REQUESTED"
 
 
 def _plain_path(path):

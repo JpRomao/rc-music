@@ -576,6 +576,39 @@ class EntrypointTests(unittest.TestCase):
         self.assertIsNone(bundle.options["netrc_cmd"])
         self.assertEqual(frames(output.getvalue()), [{"v": 1, "kind": "result", "seq": 1, "data": info()}])
 
+    def test_the_client_that_releases_audio_at_once_is_asked_first(self):
+        # tv_samsung releases its audio only after the ad it would show; it stays as the second choice.
+        bundle = Bundle(); output = io.BytesIO()
+        self.assertEqual(resolver.run(VIDEO, io.BytesIO(), output, lambda: bundle), 0)
+        self.assertEqual(bundle.options["extractor_args"],
+                         {"youtube": {"player_client": ["visionos", "tv_samsung"]}})
+        self.assertNotIn("extractor_args", resolver.search_options())
+
+    def test_result_waits_until_the_site_releases_the_audio(self):
+        for available, expected in ((1005, [5]), (1005.5, [5.5]), (1030, [30]), (1000, []), (999, []), (None, []),
+                                    (True, []), ("1005", []), (float("inf"), []), (float("nan"), [])):
+            with self.subTest(available=available):
+                bundle = Bundle(); output = io.BytesIO()
+                if available is not None:
+                    bundle.info["available_at"] = available
+                before_sleep = []
+                with mock.patch.object(resolver.time, "time", return_value=1000.0), \
+                        mock.patch.object(resolver.time, "sleep",
+                                          side_effect=lambda _seconds: before_sleep.append(output.getvalue())) as sleep:
+                    self.assertEqual(resolver.run(VIDEO, io.BytesIO(), output, lambda: bundle), 0)
+                self.assertEqual([call.args[0] for call in sleep.call_args_list], expected)
+                self.assertTrue(all(written == b"" for written in before_sleep))
+                self.assertEqual(frames(output.getvalue())[0]["data"], info())
+
+    def test_audio_released_too_late_fails_instead_of_exhausting_the_parent_deadline(self):
+        bundle = Bundle(); output = io.BytesIO()
+        bundle.info["available_at"] = 1031
+        with mock.patch.object(resolver.time, "time", return_value=1000.0), \
+                mock.patch.object(resolver.time, "sleep") as sleep:
+            self.assertNotEqual(resolver.run(VIDEO, io.BytesIO(), output, lambda: bundle), 0)
+        sleep.assert_not_called()
+        self.assertEqual(frames(output.getvalue()), [{"v": 1, "kind": "failure", "seq": 1, "code": "unavailable"}])
+
     def test_projection_drops_captions_formats_and_does_not_infer_artist(self):
         bundle = Bundle(); output = io.BytesIO()
         bundle.info.update({"description": "private full description", "subtitles": {"ja": []},
@@ -613,10 +646,10 @@ class EntrypointTests(unittest.TestCase):
         self.assertEqual(actual[0]["code"], "unsupported")
 
     def test_runtime_accepts_current_release_and_rejects_the_previous_pin(self):
-        current = Bundle(); current.version = "2026.10.26"; output = io.BytesIO()
+        current = Bundle(); current.version = "2026.12.06"; output = io.BytesIO()
         self.assertEqual(resolver.run(VIDEO, io.BytesIO(), output, lambda: current), 0)
         self.assertEqual(current.constructed, 1)
-        previous = Bundle(); previous.version = "2026.03.17"; output = io.BytesIO()
+        previous = Bundle(); previous.version = "2026.10.26"; output = io.BytesIO()
         self.assertNotEqual(resolver.run(VIDEO, io.BytesIO(), output, lambda: previous), 0)
         self.assertEqual(previous.constructed, 0)
         self.assertEqual(frames(output.getvalue()), [{"v": 1, "kind": "failure", "seq": 1, "code": "unsupported"}])

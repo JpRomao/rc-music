@@ -27,8 +27,8 @@ SOURCE_PINS = {
     "pyinstaller-hooks-contrib": "2026.9",
     "pywin32-ctypes": "0.2.3",
     "setuptools": "84.2.1",
-    "yt-dlp": "2026.10.26",
-    "yt-dlp-ejs": "0.8.0",
+    "yt-dlp": "2026.12.6",
+    "yt-dlp-ejs": "0.9.0",
 }
 PROJECT_SOURCES = (
     "entrypoint", "spec", "hook", "build-lock", "fixture", "offline-entry",

@@ -24,8 +24,8 @@ const std::array<std::pair<const char*, const char*>, 11> pins{{{"python", "3.13
                                                                 {"pyinstaller-hooks-contrib", "2026.9"},
                                                                 {"pywin32-ctypes", "0.2.3"},
                                                                 {"setuptools", "84.2.1"},
-                                                                {"yt-dlp", "2026.3.17"},
-                                                                {"yt-dlp-ejs", "0.8.0"}}};
+                                                                {"yt-dlp", "2026.12.6"},
+                                                                {"yt-dlp-ejs", "0.9.0"}}};
 const std::array<const char*, 6> projects{{"entrypoint", "offline-entry", "fixture", "spec", "hook", "build-lock"}};
 const std::array<const char*, 5> notices{{"notices/python-LICENSE.txt", "notices/node-LICENSE.txt",
                                           "notices/yt-dlp-LICENSE.txt", "notices/ejs-LICENSE.txt",
@@ -275,7 +275,7 @@ class YoutubeRuntimeReceiptTests final : public QObject {
             QVERIFY(!decode(object).receipt);
         }
         auto object = fixture();
-        changeRecord(object, "sources", 9, "version", QStringLiteral("2026.03.17"));
+        changeRecord(object, "sources", 9, "version", QStringLiteral("2026.12.06"));
         QVERIFY(!decode(object).receipt);
         for (qsizetype index = static_cast<qsizetype>(pins.size());
              index < static_cast<qsizetype>(pins.size() + projects.size()); ++index) {
@@ -315,15 +315,19 @@ class YoutubeRuntimeReceiptTests final : public QObject {
         changeRecord(current, "sources", 1, "version", QStringLiteral("24.22.2"));
         QCOMPARE(decode(current).error, YoutubeRuntimeReceiptError::InvalidSource);
     }
-    void acceptsCurrentAndHistoricalResolverReceiptsWithoutAcceptingOtherVersions() {
-        auto current = expatFixture();
-        changeRecord(current, "sources", 9, "version", QStringLiteral("2026.10.26"));
-        const auto result = decode(current);
+    void rejectsResolversBuiltWithTheOldChallengeSolver() {
+        // The app calls EJS 0.9.0; earlier pairs no longer understand it.
+        const auto result = decode(expatFixture());
         QVERIFY(result.receipt);
-        QCOMPARE(result.receipt->sources.at(9).version, QStringLiteral("2026.10.26"));
-        QVERIFY(decode(fixture()).receipt);
-        changeRecord(current, "sources", 9, "version", QStringLiteral("2026.10.21"));
-        QCOMPARE(decode(current).error, YoutubeRuntimeReceiptError::InvalidSource);
+        QCOMPARE(result.receipt->sources.at(9).version, QStringLiteral("2026.12.6"));
+        for (const auto version : {"2026.10.26", "2026.3.17"}) {
+            auto previous = expatFixture();
+            changeRecord(previous, "sources", 9, "version", QString::fromLatin1(version));
+            QCOMPARE(decode(previous).error, YoutubeRuntimeReceiptError::InvalidSource);
+        }
+        auto previous = expatFixture();
+        changeRecord(previous, "sources", 10, "version", QStringLiteral("0.8.0"));
+        QCOMPARE(decode(previous).error, YoutubeRuntimeReceiptError::InvalidSource);
     }
     void acceptsBothReviewedExpatModulesWithMatchingArtifactPins() {
         const auto result = decode(expatFixture());

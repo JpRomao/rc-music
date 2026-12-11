@@ -10,10 +10,11 @@ import math
 import re
 import struct
 import sys
+import time
 import unicodedata
 
-PINNED_YTDLP_VERSION = "2026.10.26"
-PINNED_EJS_VERSION = "0.8.0"
+PINNED_YTDLP_VERSION = "2026.12.06"
+PINNED_EJS_VERSION = "0.9.0"
 # AAC in M4A first; Opus in WebM only when a video offers no AAC stream.
 FORMAT_SELECTOR = (
     "bestaudio[ext=m4a][vcodec=none][acodec~='^(mp4a[.]40[.]2|aac)$'][protocol=https]"
@@ -22,6 +23,10 @@ FORMAT_SELECTOR = (
 # Prefer the original audio and the extractor's quality signals before using
 # bitrate and sample rate to rank otherwise equivalent AAC representations.
 FORMAT_SORT = ("lang", "quality", "source", "channels", "abr", "br", "asr")
+# The pinned release's own anonymous clients, reversed: visionos hands out audio
+# that plays at once; tv_samsung holds its audio back for the length of an ad.
+PLAYER_CLIENTS = ("visionos", "tv_samsung")
+MAX_RELEASE_WAIT_SECONDS = 30  # Within the parent's 60-second deadline.
 MAX_FRAME_BYTES = 16 * 1024 * 1024
 MAX_PLAYER_BYTES = 8 * 1024 * 1024
 MAX_RESPONSE_BYTES = 1024 * 1024
@@ -363,6 +368,7 @@ def make_provider(api, transport):
 def fixed_options():
     return {
         "format": FORMAT_SELECTOR, "format_sort": list(FORMAT_SORT),
+        "extractor_args": {"youtube": {"player_client": list(PLAYER_CLIENTS)}},
         "simulate": True, "skip_download": True, "noplaylist": True,
         "quiet": True, "no_warnings": True, "noprogress": True, "verbose": False,
         "cachedir": False, "cookiefile": None, "cookiesfrombrowser": None,
@@ -396,7 +402,7 @@ class _SilentLogger:
 def search_options():
     # Flat extraction lists results without resolving any video, player or
     # stream. No format selection, cookies, plugins or JS runtime apply.
-    options = {key: value for key, value in fixed_options().items() if key not in ("format", "format_sort")}
+    options = {key: value for key, value in fixed_options().items() if key not in ("format", "format_sort", "extractor_args")}
     options["extract_flat"] = "in_playlist"
     options["noplaylist"] = False
     return options
@@ -545,6 +551,17 @@ def _emit_failure(transport, code):
             pass
 
 
+def _wait_for_release(available_at):
+    # Before this moment the site answers 403 to the audio address.
+    if type(available_at) not in (int, float) or not math.isfinite(available_at):
+        return
+    wait = available_at - time.time()
+    if wait > MAX_RELEASE_WAIT_SECONDS:
+        raise ProtocolError("unavailable")
+    if wait > 0:
+        time.sleep(wait)
+
+
 def run(video_id, reader, writer, runtime_loader=None):
     transport = ProtocolTransport(reader, writer)
     if not _video_id(video_id):
@@ -569,6 +586,7 @@ def run(video_id, reader, writer, runtime_loader=None):
             _json_payload({"v": 1, "kind": "result", "seq": transport.seq, "data": projection}, MAX_FRAME_BYTES)
         except ProtocolError:
             raise ProtocolError("unsupported") from None
+        _wait_for_release(extracted.get("available_at"))
         transport.result(projection)
         return 0
     except ProtocolError as error:

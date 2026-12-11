@@ -8,7 +8,7 @@ O mantenedor definiu áudio do YouTube em MP3 e Letras.mus.br como fonte prefere
 
 Na extensão YouTube separada, selecionar o vídeo, conferir título/artista e escolher **Baixar MP3 + letra**. O áudio deve ser adquirido sem a imagem do vídeo quando houver faixa separada, convertido quando necessário e validado como MP3. O MP3 usa **Música - Artista.mp3** ou o valor informado em **Nome do arquivo (opcional)**. As tags do MP3 guardam o título e o artista confirmados no pedido, inclusive quando o nome do arquivo é personalizado. A busca posterior de letras usa essas tags. A letra deve ser associada ao arquivo final, com origem explícita e preservação das formas disponíveis. Falha na letra conserva o áudio e permite tentar somente a letra depois. Nada começa apenas por abrir o popup; importação não inicia reprodução.
 
-O resolvedor usa a melhor faixa somente de áudio entre as representações M4A/AAC-LC via HTTPS compatíveis com o conversor. Prefere o idioma original e os sinais de qualidade e integridade do extrator, usando canais, bitrate e taxa de amostragem para ordenar opções equivalentes. [Ordenação de formatos do yt-dlp fixado](https://github.com/yt-dlp/yt-dlp/blob/2026.10.26/README.md#sorting-formats)
+O resolvedor usa a melhor faixa somente de áudio entre as representações M4A/AAC-LC via HTTPS compatíveis com o conversor. Prefere o idioma original e os sinais de qualidade e integridade do extrator, usando canais, bitrate e taxa de amostragem para ordenar opções equivalentes. [Ordenação de formatos do yt-dlp fixado](https://github.com/yt-dlp/yt-dlp/blob/2026.12.06/README.md#sorting-formats)
 
 ## Limites atuais
 
@@ -129,7 +129,7 @@ O fechamento corrigiu somente a cadência do harness da quota: a primeira execu�
 
 O primeiro incremento separou extração e solução JavaScript sem permitir descendentes. O [entrypoint próprio](../tools/youtube-resolver/README.md), `rcmusic_youtube.py`, usa a API do yt-dlp fixado em `2026.03.17` e um provider derivado do `JsChallengeProvider` público, não de `EJSBaseJCP`. Recebe somente o ID canônico de 11 caracteres, agrupa challenges por `player_url` e usa `_get_player(request.video_id, player_url)`. Desativa descoberta de plugins e limpa seu registro antes do construtor, passa `js_runtimes={}`, opções fixas M4A/AAC/HTTPS e `extract_info(download=False)`. Não inicia Node, detecta runtimes, lê configuração CLI, herda cookies do navegador ou atualiza componentes. O role `extractor/yt-dlp.exe` precisa conter esse entrypoint empacotado; o CLI stock do yt-dlp não implementa este protocolo.
 
-`WindowsYoutubeBrokerProcess` tem contrato exclusivo da worker, com preparação C++ confiável do runtime/ambiente. Extractor e cada Node são irmãos lançados pelo pai, cada um no seu próprio Job com `ActiveProcessLimit=1` e `NoChild`. O pai lê os recursos autenticados EJS `0.8.0` (`core.min.js`/`lib.min.js`), constrói o programa com player/challenges serializados como dados e argumentos Node fixos `--permission -`. Página/extensão não fornece programa, executável, path ou argumentos. O conjunto real desses artefatos continua sem qualificação.
+`WindowsYoutubeBrokerProcess` tem contrato exclusivo da worker, com preparação C++ confiável do runtime/ambiente. Extractor e cada Node são irmãos lançados pelo pai, cada um no seu próprio Job com `ActiveProcessLimit=1` e `NoChild`. O pai lê os recursos autenticados EJS `0.9.0` (`core.min.js`/`lib.min.js`), constrói o programa com player/challenges serializados como dados e argumentos Node fixos `--permission -`. Página/extensão não fornece programa, executável, path ou argumentos. O conjunto real desses artefatos continua sem qualificação.
 
 O wire v1 é interno: quatro bytes little-endian de tamanho e JSON UTF-8 estrito, campos exatos e nenhum stdout livre. Extractor emite `challenge`, `result` ou `failure`; o pai responde somente `response`. Há um challenge pendente por vez, sequências 1–8 para challenges e final na sequência seguinte, no máximo 9. Respostas têm a mesma sequência, quantidade e ordem dos requests; cada resultado contém exatamente o conjunto de chaves dos inputs correspondentes. Erros por request são reduzidos a `unavailable`, sem texto livre; falhas finais usam apenas `unavailable`, `restricted` ou `unsupported`.
 
@@ -235,6 +235,16 @@ Passaram 134 testes Python do resolvedor e da receita, 69 casos Qt do leitor de 
 O candidato foi encerrado e o listener desapareceu. A leitura do Registro confirmou os oito valores e tipos originais. O RC Music instalado foi reaberto com os 17 itens, a posição e os recibos de importação preservados. O recibo sanitizado do ensaio está em out/dg/oc/registration-archive/ec5b840c202643419a1c591c962a7e7f/probe-result.json. O pacote instalado ainda usa o resolvedor anterior.
 
 O painel de downloads passou a descrever a recusa de acesso sem presumir que a mídia é privada ou protegida. A regressão da mensagem passou na suíte de 112 casos Qt do binding.
+
+### Atualização do yt-dlp 2026.12.6
+
+Em 2026-12-11 o runtime passou a usar yt-dlp 2026.12.6 e yt-dlp-ejs 0.9.0, porque o EJS 0.8.0 travava no player atual do YouTube (`a.addOnDisposeCallback is not a function`). [Relato upstream](https://github.com/yt-dlp/yt-dlp/issues/18123) · [Release do EJS](https://github.com/yt-dlp/ejs/releases/tag/0.9.0)
+
+- **Chamada do EJS:** o 0.9.0 pede suas bibliotecas por `require` e publica `jsc.default`. O programa Node define um `require` próprio, que só entrega as bibliotecas do pacote. Um runtime com EJS 0.8.0 não funciona mais com o app, e o perfil de download recusa essa dupla antiga.
+- **Escolha da rota:** o yt-dlp pergunta primeiro à `tv_samsung`, cujo áudio só é liberado depois do tempo de um anúncio; antes disso o site responde 403. O resolvedor pede primeiro à `visionos`, que libera na hora, e mantém a `tv_samsung` como segunda opção.
+- **Espera:** quando o áudio escolhido traz `available_at` no futuro, o resolvedor aguarda até 30 segundos antes de entregar o endereço. Acima disso o pedido termina como indisponível.
+
+O ensaio offline passou com os dois pacotes novos e o programa C++ real. Com a internet, cinco vídeos resolveram o desafio e devolveram trechos de áudio (HTTP 206), e a rota `tv_samsung`, testada sozinha, passou depois de esperar 5 segundos. Nenhum áudio foi salvo. O runtime usa CPython, Expat e Node iguais aos anteriores.
 
 ## Factory de runtime na worker
 

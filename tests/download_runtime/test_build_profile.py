@@ -27,7 +27,7 @@ NETWORK = (
 PINS = {
     "python": "3.13.1", "node": "24.20.0", "altgraph": "0.17.5", "packaging": "26.3",
     "pefile": "2024.8.26", "pyinstaller": "6.22.3", "pyinstaller-hooks-contrib": "2026.9",
-    "pywin32-ctypes": "0.2.3", "setuptools": "84.2.1", "yt-dlp": "2026.3.17", "yt-dlp-ejs": "0.8.0",
+    "pywin32-ctypes": "0.2.3", "setuptools": "84.2.1", "yt-dlp": "2026.12.6", "yt-dlp-ejs": "0.9.0",
 }
 NOTICES = ("python-LICENSE.txt", "node-LICENSE.txt", "yt-dlp-LICENSE.txt", "ejs-LICENSE.txt", "pyinstaller-COPYING.txt")
 EXPAT_NOTICE = "notices/Expat-COPYING.txt"
@@ -326,12 +326,19 @@ class BuildProfileTests(unittest.TestCase):
         staged = next(row for row in candidate["files"] if row["component"] == "youtube" and row["role"] == "Node")
         self.assertEqual(staged["sha256"], node["sha256"])
 
-    def test_youtube_profile_accepts_the_current_resolver_receipt(self):
+    def test_youtube_profile_accepts_only_the_current_resolver_and_solver(self):
+        # The app calls EJS 0.9.0; a runtime with the earlier pair would not solve any challenge.
         yt = self.add_youtube()
-        next(source for source in yt.receipt["sources"] if source["name"] == "yt-dlp")["version"] = "2026.10.26"
-        self.save_youtube()
         candidate = self.module.plan(self.config)
         self.assertTrue(any(row["role"] == "Extractor" for row in candidate["files"]))
+        for name, previous in (("yt-dlp", "2026.10.26"), ("yt-dlp", "2026.3.17"), ("yt-dlp-ejs", "0.8.0")):
+            with self.subTest(name=name, previous=previous):
+                source = next(source for source in yt.receipt["sources"] if source["name"] == name)
+                current, source["version"] = source["version"], previous
+                self.save_youtube()
+                with self.assertRaisesRegex(ValueError, "unreviewed production source"):
+                    self.module.plan(self.config)
+                source["version"] = current
 
     def test_historical_node_receipt_rejects_an_artifact_different_from_its_source(self):
         yt = self.add_youtube()
@@ -484,7 +491,7 @@ class BuildProfileTests(unittest.TestCase):
 
     def test_youtube_tree_is_closed_and_never_removes_even_the_empty_build_marker(self):
         yt = self.add_youtube()
-        extra = write(yt.tree / "extractor/_internal/yt_dlp_ejs-0.8.0.dist-info/REQUESTED", b"")
+        extra = write(yt.tree / "extractor/_internal/yt_dlp_ejs-0.9.0.dist-info/REQUESTED", b"")
         self.rejected()
         self.assertTrue(extra.is_file())
         extra.unlink()

@@ -74,13 +74,13 @@ class RuntimeBuilderTests(unittest.TestCase):
 
     def test_empty_pip_requested_marker_is_the_only_omission_and_is_reported(self):
         tree = self.root / "tree"
-        marker = tree / "extractor/_internal/yt_dlp_ejs-0.8.0.dist-info/REQUESTED"
+        marker = tree / "extractor/_internal/yt_dlp_ejs-0.9.0.dist-info/REQUESTED"
         marker.parent.mkdir(parents=True)
         marker.touch()
         rows, excluded = builder.inventory_tree(tree)
         self.assertEqual(rows, [])
         self.assertFalse(marker.exists())
-        self.assertEqual(excluded, [{"path": "extractor/_internal/yt_dlp_ejs-0.8.0.dist-info/REQUESTED",
+        self.assertEqual(excluded, [{"path": "extractor/_internal/yt_dlp_ejs-0.9.0.dist-info/REQUESTED",
                                     "bytes": 0, "sha256": digest(b"")}])
 
     def test_other_empty_or_unclassified_files_fail_and_remain(self):
@@ -97,7 +97,7 @@ class RuntimeBuilderTests(unittest.TestCase):
 
     def test_nonempty_requested_marker_is_kept_as_support(self):
         tree = self.root / "tree"
-        marker = tree / "extractor/_internal/yt_dlp_ejs-0.8.0.dist-info/REQUESTED"
+        marker = tree / "extractor/_internal/yt_dlp_ejs-0.9.0.dist-info/REQUESTED"
         marker.parent.mkdir(parents=True)
         marker.write_bytes(b"marker")
         rows, excluded = builder.inventory_tree(tree)
@@ -107,7 +107,7 @@ class RuntimeBuilderTests(unittest.TestCase):
 
     def test_failed_inventory_preserves_the_empty_marker_for_inspection(self):
         tree = self.root / "tree"
-        marker = tree / "extractor/_internal/yt_dlp_ejs-0.8.0.dist-info/REQUESTED"
+        marker = tree / "extractor/_internal/yt_dlp_ejs-0.9.0.dist-info/REQUESTED"
         marker.parent.mkdir(parents=True)
         marker.touch()
         (marker.parent / "invalid.dll").touch()

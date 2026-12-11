@@ -142,9 +142,9 @@ class OnedirPlanTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 values = inputs(mode)
                 resolver = next(source for source in values["sources"] if source["name"] == "yt-dlp")
-                resolver["version"] = "2026.10.26"
+                resolver["version"] = "2026.12.6"
                 planner.make_build_plan(**values)
-                resolver["version"] = "2026.3.17"
+                resolver["version"] = "2026.10.26"
                 with self.assertRaisesRegex(ValueError, "unreviewed source version"):
                     planner.make_build_plan(**values)
 
@@ -409,7 +409,7 @@ class RecipeContracts(unittest.TestCase):
             captured["collect"] = kwargs
 
         class Distribution:
-            version = "0.8.0"
+            version = "0.9.0"
 
             @staticmethod
             def locate_file(path):
@@ -421,10 +421,15 @@ class RecipeContracts(unittest.TestCase):
 
         def copy_metadata(name):
             captured.setdefault("metadata", []).append(name)
-            return [(str(ROOT / "out/product/fake-venv/Lib/site-packages/yt_dlp_ejs-0.8.0.dist-info"),
-                     "yt_dlp_ejs-0.8.0.dist-info")]
+            return [(str(ROOT / "out/product/fake-venv/Lib/site-packages/yt_dlp_ejs-0.9.0.dist-info"),
+                     "yt_dlp_ejs-0.9.0.dist-info")]
 
         hooks.copy_metadata = copy_metadata
+
+        def installed_version(name):
+            # The yt-dlp wheel keeps its zero-padded release in its own metadata.
+            return {**planner.SOURCE_PINS, "yt-dlp": "2026.12.06"}[name]
+
         source = RECIPE.read_text(encoding="utf-8")
         with contextlib.redirect_stderr(io.StringIO()), \
                 mock.patch.dict(sys.modules, {"PyInstaller": types.ModuleType("PyInstaller"),
@@ -433,7 +438,7 @@ class RecipeContracts(unittest.TestCase):
                 mock.patch.object(sys, "argv", [str(RECIPE), "--mode", mode]), \
                 mock.patch.object(sys, "version_info", python_version), \
                 mock.patch.object(pyexpat, "version_info", expat_version), \
-                mock.patch.object(importlib.metadata, "version", side_effect=lambda name: planner.SOURCE_PINS[name]), \
+                mock.patch.object(importlib.metadata, "version", side_effect=installed_version), \
                 mock.patch.object(importlib.metadata, "distribution", return_value=Distribution()):
             try:
                 exec(compile(source, str(RECIPE), "exec"), namespace)
@@ -508,8 +513,8 @@ class RecipeContracts(unittest.TestCase):
         offline = self.execute_recipe("offline")
         self.assertEqual(production.get("metadata", []), [])
         self.assertEqual(offline.get("metadata"), ["yt-dlp-ejs"])
-        self.assertIn((str(ROOT / "out/product/fake-venv/Lib/site-packages/yt_dlp_ejs-0.8.0.dist-info"),
-                       "yt_dlp_ejs-0.8.0.dist-info"), offline.get("analysis", {}).get("datas", []))
+        self.assertIn((str(ROOT / "out/product/fake-venv/Lib/site-packages/yt_dlp_ejs-0.9.0.dist-info"),
+                       "yt_dlp_ejs-0.9.0.dist-info"), offline.get("analysis", {}).get("datas", []))
 
     def test_custom_hook_collects_pinned_package_without_pyinstaller_or_optional_dependencies(self):
         candidates = ["yt_dlp", "yt_dlp.compat._legacy", "yt_dlp.utils._deprecated",

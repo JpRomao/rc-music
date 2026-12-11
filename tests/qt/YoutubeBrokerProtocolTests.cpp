@@ -63,7 +63,7 @@ void invalid(const QByteArray& payload, const DownloadFailure expected = Downloa
 QByteArray script(const QByteArray& body, const qsizetype bytes) {
     return body + "\n//" + QByteArray(bytes - body.size() - 4, 'x') + '\n';
 }
-const QByteArray core{"function jsc(data) { return {type: 'result', responses: []}; }"};
+const QByteArray core{"var jsc = {default: function(data) { return {type: 'result', responses: []}; }};"};
 const QByteArray library{"var lib = {syntheticHelper: function() { return 1; }};"};
 } // namespace
 
@@ -493,10 +493,10 @@ class YoutubeBrokerProtocolTests final : public QObject {
         const auto program = youtubeBrokerNodeInput(value, core, library);
         QVERIFY(program);
         const auto library_at = program->indexOf(library), core_at = program->indexOf(core);
-        auto assignment_at = program->indexOf("Object.assign(globalThis,lib)");
-        if (assignment_at < 0)
-            assignment_at = program->indexOf("Object.assign(globalThis, lib)");
-        const QByteArray marker{"process.stdout.write(JSON.stringify(jsc("};
+        // EJS 0.9.0 asks for its libraries through require; only the bundled
+        // ones answer, never a Node module.
+        const auto assignment_at = program->indexOf("\nfunction require(name)");
+        const QByteArray marker{"process.stdout.write(JSON.stringify(jsc.default("};
         const auto data_at = program->lastIndexOf(marker) + marker.size();
         const auto end = program->lastIndexOf(")))");
         QVERIFY(library_at >= 0 && assignment_at > library_at && core_at > assignment_at);

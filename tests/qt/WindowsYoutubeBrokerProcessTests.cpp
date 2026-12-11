@@ -70,7 +70,7 @@ struct Fixture final {
             return false;
         const auto core = parent.filePath(QStringLiteral("source core.js"));
         const auto library = parent.filePath(QStringLiteral("source library.js"));
-        if (!writeFile(core, QByteArrayLiteral("/* SYNTHETIC_CORE */ function jsc(data) { return data; }")) ||
+        if (!writeFile(core, QByteArrayLiteral("/* SYNTHETIC_CORE */ var jsc = {default: data => data};")) ||
             !writeFile(library, QByteArrayLiteral("/* SYNTHETIC_LIBRARY */ var lib = {};")))
             return false;
         const auto helper = QString::fromUtf8(RC_MUSIC_YOUTUBE_BROKER_HELPER_PATH);

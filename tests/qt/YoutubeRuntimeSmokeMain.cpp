@@ -244,7 +244,8 @@ QString resolverRuntimeVersion(const YoutubeRuntimeReceipt& receipt) {
                                      [](const auto& item) { return item.name == QLatin1String("yt-dlp"); });
     if (source == receipt.sources.end())
         return {};
-    return source->version == QLatin1String("2026.3.17") ? QStringLiteral("2026.03.17") : source->version;
+    // The receipt keeps the package spelling; yt-dlp itself reports a padded day.
+    return source->version == QLatin1String("2026.12.6") ? QStringLiteral("2026.12.06") : source->version;
 }
 std::optional<QJsonObject> audit(const YoutubeResolverSnapshot& snapshot, const QString& resolver_version) {
     if (snapshot.state != YoutubeResolverState::Ready || snapshot.error != DownloadFailure::None || !snapshot.audio ||
@@ -266,7 +267,7 @@ std::optional<QJsonObject> audit(const YoutubeResolverSnapshot& snapshot, const 
     if (!youtube_receipt_detail::fields(
             object, {"yt_dlp", "ejs", "n", "sig", "http", "socket", "init", "players", "providers"}) ||
         resolver_version.isEmpty() || object.value("yt_dlp") != QJsonValue(resolver_version) ||
-        object.value("ejs") != QJsonValue(QStringLiteral("0.8.0")))
+        object.value("ejs") != QJsonValue(QStringLiteral("0.9.0")))
         return {};
     constexpr std::array<std::pair<const char*, int>, 7> counts{
         {{"n", 2}, {"sig", 3}, {"http", 0}, {"socket", 0}, {"init", 0}, {"players", 1}, {"providers", 1}}};

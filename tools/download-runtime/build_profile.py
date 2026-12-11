@@ -287,7 +287,6 @@ def _youtube(value):
     compatible_versions = {
         "python": EXPAT_LICENSES,
         "node": (planner.SOURCE_PINS["node"], "24.20.0"),
-        "yt-dlp": (planner.SOURCE_PINS["yt-dlp"], "2026.3.17"),
     }
     source_hashes, paths = {}, set()
     python_version = None

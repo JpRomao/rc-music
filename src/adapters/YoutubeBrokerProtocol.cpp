@@ -208,8 +208,14 @@ std::optional<QByteArray> youtubeBrokerNodeInput(const YoutubeBrokerChallenge& c
                              {"player", challenge.player},
                              {"requests", requests(challenge)},
                              {"output_preprocessed", false}});
-    const QByteArray assignment{"\nObject.assign(globalThis, lib);\n"};
-    const QByteArray call{"\nprocess.stdout.write(JSON.stringify(jsc("}, ending{")));\n"};
+    // The solver asks for its bundled libraries through require; this one
+    // replaces Node's, so no other module answers.
+    const QByteArray assignment{"\nfunction require(name) {\n"
+                                "  const found = (lib.lib ?? lib)[name];\n"
+                                "  if (!found) throw new Error(`Missing library: ${name}`);\n"
+                                "  return found;\n"
+                                "}\n"};
+    const QByteArray call{"\nprocess.stdout.write(JSON.stringify(jsc.default("}, ending{")));\n"};
     const auto total =
         ejs_library.size() + assignment.size() + ejs_core.size() + call.size() + input.size() + ending.size();
     if (total > youtube_broker_max_frame_bytes)

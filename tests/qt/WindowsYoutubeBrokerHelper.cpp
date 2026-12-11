@@ -261,7 +261,7 @@ int node(const QString& test_case) {
             return 85;
         program.append(block.data(), count);
     }
-    const QByteArray marker_text{"process.stdout.write(JSON.stringify(jsc("};
+    const QByteArray marker_text{"process.stdout.write(JSON.stringify(jsc.default("};
     const auto beginning = program.lastIndexOf(marker_text), end = program.lastIndexOf(")))");
     if (beginning < 0 || end <= beginning + marker_text.size())
         return 86;
@@ -272,7 +272,7 @@ int node(const QString& test_case) {
     const auto input = document.object();
     if (input.size() != 4 || input.value("type") != "player" || input.value("output_preprocessed") != false ||
         !input.value("player").isString() || !input.value("requests").isArray() ||
-        !program.contains("Object.assign(globalThis,") || !program.contains("SYNTHETIC_CORE") ||
+        !program.contains("\nfunction require(name)") || !program.contains("SYNTHETIC_CORE") ||
         !program.contains("SYNTHETIC_LIBRARY"))
         return 88;
     const auto requests = input.value("requests").toArray();
