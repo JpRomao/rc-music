@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QVariantList>
 
 #include <memory>
@@ -79,6 +80,8 @@ class DownloadLyricsBinding final : public QObject {
     Q_INVOKABLE bool retrySave();
     Q_INVOKABLE bool discardPendingSave(const QString& expected_request_token, const QString& expected_discard_token);
     Q_INVOKABLE bool dismiss();
+    // Trusted composition: ends the review of a song whose file was deleted.
+    void dismissDeleted(const QStringList& files);
     [[nodiscard]] bool prepareExit();
     void resume();
     void beginShutdown();

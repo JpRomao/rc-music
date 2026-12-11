@@ -185,7 +185,8 @@ struct WindowsPlayerDownloads::Impl final : AsyncDownloadSubmission {
                (lyrics_view->drained() && !lyrics_writer->variantsBusy() && !lyrics_writer->variantsHasPendingChange());
     }
     void offerLyrics() {
-        if (!lyrics_view || offering_lyrics || lyrics_view->hasRequest())
+        // A song on its way to the Recycle Bin is not offered for review.
+        if (!lyrics_view || offering_lyrics || lyrics_view->hasRequest() || view.removalBusy())
             return;
         const auto state = controller.state();
         if (state != DownloadAdmissionControllerState::Ready &&
@@ -269,6 +270,8 @@ struct WindowsPlayerDownloads::Impl final : AsyncDownloadSubmission {
         if (lyrics_view) {
             QObject::connect(lyrics_view.get(), &DownloadLyricsBinding::reviewFinished, &view,
                              &DownloadApplicationBinding::finishPublishedLyricsReview, Qt::QueuedConnection);
+            QObject::connect(&view, &DownloadApplicationBinding::downloadFilesTrashed, lyrics_view.get(),
+                             &DownloadLyricsBinding::dismissDeleted);
             QObject::connect(lyrics_view.get(), &DownloadLyricsBinding::changed, &view, [this] {
                 if (lyrics_wake_queued)
                     return;

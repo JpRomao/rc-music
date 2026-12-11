@@ -742,6 +742,20 @@ int main(int argc, char* argv[]) {
                                      if (download_playlists)
                                          download_playlists->moveChoice(old_job, new_job);
                                  });
+            // A music file deleted with its download leaves everything that points to it.
+            if (player_downloads)
+                QObject::connect(player_downloads->binding(),
+                                 &music_player::m0::DownloadApplicationBinding::downloadFilesTrashed, &presenter,
+                                 [&](const QStringList& files) {
+                                     std::vector<std::filesystem::path> paths;
+                                     for (const auto& file : files)
+                                         paths.emplace_back(file.toStdU16String());
+                                     static_cast<void>(presenter.removeSourcesFromQueue(paths));
+                                     if (library_binding)
+                                         library_binding->removeSources(paths);
+                                     if (playlists_binding)
+                                         playlists_binding->removeSources(paths);
+                                 });
         };
         // Both the timer's callbacks and the QML roots die before the retained
         // owner; presenter/session/lyrics dependencies outlive all of them.

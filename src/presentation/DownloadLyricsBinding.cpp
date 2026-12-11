@@ -546,6 +546,10 @@ bool DownloadLyricsBinding::dismiss() {
         emit changed();
     return true;
 }
+void DownloadLyricsBinding::dismissDeleted(const QStringList& files) {
+    if (impl_->request && files.contains(impl_->request->final_mp3))
+        static_cast<void>(dismiss());
+}
 bool DownloadLyricsBinding::prepareExit() {
     impl_->preparing = true;
     impl_->preview.reset();

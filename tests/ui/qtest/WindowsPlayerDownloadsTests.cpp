@@ -31,6 +31,7 @@
 #include <QElapsedTimer>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
@@ -306,6 +307,8 @@ struct Harness final {
                               {.autosave = &preferences, .session = {.autosave = &autosave}}};
     std::shared_ptr<CheckpointState> checkpoint;
     std::shared_ptr<TaskState> task{std::make_shared<TaskState>()};
+    // Runs on a worker thread. Never the Recycle Bin of this computer.
+    std::function<bool(const QString&)> move_to_trash{[](const QString&) { return false; }};
     std::unique_ptr<WindowsPlayerDownloads> owner;
     explicit Harness(bool youtube = false, LyricsBinding* lyrics_writer = nullptr,
                      QNetworkAccessManager* lyrics_network = nullptr, bool automatic_polling = false,
@@ -319,11 +322,13 @@ struct Harness final {
                           [] { return std::make_unique<music_player::m0::test::FixtureYoutubeResolverProcess>(); },
                           destination, [] { return qint64{1'999'999'000}; })
                     : std::make_unique<WindowsDownloadExecution>(destination);
-        WindowsPlayerDownloadsOptions options{.job_namespace = std::move(job_namespace),
-                                              .binding = {.automatic_polling = automatic_polling},
-                                              .lyrics_writer = lyrics_writer,
-                                              .lyrics_network = lyrics_network,
-                                              .native_ingress = std::move(native_ingress)};
+        WindowsPlayerDownloadsOptions options{
+            .job_namespace = std::move(job_namespace),
+            .binding = {.automatic_polling = automatic_polling,
+                        .move_to_trash = [this](const QString& file) { return move_to_trash(file); }},
+            .lyrics_writer = lyrics_writer,
+            .lyrics_network = lyrics_network,
+            .native_ingress = std::move(native_ingress)};
         if (embedded_browser_ingress)
             options.embedded_browser_ingress = true;
         owner = std::make_unique<WindowsPlayerDownloads>(
@@ -672,6 +677,48 @@ class WindowsPlayerDownloadsTests final : public QObject {
         QTRY_COMPARE(downloads->jobsModel()->rowCount(), 0);
         QCOMPARE(h.task->starts.load(), 2);
         QCOMPARE(h.presenter.queueModelObject()->rowCount(), 2);
+        QVERIFY(h.drain());
+    }
+    void removingASongWithItsFileEndsItsLyricsReviewButNeverTakesTheOpenSong() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        LyricsNetwork network;
+        QtLyricsService foreground;
+        auto store = std::make_shared<QtJsonLyricsVariantsStore>(temp.path());
+        LyricsBinding writer(foreground, store);
+        Harness h(true, &writer, &network);
+        h.move_to_trash = [](const QString&) { return true; };
+        QVERIFY(h.ready());
+        auto* lyrics = qobject_cast<DownloadLyricsBinding*>(h.owner->binding()->lyrics());
+        QVERIFY(lyrics);
+        YoutubeAudioRequest first{"01234567-89ab-4cde-8fab-0123456789ab",
+                                  {{"aB0-_Cd1EF2", "First song", "Artist", "", true}}};
+        QCOMPARE(h.owner->youtubeSubmission().begin(first).state, DownloadAdmissionState::Pending);
+        QVERIFY(h.wait([&] { return h.session_writer.active.has_value() && lyrics->canSave(); }));
+        h.session_writer.save();
+        QVERIFY(h.wait([&] { return h.state() == QStringLiteral("completed"); }));
+        auto* downloads = h.owner->binding();
+        auto* model = downloads->jobsModel();
+        const QStringList job{model->data(model->index(0, 0), DownloadJobsModel::JobIdRole).toString()};
+        const auto occurrence = h.presenter.queueModelObject()->index(0, 0).data(QueueListModel::OccurrenceIdRole);
+        QVERIFY(h.presenter.playQueueOccurrence(occurrence.toString()));
+        QSignalSpy trashed{downloads, &DownloadApplicationBinding::downloadFilesTrashed};
+
+        QCOMPARE(downloads->removableFiles(job),
+                 (QVariantMap{{QStringLiteral("count"), 0}, {QStringLiteral("openInPlayer"), true}}));
+        QVERIFY(downloads->removeDownloads(job, true));
+        QVERIFY(h.wait([&] { return !downloads->removalBusy(); }));
+        QCOMPARE(model->rowCount(), 1);
+        QVERIFY(downloads->removalProblem());
+        QVERIFY(trashed.isEmpty());
+        QVERIFY(lyrics->hasRequest());
+
+        QVERIFY(h.presenter.clearQueue());
+        QVERIFY(downloads->removeDownloads(job, true));
+        QVERIFY(h.wait([&] { return !downloads->removalBusy(); }));
+        QCOMPARE(trashed.size(), 1);
+        QCOMPARE(model->rowCount(), 0);
+        QVERIFY(!lyrics->hasRequest());
         QVERIFY(h.drain());
     }
     void publishedYoutubeLyricsUseTheSharedWriterAndARealTemporaryCatalogueAfterExplicitSave() {

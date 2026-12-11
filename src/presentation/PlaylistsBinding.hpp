@@ -62,6 +62,9 @@ class PlaylistsBinding final : public QObject {
     // Creates a playlist already holding the files, in a single save (for the library page).
     // The page's current selection is kept; refused when blank, empty or not editable.
     [[nodiscard]] bool createPlaylistWith(const QString& name, Paths paths);
+    // Files the app sent to the Recycle Bin: their entries leave every playlist
+    // in one save, as soon as the edit or load in progress lets them.
+    void removeSources(const Paths& paths);
     Q_INVOKABLE bool selectPlaylist(const QString& id);
     Q_INVOKABLE bool createPlaylist(const QString& name);
     Q_INVOKABLE bool renamePlaylist(const QString& id, const QString& name);

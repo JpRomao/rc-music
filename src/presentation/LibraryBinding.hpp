@@ -110,6 +110,9 @@ class LibraryBinding final : public QObject {
     // Removes only the catalog record; the audio file, queue, playlists and
     // playback are untouched.
     Q_INVOKABLE bool remove(const QString& record_id);
+    // Files the app sent to the Recycle Bin: their records leave in one save.
+    // Ignored until the library is loaded; unknown paths are skipped.
+    void removeSources(const Paths& paths);
     // Adds the record's file to the end of a saved playlist; the library is unchanged.
     Q_INVOKABLE bool addToPlaylist(const QString& record_id, const QString& playlist_id);
     // Creates a playlist with that name holding the record's file; the library is unchanged.

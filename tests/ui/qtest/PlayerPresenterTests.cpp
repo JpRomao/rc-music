@@ -569,6 +569,7 @@ class PlayerPresenterTests final : public QObject {
     void playSourcesNowFollowsTheRoomPlayOrderForTheHost();
     void playSourcesNowAdmitsTheFilesToTheLibrary();
     void currentLocalSourceFollowsTheCurrentOccurrence();
+    void filesThatLeftTheDiskLeaveTheQueueExceptTheOpenSong();
     void playlistAppendPreservesActivePlaybackAndRejectsAnInvalidBatch();
     void playlistAppendAcknowledgesItsCommitWhenALaterObserverThrows();
     void openingAdditionalFilesPreservesTheQueueAndPlaysTheFirstNewOccurrence();
@@ -1368,6 +1369,37 @@ void PlayerPresenterTests::currentLocalSourceFollowsTheCurrentOccurrence() {
 
     PlayerPresenter fixture(frozenBundle(), platform);
     QVERIFY(!fixture.currentLocalSource().has_value());
+}
+
+void PlayerPresenterTests::filesThatLeftTheDiskLeaveTheQueueExceptTheOpenSong() {
+    AvailableTrayPlatform platform;
+    PresenterPlaybackBackend backend;
+    PresenterMetadataReader metadata;
+    const auto a = localTestPath(u8"A.mp3"), b = localTestPath(u8"B.mp3"), c = localTestPath(u8"C.mp3");
+    PlayerPresenter presenter(platform, backend, metadata,
+                              [=] { return std::vector<std::filesystem::path>{b, a, c, a, b}; });
+    QVERIFY(!presenter.removeSourcesFromQueue({a}));
+    QVERIFY(presenter.openAudio());
+    backend.publish({.status = PlaybackStatus::Ready, .duration_ms = 2'000, .seekable = true, .generation = 1});
+    QTRY_COMPARE(backend.play_calls, 1);
+    QCOMPARE(presenter.currentLocalSource(), std::optional{b});
+    const auto loads = backend.loaded_paths.size();
+    QSignalSpy focus{&presenter, &PlayerPresenter::queueFocusRequested};
+    QSignalSpy state{&presenter, &PlayerPresenter::stateChanged};
+
+    QVERIFY(!presenter.removeSourcesFromQueue({localTestPath(u8"D.mp3")}));
+    QVERIFY(state.isEmpty());
+    QVERIFY(presenter.removeSourcesFromQueue({a, b}));
+
+    // The open song stays where it is and keeps playing; its repetition leaves.
+    QCOMPARE(queuePaths(presenter), (std::vector<std::filesystem::path>{b, c}));
+    QCOMPARE(presenter.queueModelObject()->rowCount(), 2);
+    QCOMPARE(presenter.currentLocalSource(), std::optional{b});
+    QCOMPARE(backend.loaded_paths.size(), loads);
+    QCOMPARE(state.size(), 1);
+    QVERIFY(focus.isEmpty());
+    QVERIFY(presenter.nextTrack());
+    QCOMPARE(presenter.currentLocalSource(), std::optional{c});
 }
 
 void PlayerPresenterTests::playlistAppendPreservesActivePlaybackAndRejectsAnInvalidBatch() {

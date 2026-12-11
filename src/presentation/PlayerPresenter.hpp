@@ -514,6 +514,9 @@ class PlayerPresenter final : public QObject {
     Q_INVOKABLE bool locateQueueOccurrence(const QString& occurrence_id);
     Q_INVOKABLE bool moveQueueOccurrence(const QString& occurrence_id, int destination_index);
     Q_INVOKABLE bool removeQueueOccurrence(const QString& occurrence_id);
+    // Trusted composition: files the app sent to the Recycle Bin leave the queue,
+    // except the open song. Playback and keyboard focus stay where they are.
+    bool removeSourcesFromQueue(const std::vector<std::filesystem::path>& paths);
     Q_INVOKABLE bool clearQueue();
     [[nodiscard]] bool shuffleQueue();
     Q_INVOKABLE bool toggleShuffleQueue();

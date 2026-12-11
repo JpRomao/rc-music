@@ -686,6 +686,20 @@ class LibraryBindingTests final : public QObject {
         QVERIFY(!h.binding.remove(id));
         QVERIFY(h.enqueued.empty());
     }
+    void filesThatLeftTheDiskLeaveTheLibraryInOneSave() {
+        Harness h;
+        h.binding.removeSources({track(1)});
+        h.startAndWait();
+        h.binding.admit({track(1), track(2), track(3)});
+        QTRY_COMPARE(h.binding.count(), 3);
+        const auto saves = h.store->saved().size();
+        h.binding.removeSources({track(9)});
+        QVERIFY(!h.binding.hasPendingChange());
+        h.binding.removeSources({track(3), track(9), track(1)});
+        QTRY_COMPARE(h.binding.count(), 1);
+        QCOMPARE(h.store->saved().size(), saves + 1);
+        QCOMPARE(h.store->saved().back().records.front().source_path, track(2));
+    }
     void tagsAreReadInTheBackgroundAndSaved() {
         Harness h;
         auto extractor = std::make_shared<FakeExtractor>();

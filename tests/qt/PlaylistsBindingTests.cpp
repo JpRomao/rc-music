@@ -140,6 +140,44 @@ class PlaylistsBindingTests final : public QObject {
         QVERIFY(!binding.appendToPlaylist(QStringLiteral("99"), {b}));
         QVERIFY(!binding.appendToPlaylist(QStringLiteral("4"), {}));
     }
+    void filesThatLeftTheDiskLeaveEveryPlaylistInOneSave() {
+        auto store = std::make_shared<Store>();
+        const auto a = path("a.mp3"), b = path("b.mp3"), c = path("c.mp3");
+        store->disk = {{{{3, "Primeira", {{1, a}, {2, b}, {6, a}}}, {4, "Segunda", {{5, a}}}}},
+                       PlaylistLoadStatus::Loaded};
+        PlaylistsBinding binding(store, [] { return PlaylistsBinding::Paths{}; }, [](auto) { return true; });
+        load(binding);
+        QVERIFY(binding.selectPlaylist(QStringLiteral("3")));
+        binding.removeSources({c});
+        QVERIFY(!binding.busy());
+        QCOMPARE(store->saves.load(), 0);
+        binding.removeSources({a, c});
+        QVERIFY(binding.hasPendingChange());
+        QTRY_VERIFY_WITH_TIMEOUT(!binding.busy(), 2000);
+        QCOMPARE(store->saves.load(), 1);
+        QCOMPARE(binding.entryPaths(), PlaylistsBinding::Paths{b});
+        QCOMPARE(binding.playlists().size(), 2);
+        QCOMPARE(binding.selectedPlaylistId(), QStringLiteral("3"));
+    }
+    void filesThatLeftTheDiskWaitForTheEditInProgress() {
+        auto store = std::make_shared<Store>();
+        const auto a = path("a.mp3"), b = path("b.mp3");
+        store->disk = {{{{3, "Primeira", {{1, a}, {2, b}}}}}, PlaylistLoadStatus::Loaded};
+        PlaylistsBinding binding(store, [] { return PlaylistsBinding::Paths{}; }, [](auto) { return true; });
+        binding.removeSources({a}); // Not loaded yet.
+        load(binding);
+        QTRY_COMPARE_WITH_TIMEOUT(binding.entryPaths(), PlaylistsBinding::Paths{b}, 2000);
+        store->setOutcome(PlaylistSaveStatus::Failed);
+        QVERIFY(binding.createPlaylist("Nova"));
+        binding.removeSources({b});
+        QTRY_VERIFY_WITH_TIMEOUT(!binding.busy(), 2000);
+        QVERIFY(binding.canRetrySave()); // The failed edit still waits for a decision.
+        store->setOutcome(PlaylistSaveStatus::Saved);
+        QVERIFY(binding.retrySave());
+        QTRY_VERIFY_WITH_TIMEOUT(binding.entryPaths().empty(), 2000);
+        QCOMPARE(binding.playlists().size(), 2);
+        QVERIFY(!binding.hasPendingChange());
+    }
     void aNewPlaylistWithFilesIsPublishedOnlyAfterSaved() {
         auto store = std::make_shared<Store>();
         const std::filesystem::path a{L"C:/Música/a.mp3"}, b{L"D:/b.flac"}, c{L"D:/c.flac"};

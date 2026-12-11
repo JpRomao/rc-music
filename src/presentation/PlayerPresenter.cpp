@@ -2769,6 +2769,35 @@ bool PlayerPresenter::removeQueueOccurrence(const QString& occurrence_id) {
     emit queueFocusRequested(focus_index);
     return true;
 }
+bool PlayerPresenter::removeSourcesFromQueue(const std::vector<std::filesystem::path>& paths) {
+    if (download_append_in_progress_ || uses_frozen_fixture_ || exiting_)
+        return false;
+    auto candidate = local_queue_;
+    std::vector<std::size_t> rows;
+    for (std::size_t index = 0; index < local_queue_.size(); ++index) {
+        const auto& item = local_queue_.items()[index];
+        if (local_queue_.currentOccurrenceId() == std::optional{item.occurrence_id} ||
+            std::ranges::find(paths, item.source_path) == paths.end())
+            continue;
+        if (!candidate.remove(item.occurrence_id))
+            throw std::logic_error{"a queued source could not be removed"};
+        shuffle_round_visited_.erase(item.occurrence_id.value);
+        rows.push_back(index);
+    }
+    if (rows.empty())
+        return false;
+    local_queue_ = std::move(candidate);
+    for (auto row = rows.rbegin(); row != rows.rend(); ++row)
+        if (!local_queue_model_.remove(*row))
+            throw std::logic_error{"accepted local queue removal could not be projected"};
+    navigation_items_ = navigationItems(local_queue_);
+    controller_.applyBackendSnapshot(backend_.snapshot());
+    sessionStructureDidChange();
+    reconcileTimer();
+    emit stateChanged();
+    emit playbackChanged();
+    return true;
+}
 bool PlayerPresenter::clearQueue() {
     if (download_append_in_progress_)
         return false;

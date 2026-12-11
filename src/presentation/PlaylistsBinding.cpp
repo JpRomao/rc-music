@@ -59,12 +59,16 @@ struct PlaylistsBinding::Impl final {
     std::uint64_t selected{}, select_after_save{};
     std::uint64_t file_selection_generation{};
     std::optional<FileSelection> file_selection;
+    // Files that left the disk, waiting for the catalog to be editable.
+    Paths removed_sources;
     bool busy{}, ready{}, loading{}, exiting{}, stopping{}, callback_active{};
     Impl(PlaylistsBinding& q, std::shared_ptr<PlaylistStore> source, QueueReader read, QueueAppender append,
          AudioFilesPicker* file_picker, AudioFileLocator* file_locator)
         : owner(q), store(std::move(source)), reader(std::move(read)), appender(std::move(append)), picker(file_picker),
           locator(file_locator) {
         QObject::connect(&watcher, &QFutureWatcher<Job>::finished, &owner, [this] { finished(); });
+        // Queued: every step here announces a change before it returns.
+        QObject::connect(&owner, &PlaylistsBinding::changed, &owner, [this] { removeSources(); }, Qt::QueuedConnection);
     }
     bool allowed() const { return !exiting && !stopping && !callback_active; }
     // Playing and enqueuing read the confirmed catalog, so a save in flight does not block them.
@@ -181,6 +185,22 @@ struct PlaylistsBinding::Impl final {
         pending = std::move(candidate);
         select_after_save = next_selection;
         return save();
+    }
+    void removeSources() {
+        if (removed_sources.empty() || !editable())
+            return;
+        const auto removed = std::exchange(removed_sources, {});
+        auto candidate = library;
+        bool changed = false;
+        for (const auto& playlist : library.snapshot().playlists)
+            for (const auto& entry : playlist.entries)
+                if (std::ranges::find(removed, entry.source_path) != removed.end())
+                    changed = candidate.removeEntry(playlist.id, entry.id) || changed;
+        if (!changed)
+            return;
+        pending = std::move(candidate);
+        select_after_save = selected;
+        static_cast<void>(save());
     }
     bool isCurrentFileSelection(std::uint64_t generation) const {
         return file_selection && file_selection->generation == generation;
@@ -401,6 +421,10 @@ bool PlaylistsBinding::createPlaylistWith(const QString& name, Paths paths) {
     return impl_->mutate(
         [&](auto& candidate) { return candidate.create(nameText(name), std::move(paths)).has_value(); },
         impl_->selected);
+}
+void PlaylistsBinding::removeSources(const Paths& paths) {
+    impl_->removed_sources.insert(impl_->removed_sources.end(), paths.begin(), paths.end());
+    impl_->removeSources();
 }
 bool PlaylistsBinding::requestAddFiles(const QString& value) {
     const auto id = identifier(value);

@@ -580,6 +580,21 @@ bool LibraryBinding::remove(const QString& record_id) {
     emit changed();
     return true;
 }
+void LibraryBinding::removeSources(const Paths& paths) {
+    if (!impl_->ready || impl_->stopping)
+        return;
+    auto candidate = impl_->working ? *impl_->working : impl_->confirmed;
+    bool removed = false;
+    for (const auto& path : paths)
+        if (const auto* record = candidate.findByPath(path))
+            removed = candidate.remove(record->id) || removed;
+    if (!removed)
+        return;
+    impl_->working = std::move(candidate);
+    impl_->save_failed = false;
+    impl_->save();
+    emit changed();
+}
 bool LibraryBinding::retryLoad() { return !impl_->ready && impl_->load(); }
 void LibraryBinding::beginShutdown() {
     cancelLocate();
