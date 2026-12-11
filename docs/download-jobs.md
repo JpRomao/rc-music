@@ -367,6 +367,8 @@ Os itens desses pedidos ficam em `released_job_ids`, do mais antigo para o mais 
 
 Cabem 1.280 itens, o máximo que uma limpeza pode soltar (64 pedidos de 20 itens). Acima disso, saem da lista os mais antigos que a sessão salva já esqueceu. Se ela ainda lembra de todos, a remoção é recusada e o histórico continua como estava. A decisão está no [ADR-0008](architecture/decisions/0008-download-job-service.md#liberação-dos-recibos-mais-antigos).
 
+O Red de 2026-12-11 confirmou a recusa com os 256 recibos ocupados. O fechamento Release passou **221 casos do núcleo de downloads**, **543 casos do núcleo geral** e **12 programas Qt** com 641 testes e dois skips de symlink pela política do Windows. `rc_music_ui_player_downloads_tests` percorre o caminho com o owner real e armazenamento falso: histórico cheio, limpeza, reabertura e um download novo, com a fila preservada. A composição com transferência local e os testes que abrem o aplicativo não foram executados.
+
 ### Liberar vagas dos recibos de importação
 
 Após o `Saved` do arquivamento ou da remoção, a sessão substitui os recibos confirmados dos jobs que saíram por seus IDs. O mesmo passo é retomado ao carregar o checkpoint primário saudável, caso o player tenha fechado entre as duas gravações. A sessão preserva a fila e a posição persistidas, inclusive com a restauração da fila desligada. O painel confirma a liberação das vagas somente após o `Saved` da sessão. Em caso de falha nessa gravação, feche Downloads e use **Tentar novamente** no aviso da sessão.
