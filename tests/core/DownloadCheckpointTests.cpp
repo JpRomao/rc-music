@@ -183,6 +183,39 @@ TEST_CASE("A restart keeps removed items off the list and answers the same reque
     REQUIRE(colliding.service.restoreWithFreshNamespace(checkpoint));
 }
 
+TEST_CASE("Released job IDs stay unique and bounded in the history", "[download][checkpoint][released]") {
+    auto checkpoint = saved(DownloadJobState::Cancelled);
+    checkpoint.receipts.front().job_ids = {"gone-1", "old-1"};
+    checkpoint.receipts.front().removed_job_ids = {"gone-1"};
+    checkpoint.archived_receipts.push_back({input(2).request_id, std::string(64, 'b'), {"archived-1"}});
+    for (std::size_t index = 0; index < download_checkpoint_max_released_job_ids; ++index)
+        checkpoint.released_job_ids.push_back("released-" + std::to_string(index));
+    REQUIRE(validDownloadCheckpoint(checkpoint));
+    auto& released = checkpoint.released_job_ids;
+    SECTION("one more than fits") { released.push_back("released-more"); }
+    SECTION("malformed") { released.back() = "released/1"; }
+    SECTION("repeated") { released.back() = released.front(); }
+    SECTION("still on the list") { released.back() = "old-1"; }
+    SECTION("removed from a live request") { released.back() = "gone-1"; }
+    SECTION("still archived") { released.back() = "archived-1"; }
+    REQUIRE_FALSE(validDownloadCheckpoint(checkpoint));
+}
+
+TEST_CASE("A restart still knows the jobs of released receipts", "[download][checkpoint][released]") {
+    auto checkpoint = saved(DownloadJobState::Cancelled);
+    checkpoint.released_job_ids = {"older-1", "older-2"};
+    const std::vector<DownloadImportReceipt> confirmed{{.job_id = "older-2", .source_path = candidate()}};
+    Harness h;
+    REQUIRE(h.service.restore(checkpoint, confirmed));
+    REQUIRE(h.service.recoveryReport().session_only_job_ids.empty());
+    REQUIRE(h.service.checkpoint() == checkpoint);
+
+    Harness colliding({}, "older");
+    REQUIRE_FALSE(colliding.service.restore(checkpoint));
+    REQUIRE(colliding.service.recoveryReport().status == DownloadRecoveryStatus::NamespaceConflict);
+    REQUIRE(colliding.service.restoreWithFreshNamespace(checkpoint));
+}
+
 TEST_CASE("Archived download receipt count is bounded independently of live groups",
           "[download][checkpoint][archive]") {
     auto checkpoint = saved();

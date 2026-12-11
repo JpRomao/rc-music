@@ -68,12 +68,17 @@ struct DownloadCheckpoint final {
     std::vector<DownloadJobSnapshot> jobs{};
     std::vector<DownloadArchivedRequest> archived_receipts{};
     std::vector<DownloadResumeEntry> resumable_jobs{};
+    // Jobs whose archived receipts left to make room, oldest first. They answer
+    // for the IDs a saved session may still hold, never for a request.
+    std::vector<std::string> released_job_ids{};
     bool operator==(const DownloadCheckpoint&) const = default;
 };
 
 inline constexpr std::size_t download_checkpoint_max_jobs = 128;
 inline constexpr std::size_t download_checkpoint_max_receipts = 64;
 inline constexpr std::size_t download_checkpoint_max_archived_receipts = 256;
+// As many as one cleanup can release: every live request, with 20 items each.
+inline constexpr std::size_t download_checkpoint_max_released_job_ids = download_checkpoint_max_receipts * 20;
 inline constexpr std::size_t download_checkpoint_max_bytes = 1024 * 1024;
 
 [[nodiscard]] bool validDownloadCheckpoint(const DownloadCheckpoint& checkpoint);

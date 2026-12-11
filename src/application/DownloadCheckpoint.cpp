@@ -156,6 +156,7 @@ bool validDownloadCheckpoint(const DownloadCheckpoint& checkpoint) {
     if (checkpoint.jobs.size() > download_checkpoint_max_jobs ||
         checkpoint.receipts.size() > download_checkpoint_max_receipts ||
         checkpoint.archived_receipts.size() > download_checkpoint_max_archived_receipts ||
+        checkpoint.released_job_ids.size() > download_checkpoint_max_released_job_ids ||
         checkpoint.resumable_jobs.size() > checkpoint.jobs.size())
         return false;
     std::size_t retained_bytes = 0;
@@ -228,14 +229,15 @@ bool validDownloadCheckpoint(const DownloadCheckpoint& checkpoint) {
             return false;
         original_bytes += receipt.retained_request_bytes;
     }
-    for (const auto& receipt : checkpoint.archived_receipts) {
-        if (!retainReceiptIdentity(receipt))
+    const auto retainPastJobs = [&](const std::vector<std::string>& ids) {
+        return std::ranges::all_of(
+            ids, [&](const std::string& id) { return asciiId(id) && job_ids.insert(id).second && retain(id.size()); });
+    };
+    for (const auto& receipt : checkpoint.archived_receipts)
+        if (!retainReceiptIdentity(receipt) || !retainPastJobs(receipt.job_ids))
             return false;
-        for (const auto& id : receipt.job_ids) {
-            if (!asciiId(id) || !job_ids.insert(id).second || !retain(id.size()))
-                return false;
-        }
-    }
+    if (!retainPastJobs(checkpoint.released_job_ids))
+        return false;
     return job_index == checkpoint.jobs.size() && sources.empty();
 }
 } // namespace music_player::m0
