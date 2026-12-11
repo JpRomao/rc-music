@@ -151,11 +151,14 @@ class DownloadApplicationBinding final : public QObject {
     void importConsentChanged();
     void archiveConsentChanged();
     void downloadDirectoryChanged();
+    // A retry was saved as a new job for the same source.
+    void downloadRetried(const QString& old_job_id, const QString& new_job_id);
 
   private:
     [[nodiscard]] bool inspectDownloadDirectory(QString directory, bool open);
     [[nodiscard]] bool requestClosure();
     void beginShutdown();
+    void announceSavedRetries();
     void shutdownReview();
     void pollReview();
     void failReview();

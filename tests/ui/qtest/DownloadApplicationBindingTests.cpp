@@ -501,6 +501,26 @@ class DownloadApplicationBindingTests final : public QObject {
         QCOMPARE(h.execution.items.back(), input().items.front());
         QCOMPARE(h.service.snapshot().front(), original_failure);
     }
+    void aSavedRetryNamesTheOldAndTheNewJob() {
+        Harness h;
+        QVERIFY(h.ready());
+        QSignalSpy retried(&h.binding, &DownloadApplicationBinding::downloadRetried);
+        QCOMPARE(h.controller.begin(input()).state, DownloadAdmissionState::Pending);
+        h.io.saved();
+        h.binding.poll();
+        h.execution.update = {
+            .job_id = "fresh-1", .state = DownloadExecutionState::Failed, .error = DownloadFailure::Network};
+        h.binding.poll();
+        QVERIFY(h.binding.retryDownload(QStringLiteral("fresh-1")));
+        h.binding.poll();
+        QCOMPARE(retried.count(), 0);
+        h.io.saved();
+        h.binding.poll();
+        QCOMPARE(retried.count(), 1);
+        QCOMPARE(retried.front(), (QVariantList{QStringLiteral("fresh-1"), QStringLiteral("fresh-2")}));
+        h.binding.poll();
+        QCOMPARE(retried.count(), 1);
+    }
     void retryProjectionWithdrawsWhenItsNotificationRequestsExit() {
         Harness h;
         QVERIFY(h.ready());

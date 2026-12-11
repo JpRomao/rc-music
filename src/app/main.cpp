@@ -60,6 +60,7 @@
 #include "presentation/ArtworkImageProvider.hpp"
 #include "presentation/LibraryArtworkIndex.hpp"
 #include "presentation/LibraryArtworkProvider.hpp"
+#include "presentation/DownloadPlaylists.hpp"
 #include "presentation/LibraryBinding.hpp"
 #include "presentation/LifecycleText.hpp"
 #include "presentation/ListeningRoomBinding.hpp"
@@ -543,6 +544,8 @@ int main(int argc, char* argv[]) {
         music_player::m0::AudioFileLocator* const playlist_locator = nullptr;
 #endif
         std::unique_ptr<music_player::m0::PlaylistsBinding> playlists_binding;
+        // The playlist chosen for each download; dies before the playlists it fills.
+        std::unique_ptr<music_player::m0::DownloadPlaylists> download_playlists;
         std::unique_ptr<music_player::m0::LibraryBinding> library_binding;
         std::unique_ptr<music_player::m0::ProfileBinding> profile_binding;
         bool library_queue_seeded{}, library_playlists_seeded{}, library_downloads_reconciled{};
@@ -703,6 +706,11 @@ int main(int argc, char* argv[]) {
         // ADR-0019: dies before the downloads owner whose YouTube admission it
         // borrows, and after the QML roots that show it.
         music_player::m0::OnlineSearchBinding online_search_binding;
+        QObject::connect(&online_search_binding, &music_player::m0::OnlineSearchBinding::downloadAccepted,
+                         &online_search_binding, [&](const QString& job_id, const QString& playlist_id) {
+                             if (download_playlists)
+                                 download_playlists->choose(job_id, playlist_id);
+                         });
         const auto compose_player_downloads = [&](music_player::m0::WindowsPlayerDownloadProfile profile) {
             // The search and the lookup of pasted links use the same verified
             // runtime as YouTube downloads.
@@ -727,6 +735,13 @@ int main(int argc, char* argv[]) {
                 qInfo("The configured download profile is unavailable");
             else if (online_search)
                 online_search_binding.setBackend(std::move(online_search), &player_downloads->youtubeSubmission());
+            if (player_downloads)
+                QObject::connect(player_downloads->binding(),
+                                 &music_player::m0::DownloadApplicationBinding::downloadRetried,
+                                 &online_search_binding, [&](const QString& old_job, const QString& new_job) {
+                                     if (download_playlists)
+                                         download_playlists->moveChoice(old_job, new_job);
+                                 });
         };
         // Both the timer's callbacks and the QML roots die before the retained
         // owner; presenter/session/lyrics dependencies outlive all of them.
@@ -846,6 +861,11 @@ int main(int argc, char* argv[]) {
             playlist_locator);
         // Play now (a playlist or one of its tracks): the files enter right after the current track and start.
         playlists_binding->setQueuePlayer([&presenter](auto paths) { return presenter.playSourcesNow(paths); });
+        download_playlists =
+            std::make_unique<music_player::m0::DownloadPlaylists>(*playlists_binding, playlists_config_root);
+        // A download that finished before its playlist was saved is delivered again from its session receipt.
+        for (const auto& receipt : presenter.downloadImportReceipts())
+            download_playlists->downloaded(QString::fromStdString(receipt.job_id), receipt.source_path);
         static_cast<void>(playlists_binding->retryLoad());
         // Listening room: profile.json and avatars/ live next to the playlists; loading never writes.
         profile_binding = std::make_unique<music_player::m0::ProfileBinding>(
@@ -861,6 +881,8 @@ int main(int argc, char* argv[]) {
         presenter.setDownloadAdmissionObserver([&](const std::filesystem::path& path, const std::string* job_id) {
             if (library_binding)
                 library_binding->admitDownload(path, job_id ? *job_id : std::string{});
+            if (download_playlists && job_id)
+                download_playlists->downloaded(QString::fromStdString(*job_id), path);
         });
         // First use only (the binding ignores seeds once library.json exists):
         // adopt the references already in the queue and in the playlists, once each.

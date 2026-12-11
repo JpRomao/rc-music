@@ -153,6 +153,8 @@ struct DownloadApplicationBinding::Impl {
     bool execution_stopped{false};
     bool explicit_loss_accepted{false};
     bool poll_failed{false};
+    // Retries not saved yet: the job that failed and the request that replaces it.
+    std::vector<std::pair<std::string, std::string>> unsaved_retries{};
     std::uint64_t review_operation_id{0};
     std::optional<ReviewOperation> review_operation{};
     bool review_shutdown_requested{false};
@@ -1205,6 +1207,22 @@ void DownloadApplicationBinding::poll() {
         if (guard)
             impl_->operating = false;
     }
+    if (guard)
+        announceSavedRetries();
+}
+void DownloadApplicationBinding::announceSavedRetries() {
+    std::vector<std::pair<QString, QString>> saved;
+    std::erase_if(impl_->unsaved_retries, [&](const auto& retry) {
+        const auto result = impl_->controller.poll(retry.second);
+        if (!result || result->error != DownloadSubmissionError::None || result->job_ids.empty())
+            return false;
+        saved.emplace_back(QString::fromStdString(retry.first), QString::fromStdString(result->job_ids.front()));
+        return true;
+    });
+    const QPointer<DownloadApplicationBinding> guard{this};
+    for (const auto& [old_job, new_job] : saved)
+        if (guard)
+            emit downloadRetried(old_job, new_job);
 }
 
 ExitPreparationState DownloadApplicationBinding::pollExitPreparation() {
@@ -1266,12 +1284,15 @@ bool DownloadApplicationBinding::retryDownload(const QString& job_id) {
             impl_->discard_consent || impl_->import_consent)
             return false;
         const QPointer<DownloadApplicationBinding> guard{this};
-        const auto result = impl_->controller.retryDownload(
-            job_id.toStdString(), QUuid::createUuid().toString(QUuid::WithoutBraces).toStdString());
+        auto request_id = QUuid::createUuid().toString(QUuid::WithoutBraces).toStdString();
+        const auto result = impl_->controller.retryDownload(job_id.toStdString(), request_id);
         if (!guard)
             return false;
+        const bool pending = result.state == DownloadAdmissionState::Pending;
+        if (pending)
+            impl_->unsaved_retries.emplace_back(job_id.toStdString(), std::move(request_id));
         impl_->model.refresh();
-        return result.state == DownloadAdmissionState::Pending;
+        return pending;
     });
 }
 QString DownloadApplicationBinding::downloadInformation(const QString& job_id) const {
