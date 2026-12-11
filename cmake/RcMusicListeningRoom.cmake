@@ -37,6 +37,10 @@ target_include_directories(rc_music_listening_room PUBLIC
 target_link_libraries(rc_music_listening_room
     PUBLIC rc_music_contracts Qt6::Core
     PRIVATE LibDataChannel::LibDataChannel rc_music_room_protocol bcrypt ncrypt crypt32 winhttp)
+# Drops __declspec(dllimport) from the rtc headers. With it MSVC also imports std::vector<std::byte>, the base of an
+# exported rtc class, and the DLL's copy collides (LNK2005) with the downloads that use the same vector. The calls
+# still reach datachannel.dll, through the import library.
+target_compile_definitions(rc_music_listening_room PRIVATE RTC_STATIC)
 rc_music_configure_cpp(rc_music_listening_room)
 set_target_properties(rc_music_listening_room PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 
