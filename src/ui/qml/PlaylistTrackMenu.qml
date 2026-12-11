@@ -3,9 +3,10 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import MusicPlayer.M0
 
-// The menu of a track of a playlist, in the order of the spec: play now and add to the queue, then move up, move down
-// and locate, and, apart, the removal. It acts on one occurrence (entryId): the same file twice is two entries. Every
-// item checks its own state before it asks, and the page checks that the entry is still in the open playlist.
+// The menu of a track of a playlist, in the order of the spec: play now, add to the queue and edit the information, then
+// move up, move down and locate, and, apart, the removal. It acts on one occurrence (entryId): the same file twice is two
+// entries. Every item checks its own state before it asks, and the page checks that the entry is still in the open
+// playlist.
 AuroraMenu {
     id: root
 
@@ -25,6 +26,9 @@ AuroraMenu {
     property bool openingEnabled: true
     // A guest of a listening room: the queue is the host's, so the actions on it wait.
     property bool roomGuest: false
+    // What edits the information of a song, and the file to edit.
+    property var songEdit: null
+    property string filePath
     // The menu still names an entry of the open playlist; the page clears entryId when the entry leaves.
     readonly property bool targetValid: entryId.length > 0
 
@@ -81,6 +85,14 @@ AuroraMenu {
             if (enabled)
                 root.enqueueRequested();
         }
+    }
+    SongEditMenuItem {
+        contract: root.contract
+        controlId: root.controlId + "-menu-edit"
+        songEdit: root.songEdit
+        path: root.filePath
+        available: root.available
+        targetValid: root.targetValid
     }
     AuroraMenuSeparator {
         objectName: root.controlId + "-menu-separator-play"

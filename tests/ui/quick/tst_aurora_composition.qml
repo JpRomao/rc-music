@@ -788,7 +788,7 @@ TestCase {
         const names = [];
         for (let index = 0; index < menu.count; ++index)
             names.push(menu.itemAt(index).objectName);
-        compare(names.filter(name => name.length > 0), ["home-library-menu-play", "home-library-menu-enqueue", "home-library-menu-playlists", "home-library-menu-locate", "home-library-menu-remove"]);
+        compare(names.filter(name => name.length > 0), ["home-library-menu-play", "home-library-menu-enqueue", "home-library-menu-playlists", "home-library-menu-edit", "home-library-menu-locate", "home-library-menu-remove"]);
         compare(findChild(shell, "home-library-menu-play").text, "Tocar agora");
         compare(menu.title, card.title);
         // An open menu, and below it each dialog, silences the window shortcuts and gives them back on close.

@@ -20,6 +20,7 @@ PageSurface {
     required property ShellUiContract contract
     property var library: null
     property var playlists: null
+    property var songEdit: null
     // The narrow window: a title-only header, no columns header, no album column and rows of 52.
     property bool compact: false
     // Whether the player is playing now: the wave and the badge of the current track need it.
@@ -558,6 +559,7 @@ PageSurface {
         controlId: "library"
         library: root.library
         playlists: root.playlists
+        songEdit: root.songEdit
         openingEnabled: root.openingEnabled
         onNoticeRequested: (text, problem, offerQueue) => {
             root.showStatus = false;

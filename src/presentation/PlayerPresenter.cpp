@@ -2211,7 +2211,7 @@ bool PlayerPresenter::markRoomPrivacyNoticeShown() {
 bool PlayerPresenter::roomHoldsPosition() const {
     return room_session_gate_.hold_position && room_session_gate_.hold_position();
 }
-QString PlayerPresenter::queuedLyricsSource(const QString& occurrence_id) const {
+QString PlayerPresenter::queuedFilePath(const QString& occurrence_id) const {
     if (uses_frozen_fixture_ || exiting_)
         return {};
     const auto index = localOccurrenceIndex(occurrence_id);

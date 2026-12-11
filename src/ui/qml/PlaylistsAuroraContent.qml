@@ -798,6 +798,7 @@ Item {
         canPlay: root.panel.canPlay
         openingEnabled: root.panel.openingEnabled
         roomGuest: root.panel.roomGuest
+        songEdit: root.panel.songEdit
         onPlayRequested: root.panel.playEntry(root.trackMenuRow)
         onEnqueueRequested: root.panel.enqueueEntryAt(root.trackMenuRow)
         onMoveRequested: offset => root.panel.moveEntry(trackMenu.entryId, offset)
@@ -955,6 +956,7 @@ Item {
         trackMenu.entryId = entry.entryId;
         trackMenu.title = entry.title;
         trackMenu.available = entry.available;
+        trackMenu.filePath = entry.path;
         trackMenu.openFrom(row, entryList, row.width - trackMenu.implicitWidth, row.height, keyboard);
     }
     // The track menu closes when its entry leaves the open playlist.

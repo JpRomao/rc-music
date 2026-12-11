@@ -85,7 +85,17 @@ Na janela principal, esses atalhos funcionam também com foco em botões, slider
 
 Título, artista, álbum, número da faixa, ano e capa aparecem quando disponíveis. Sem título válido, o player usa o nome do arquivo; campos desconhecidos mostram **Não informado**. Tags ou capas ausentes, inválidas ou grandes demais não significam necessariamente falha de reprodução.
 
-Abra **Detalhes da faixa** para ver nome, caminho, tamanho, data de modificação em UTC e propriedades conhecidas de áudio, como contêiner, codec, bitrate, taxa de amostragem, canais e profundidade de bits. No topo da janela ficam a capa, o título (ou o nome do arquivo) e o artista · álbum; abaixo, os cartões **Faixa** e **Áudio** lado a lado (um sobre o outro numa janela estreita) e, embaixo, **Arquivo** e **Diagnóstico**. O caminho completo fica num campo só de leitura, que você pode selecionar e copiar com o teclado. **Mostrar diagnóstico** explica problemas de leitura e apresentação. **Copiar caminho** e **Copiar diagnóstico** copiam apenas após sua ação e confirmam na tela, logo abaixo, com **Caminho copiado.** ou **Diagnóstico copiado.**; a confirmação some ao fechar os detalhes ou ao trocar de faixa, e **Diagnóstico copiado.** some também ao recolher o diagnóstico ou quando ele muda. Revise o conteúdo antes de compartilhá-lo. O app não oferece edição de tags ou capa.
+Abra **Detalhes da faixa** para ver nome, caminho, tamanho, data de modificação em UTC e propriedades conhecidas de áudio, como contêiner, codec, bitrate, taxa de amostragem, canais e profundidade de bits. No topo da janela ficam a capa, o título (ou o nome do arquivo) e o artista · álbum; abaixo, os cartões **Faixa** e **Áudio** lado a lado (um sobre o outro numa janela estreita) e, embaixo, **Arquivo** e **Diagnóstico**. O caminho completo fica num campo só de leitura, que você pode selecionar e copiar com o teclado. **Mostrar diagnóstico** explica problemas de leitura e apresentação. **Copiar caminho** e **Copiar diagnóstico** copiam apenas após sua ação e confirmam na tela, logo abaixo, com **Caminho copiado.** ou **Diagnóstico copiado.**; a confirmação some ao fechar os detalhes ou ao trocar de faixa, e **Diagnóstico copiado.** some também ao recolher o diagnóstico ou quando ele muda. Revise o conteúdo antes de compartilhá-lo.
+
+### Editar informações
+
+Para corrigir o nome, o artista, o álbum, o ano ou o número da faixa, escolha **Editar informações…** no menu ⋯ (ou no botão direito) de uma música da biblioteca, da fila, de uma playlist ou da **Atividade**, ou no cartão **Faixa** dos detalhes. Escreva e use **Salvar** ou `Enter`; `Esc` e **Cancelar** deixam tudo como estava. Um campo apagado fica sem informação. O nome do arquivo não muda.
+
+- **Música já baixada ou no computador:** a mudança é gravada no próprio MP3 e aparece também em outros players. O RC Music grava e confere uma cópia antes de trocar o arquivo.
+- **Música baixando:** o download segue, e a mudança vale quando o MP3 fica pronto, mesmo que o RC Music seja fechado antes.
+- **Música tocando:** o nome novo aparece na hora, e o arquivo é gravado quando a música sai do player. Durante o **Ouvir junto**, as gravações esperam a sala acabar.
+
+Só arquivos MP3 podem ser editados; nos outros, o item do menu diz o motivo. A capa não muda. Se o arquivo estiver protegido contra gravação, um aviso diz qual música ficou como estava.
 
 ## Perfil
 
@@ -146,7 +156,7 @@ Após instalar o candidato com a opção escolhida, abra `brave://extensions`, `
 
 ## Atividade
 
-Quando o componente de downloads está ativo, abra **Atividade** na barra lateral para acompanhar pedidos, progresso e histórico. Cada download aparece num cartão com o estado, o progresso e uma só ação: **Cancelar** enquanto ainda dá para cancelar, **Tentar novamente** depois de uma falha, **Adicionar à fila** quando o MP3 já está pronto mas não entrou na fila, ou **Verificar arquivos** num download interrompido. **Mais ações** (⋯) reúne **Informações do download**, para ler e copiar os detalhes, e as outras ações que valem para aquele download.
+Quando o componente de downloads está ativo, abra **Atividade** na barra lateral para acompanhar pedidos, progresso e histórico. Cada download aparece num cartão com o estado, o progresso e uma só ação: **Cancelar** enquanto ainda dá para cancelar, **Tentar novamente** depois de uma falha, **Adicionar à fila** quando o MP3 já está pronto mas não entrou na fila, ou **Verificar arquivos** num download interrompido. **Mais ações** (⋯) reúne **Informações do download**, para ler e copiar os detalhes, **Editar informações…**, para mudar o nome, o artista e o álbum da música mesmo durante o download, e as outras ações que valem para aquele download.
 
 Com o teclado, a lista de downloads é uma parada do **Tab**. As **setas** escolhem o download, e **Home/End** vão ao primeiro ou ao último. **Tab** alcança a ação do cartão escolhido e depois o ⋯ dele. A tecla **Menu** ou **Shift+F10** abre o menu do download escolhido.
 

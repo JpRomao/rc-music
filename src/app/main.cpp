@@ -86,6 +86,9 @@
 #include "presentation/ShellAppearanceBinding.hpp"
 #include "presentation/ShellPlatformBinding.hpp"
 #include "presentation/ShellUiContract.hpp"
+#ifdef M0_QT_COMBINED_AUDIO
+#include "presentation/SongEditBinding.hpp"
+#endif
 #ifdef Q_OS_WIN
 #include "presentation/ShellDiagnosticBinding.hpp"
 #include "presentation/SystemMediaControlsBinding.hpp"
@@ -95,6 +98,7 @@
 #ifdef M0_QT_COMBINED_AUDIO
 #include "adapters/QtAudioFileLocator.hpp"
 #include "adapters/QtAudioFilesPicker.hpp"
+#include "m0/adapters/Mp3TagWriter.hpp"
 #include "m0/adapters/QtMultimediaPlaybackBackend.hpp"
 #include "m0/adapters/SingleWorkerMetadataReader.hpp"
 #include "m0/adapters/TagLibMetadataExtractor.hpp"
@@ -550,6 +554,13 @@ int main(int argc, char* argv[]) {
         std::unique_ptr<music_player::m0::ProfileBinding> profile_binding;
         bool library_queue_seeded{}, library_playlists_seeded{}, library_downloads_reconciled{};
 #ifdef M0_QT_COMBINED_AUDIO
+        // The edited song information. It outlives the player, so the song that was playing can be written at the end.
+        music_player::m0::SongEdits song_edits(
+            config_root, std::make_shared<music_player::m0::TagLibMetadataExtractor>(), music_player::m0::writeMp3Tags);
+        const auto hold_song_edits = [&song_edits] {
+            song_edits.setHeld([](const std::filesystem::path&) { return true; });
+        };
+        hold_song_edits();
         auto artwork_cache = std::make_shared<music_player::m0::ArtworkImageCache>();
         music_player::m0::QtMultimediaPlaybackBackend backend;
 #ifdef M0_QT_SHELL_TEST_HOOKS
@@ -558,8 +569,7 @@ int main(int argc, char* argv[]) {
             std::fflush(stdout);
         }
 #endif
-        music_player::m0::SingleWorkerMetadataReader metadata_reader(
-            std::make_unique<music_player::m0::TagLibMetadataExtractor>());
+        music_player::m0::SingleWorkerMetadataReader metadata_reader(song_edits.extractor());
         music_player::m0::QtAudioFilesPicker audio_files_picker(contract.openAudioText(), localAudioDialogFilter());
         // Synchronous constructors remain a deterministic test seam; production binds the async port below.
         PlayerPresenter::AudioFilePicker audio_file_picker = [] { return std::vector<std::filesystem::path>{}; };
@@ -703,6 +713,21 @@ int main(int argc, char* argv[]) {
         // after the QML roots die. The legacy test composition owns its own
         // exit hook, so it can never coexist with this optional bootstrap.
         std::unique_ptr<music_player::m0::WindowsPlayerDownloads> player_downloads;
+#endif
+#ifdef M0_QT_COMBINED_AUDIO
+        music_player::m0::SongEditBinding song_edit_binding(song_edits);
+#endif
+#ifdef RC_MUSIC_PLAYER_DOWNLOADS_CONFIGURED
+        song_edit_binding.setDownloads([&player_downloads] {
+            return player_downloads ? player_downloads->binding()->songs()
+                                    : std::vector<music_player::m0::DownloadSong>{};
+        });
+        const auto show_edited_download_names = [&] {
+            if (player_downloads)
+                player_downloads->binding()->setSongTitles(song_edits.downloadTitles());
+        };
+        QObject::connect(&song_edits, &music_player::m0::SongEdits::downloadsChanged, &song_edit_binding,
+                         show_edited_download_names);
         // ADR-0019: dies before the downloads owner whose YouTube admission it
         // borrows, and after the QML roots that show it.
         music_player::m0::OnlineSearchBinding online_search_binding;
@@ -741,7 +766,17 @@ int main(int argc, char* argv[]) {
                                  [&](const QString& old_job, const QString& new_job) {
                                      if (download_playlists)
                                          download_playlists->moveChoice(old_job, new_job);
+                                     song_edits.copyDownload(old_job, new_job);
                                  });
+            // An edit waits for its download, and the list shows the names people gave.
+            if (player_downloads) {
+                const auto* const jobs = player_downloads->binding()->jobsModel();
+                QObject::connect(jobs, &QAbstractItemModel::dataChanged, &song_edit_binding,
+                                 [&song_edit_binding] { song_edit_binding.refreshDownloads(); });
+                QObject::connect(jobs, &QAbstractItemModel::rowsInserted, &song_edit_binding,
+                                 [&song_edit_binding] { song_edit_binding.refreshDownloads(); });
+                show_edited_download_names();
+            }
             // A music file deleted with its download leaves everything that points to it.
             if (player_downloads)
                 QObject::connect(player_downloads->binding(),
@@ -893,6 +928,11 @@ int main(int argc, char* argv[]) {
                 library_binding->admit(paths);
         });
         presenter.setDownloadAdmissionObserver([&](const std::filesystem::path& path, const std::string* job_id) {
+#ifdef M0_QT_COMBINED_AUDIO
+            // First, so that the library already reads the name the person gave.
+            if (job_id)
+                song_edits.downloaded(QString::fromStdString(*job_id), path);
+#endif
             if (library_binding)
                 library_binding->admitDownload(path, job_id ? *job_id : std::string{});
             if (download_playlists && job_id)
@@ -933,7 +973,7 @@ int main(int argc, char* argv[]) {
                          &music_player::m0::LibraryBinding::beginShutdown);
 #ifdef M0_QT_COMBINED_AUDIO
         // Tags and availability are read in the background, one bounded batch at a time.
-        const auto library_extractor = std::make_shared<music_player::m0::TagLibMetadataExtractor>();
+        const std::shared_ptr<const music_player::m0::MetadataExtractor> library_extractor = song_edits.extractor();
         library_binding->setMetadataExtractor(library_extractor);
         // Covers: embedded art read on demand for the Covers view, kept in memory.
         const auto library_artwork = std::make_shared<music_player::m0::LibraryArtworkIndex>();
@@ -947,6 +987,27 @@ int main(int argc, char* argv[]) {
         presenter.setQueueArtwork([queue_artwork](auto entries) { queue_artwork->replace(std::move(entries)); },
                                   music_player::m0::LibraryArtworkProvider::queueSourceBase());
         library_binding->setFileLocator(&library_audio_locator);
+        // The queue names its songs like the library does.
+        presenter.setQueueNames([&library_binding](const std::filesystem::path& path)
+                                    -> std::optional<music_player::m0::LocalQueueListModel::SongNames> {
+            const auto record = library_binding->readRecord(path);
+            if (!record)
+                return std::nullopt;
+            return music_player::m0::LocalQueueListModel::SongNames{
+                record->title.empty() ? QString::fromStdU16String(path.stem().u16string())
+                                      : QString::fromStdString(record->title),
+                QString::fromStdString(record->artist), QString::fromStdString(record->album)};
+        });
+        QObject::connect(library_binding.get(), &music_player::m0::LibraryBinding::changed, &presenter,
+                         [&presenter] { presenter.refreshQueueNames(); });
+        QObject::connect(&song_edits, &music_player::m0::SongEdits::songChanged, &presenter,
+                         [&presenter, &library_binding](const QString& text) {
+                             const std::filesystem::path path{text.toStdU16String()};
+                             library_binding->refreshSources({path});
+                             if (const auto current = presenter.currentLocalSource();
+                                 current && music_player::m0::SongEdits::sameSong(*current, path))
+                                 presenter.refreshTrackInformation();
+                         });
 #endif
         library_binding->setPlaylistAppender([&](const QString& playlist_id, auto paths) {
             return playlists_binding && playlists_binding->appendToPlaylist(playlist_id, std::move(paths));
@@ -981,11 +1042,11 @@ int main(int argc, char* argv[]) {
         QObject::connect(&application, &QCoreApplication::aboutToQuit, playlists_binding.get(),
                          &music_player::m0::PlaylistsBinding::beginShutdown);
 #ifdef M0_QT_COMBINED_AUDIO
-        lyrics_binding.setQueuedLyricsMetadataExtractor(std::make_shared<music_player::m0::TagLibMetadataExtractor>());
+        lyrics_binding.setQueuedLyricsMetadataExtractor(song_edits.extractor());
 #endif
         lyrics_binding.setQueueLyricsSource(
             [guarded_presenter = QPointer<PlayerPresenter>{&presenter}](const QString& occurrence_id) {
-                return guarded_presenter ? guarded_presenter->queuedLyricsSource(occurrence_id) : QString{};
+                return guarded_presenter ? guarded_presenter->queuedFilePath(occurrence_id) : QString{};
             });
         auto* const lyrics_queue = presenter.queueModelObject();
         auto refresh_lyrics_target = [&lyrics_binding] { lyrics_binding.refreshQueuedLyricsTarget(); };
@@ -1026,8 +1087,7 @@ int main(int argc, char* argv[]) {
         music_player::m0::ListeningRoomBindingDependencies room_dependencies;
 #if defined(RC_MUSIC_LISTENING_ROOM_AVAILABLE) && defined(M0_QT_COMBINED_AUDIO)
         // Its own extractor: the catalog reads tags on its worker, the library on another.
-        music_player::m0::QtRoomTrackCatalog room_catalog(std::make_shared<music_player::m0::TagLibMetadataExtractor>(),
-                                                          lyrics_variants_store);
+        music_player::m0::QtRoomTrackCatalog room_catalog(song_edits.extractor(), lyrics_variants_store);
         QObject* room_network_context = nullptr;
         room_dependencies.signaling_origin = QStringLiteral(RC_MUSIC_ROOM_SIGNALING_ORIGIN);
         room_dependencies.catalog = &room_catalog;
@@ -1158,6 +1218,30 @@ int main(int argc, char* argv[]) {
              // the queue or loads over the room.
              .blocks_local_sources = [&room_binding] { return room_binding.holdsLocalSession(); }});
         const auto unhook_room = qScopeGuard([&presenter] { presenter.setRoomSessionGate({}); });
+#ifdef M0_QT_COMBINED_AUDIO
+        // A file changes only when nothing uses it: not the player, not a room (it sends these very bytes), not a
+        // download whose import is not confirmed. Closing lets go of them in the end.
+        song_edits.setHeld([&](const std::filesystem::path& path) {
+            const auto current = presenter.currentLocalSource();
+            return room_binding.role() != music_player::m0::ListeningRoomBinding::NoRole ||
+                   room_binding.holdsLocalSession() ||
+                   (current && music_player::m0::SongEdits::sameSong(*current, path)) ||
+                   song_edit_binding.importing(path);
+        });
+        const auto release_song_edits = qScopeGuard(hold_song_edits);
+        const auto resume_song_edits = [&, last = presenter.currentLocalSource()]() mutable {
+            // The presenter reports every change of position.
+            if (auto current = presenter.currentLocalSource(); current != last) {
+                last = std::move(current);
+                song_edits.resume();
+            }
+        };
+        QObject::connect(&presenter, &PlayerPresenter::stateChanged, &room_binding, resume_song_edits);
+        QObject::connect(&presenter, &PlayerPresenter::playbackChanged, &room_binding, resume_song_edits);
+        QObject::connect(&room_binding, &music_player::m0::ListeningRoomBinding::changed, &room_binding,
+                         [&song_edits] { song_edits.resume(); });
+        song_edits.resume();
+#endif
         QObject::connect(playlists_binding.get(), &music_player::m0::PlaylistsBinding::changed, &room_binding,
                          [&room_binding] { room_binding.playlistsChanged(); });
         QVariantMap initial_properties{{QStringLiteral("uiContract"), QVariant::fromValue(&contract)},
@@ -1168,6 +1252,9 @@ int main(int argc, char* argv[]) {
                                        {QStringLiteral("profile"), QVariant::fromValue(profile_binding.get())},
                                        {QStringLiteral("room"), QVariant::fromValue(&room_binding)},
                                        {QStringLiteral("startupReady"), false}};
+#ifdef M0_QT_COMBINED_AUDIO
+        initial_properties.insert(QStringLiteral("songEdit"), QVariant::fromValue(&song_edit_binding));
+#endif
 #ifdef RC_MUSIC_EMBEDDED_BROWSER_AVAILABLE
         initial_properties.insert(QStringLiteral("embeddedBrowser"), QVariant::fromValue(&embedded_browser));
 #endif

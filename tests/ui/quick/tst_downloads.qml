@@ -41,6 +41,7 @@ TestCase {
             "canImportRecovered": false,
             "canReleaseValidation": false,
             "canRemove": false,
+            "canEditSong": false,
             "reviewText": "",
             "reviewBusy": false,
             "validationText": "",
@@ -1816,6 +1817,39 @@ TestCase {
         clickVisible(findChild(shell, "downloads-remove-confirm"));
         compare(downloads.removals, ["done:false"]);
         verify(!findChild(shell, "downloads-selection").visible);
+    }
+    QtObject {
+        id: songEditor
+        property var edited: []
+        property string problem: ""
+        signal opened
+        function editDownload(jobId) {
+            edited = edited.concat([jobId]);
+        }
+    }
+    function test_cardMenuEditsTheInformationOfTheSong() {
+        songEditor.edited = [];
+        addJob("failed", "failed", "Falhou", false, false, false, 0);
+        addJob("active", "downloading", "Baixando", true, false, false, 0.5);
+        jobs.setProperty(1, "canEditSong", true);
+        openDownloads();
+        openCardMenu(rowAt(1));
+        compare(shownCardMenuEntries(), ["information"], "there is nothing to edit with");
+        keyClick(Qt.Key_Escape);
+        tryCompare(cardMenu(), "visible", false);
+        shell.songEdit = songEditor;
+        openCardMenu(rowAt(0));
+        compare(shownCardMenuEntries(), ["information"], "this one leaves no song");
+        keyClick(Qt.Key_Escape);
+        tryCompare(cardMenu(), "visible", false);
+        openCardMenu(rowAt(1));
+        compare(shownCardMenuEntries(), ["information", "edit"]);
+        compare(menuEntry("edit").text, "Editar informações…");
+        compare(menuEntry("edit").iconName, "pencil");
+        mouseClick(menuEntry("edit"));
+        tryCompare(cardMenu(), "visible", false);
+        tryCompare(songEditor, "edited", ["active"]);
+        tryCompare(shell, "activeFocusItem", rowAt(1));
     }
     function test_cardMenuHasNoRemovalWithoutItsBinding() {
         downloads = createTemporaryObject(plainBindingComponent, testCase);

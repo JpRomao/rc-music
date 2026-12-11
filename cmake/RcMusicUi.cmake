@@ -182,6 +182,9 @@ function(rc_music_add_ui target support qml_output)
             LibraryTrackMenu.qml
             LibraryTrackActions.qml
             PlaylistNameDialog.qml
+            SongEditDialog.qml
+            SongEditMenuItem.qml
+            SongEditText.qml
             PlaylistMosaic.qml
             PlaylistEntryRow.qml
             LibraryPanel.qml
@@ -320,6 +323,7 @@ function(rc_music_add_ui target support qml_output)
         rc_music_lyrics
         rc_music_playlists
         rc_music_library
+        rc_music_song_edits
         rc_music_online_search
         rc_music_library_artwork
     )

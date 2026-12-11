@@ -3,8 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import MusicPlayer.M0
 
-// The menu of a queue occurrence: play now, lyric versions, retry and locate (only for a track that does not play),
-// move and remove. The owner binds the target (`occurrenceId`, its live row and state) and the actions.
+// The menu of a queue occurrence: play now, lyric versions, edit the information, retry and locate (only for a track that
+// does not play), move and remove. The owner binds the target (`occurrenceId`, its live row and state) and the actions.
 AuroraMenu {
     id: root
 
@@ -22,6 +22,8 @@ AuroraMenu {
     property bool lyricsShown: false
     property bool lyricsEnabled: false
     property bool editEnabled: false
+    // What edits the information of a song.
+    property var songEdit: null
 
     // The single rule for a track that does not play: relocated, and whether it may be retried now.
     function isRelocated(trackAvailable, trackErrorCode) {
@@ -78,6 +80,14 @@ AuroraMenu {
             if (lyricsItem.enabled)
                 root.lyricsRequested();
         }
+    }
+    SongEditMenuItem {
+        contract: root.contract
+        controlId: root.controlId + "-menu-edit"
+        songEdit: root.songEdit
+        path: root.songEdit !== null && root.available ? root.presenter.queuedFilePath(root.occurrenceId) : ""
+        available: root.available
+        targetValid: root.targetValid
     }
     AuroraMenuItem {
         id: retryItem

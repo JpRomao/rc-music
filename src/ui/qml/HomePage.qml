@@ -12,6 +12,7 @@ ColumnLayout {
     required property ErrorText labels
     property var library: null
     property var playlists: null
+    property var songEdit: null
     property bool compact: false
     property bool lyricsAvailable: false
     property bool openingEnabled: true
@@ -357,6 +358,7 @@ ColumnLayout {
             controlId: "home-library"
             library: root.library
             playlists: root.playlists
+            songEdit: root.songEdit
             openingEnabled: root.openingEnabled
             onNoticeRequested: (text, problem, offerQueue) => {
                 root.libraryStatusShown = false;
@@ -394,6 +396,7 @@ ColumnLayout {
         lyricsShown: root.lyricVariantActionSupported
         lyricsEnabled: root.lyricVariantActionAvailable && root.openingEnabled && !root.presenter.usesFrozenFixture
         editEnabled: !root.presenter.exiting && !root.presenter.usesFrozenFixture
+        songEdit: root.songEdit
         // A card that leaves the queue takes its menu with it.
         onTargetValidChanged: {
             if (!targetValid && visible)

@@ -80,6 +80,9 @@ TestCase {
             enqueued = enqueued.concat([id]);
             return true;
         }
+        function recordPath(id) {
+            return "C:/Music/" + testCase.source.find(entry => entry.recordId === id).fileName;
+        }
         function playNow(id) {
             played = played.concat([id]);
             return playResult;
@@ -487,7 +490,7 @@ TestCase {
         const names = [];
         for (let i = 0; i < menu.count; ++i)
             names.push(menu.itemAt(i).objectName);
-        compare(names.filter(name => name.length > 0), ["library-menu-play", "library-menu-enqueue", "library-menu-playlists", "library-menu-locate", "library-menu-remove"]);
+        compare(names.filter(name => name.length > 0), ["library-menu-play", "library-menu-enqueue", "library-menu-playlists", "library-menu-edit", "library-menu-locate", "library-menu-remove"]);
         const play = menu.itemAt(0);
         compare(play.text, "Tocar agora");
         compare(play.shortcutText, "Enter");
@@ -529,6 +532,44 @@ TestCase {
         compare(locating.text, "Localizar arquivo…");
         mouseClick(locating);
         compare(catalog.located, ["4"]);
+    }
+    QtObject {
+        id: songEditor
+        property var files: []
+        property string problem: ""
+        signal opened
+        function canEdit(path) {
+            return path.endsWith(".mp3");
+        }
+        function editFile(path) {
+            files = files.concat([path]);
+        }
+    }
+    function test_menuEditsTheInformationOfAnMp3() {
+        const panel = openLibrary();
+        let menu = openRowMenu(panel, "3");
+        const entry = findChild(menu, "library-menu-edit");
+        verify(!entry.visible, "there is nothing to edit with");
+        compare(entry.height, 0);
+        menu.close();
+        tryCompare(menu, "visible", false);
+        songEditor.files = [];
+        shell.songEdit = songEditor;
+        menu = openRowMenu(panel, "3");
+        compare(entry.text, "Editar informações…");
+        verify(entry.visible && entry.enabled);
+        mouseClick(entry);
+        tryCompare(menu, "visible", false);
+        tryCompare(songEditor, "files", ["C:/Music/Canção do Mar.mp3"]);
+        // The missing file is a flac; a missing file says so first.
+        const gone = row(panel, "4");
+        mouseClick(gone, gone.width / 2, gone.height / 2, Qt.RightButton);
+        tryCompare(menu, "opened", true);
+        verify(entry.visible && !entry.enabled);
+        compare(entry.Accessible.description, "Arquivo não encontrado. Localize o arquivo para editar as informações.");
+        menu.close();
+        tryCompare(menu, "visible", false);
+        compare(songEditor.files.length, 1);
     }
     function test_menuActionsReachTheBinding() {
         const panel = openLibrary();

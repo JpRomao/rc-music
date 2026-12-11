@@ -14,6 +14,7 @@ Item {
     property string controlId
     property var library: null
     property var playlists: null
+    property var songEdit: null
     // False while a file chooser or a locate is open, or the app is leaving.
     property bool openingEnabled: true
 
@@ -63,6 +64,7 @@ Item {
         menu.recordId = recordId;
         menu.recordTitle = title;
         menu.available = available;
+        menu.filePath = songEdit !== null ? library.recordPath(recordId) : "";
         menu.openFrom(anchor, focusTarget, x, y, keyboard);
     }
     // The menu's own rule for a focus that nothing took on purpose; it holds after the card the menu hung from is gone.
@@ -117,6 +119,7 @@ Item {
         playlistsEditable: root.playlistsEditable
         playEnabled: root.openingEnabled
         canLocate: root.library !== null && root.library.canLocate
+        songEdit: root.songEdit
         onPlayRequested: root.playNow(recordId, available)
         onEnqueueRequested: root.enqueue(recordId, recordTitle)
         onPlaylistChosen: (id, name) => root.addToPlaylist(recordId, recordTitle, id, name)

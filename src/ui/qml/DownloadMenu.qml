@@ -3,9 +3,10 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import MusicPlayer.M0
 
-// The Mais ações menu of a download: the information, then the review when it is not the card's own action, the
-// validation and its release and, apart, the removal from the list or the end of the recovery. Only what applies is there. Every item checks its
-// own state before it asks; the page checks that the download is still the one the menu opened for.
+// The Mais ações menu of a download: the information, the edition of its song, then the review when it is not the card's
+// own action, the validation and its release and, apart, the removal from the list or the end of the recovery. Only what
+// applies is there. Every item checks its own state before it asks; the page checks that the download is still the one
+// the menu opened for.
 AuroraMenu {
     id: root
 
@@ -18,6 +19,9 @@ AuroraMenu {
     property bool identityCurrent: false
     // The binding can describe its downloads.
     property bool informationAvailable: false
+    // What edits the information of a song; this download leaves one.
+    property var songEdit: null
+    property bool editShown: false
     property bool reviewShown: false
     property string reviewText
     property bool reviewEnabled: false
@@ -53,6 +57,14 @@ AuroraMenu {
             if (enabled)
                 root.informationRequested();
         }
+    }
+    SongEditMenuItem {
+        contract: root.contract
+        controlId: root.controlId + "-menu-edit"
+        songEdit: root.songEdit
+        jobId: root.jobId
+        shown: root.editShown
+        targetValid: root.targetValid && root.identityCurrent
     }
     AuroraMenuItem {
         contract: root.contract

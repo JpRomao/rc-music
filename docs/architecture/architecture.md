@@ -307,6 +307,13 @@ Assinaturas finais serão escritas por TDD, mas os contratos conceituais são:
 - diferenciar ausente, inválido e não suportado;
 - não depender de playback.
 
+### Edição das informações de um MP3
+
+- `Mp3TagWriter` (adapter) grava só os campos que mudaram: copia o arquivo para um temporário na mesma pasta, altera a cópia, relê as informações, compara o áudio byte a byte com o do original e só então troca um pelo outro; qualquer falha apaga a cópia e deixa o original como estava;
+- `SongEdits` (apresentação) guarda em `song-edits.json` o que ainda não está no arquivo e as edições dos downloads da lista; grava uma música por vez, fora da thread da UI, e espera enquanto a música está aberta no player ou a sala de escuta está ativa;
+- todo leitor de metadata do app passa pelo extrator de `SongEdits`, que põe a edição pendente por cima do que está no arquivo, então o nome novo aparece sem esperar a gravação;
+- `SongEditBinding` leva à UI o que o diálogo mostra e confere os campos; a UI não grava nada por conta própria.
+
 ### `SessionStore`
 
 - carregar a última sessão válida ou o snapshot vazio default;

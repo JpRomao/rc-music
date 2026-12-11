@@ -27,6 +27,7 @@ FocusScope {
     property string lyricRequestId: ""
     property string lyricRequestTitle: ""
     property bool lyricVariantActionSupported: false
+    property var songEdit: null
     property bool lyricVariantActionAvailable: false
     readonly property bool menuTargetSelected: {
         const row = queueList.currentItem as QueueOccurrenceDelegate;
@@ -1208,6 +1209,7 @@ FocusScope {
             lyricsShown: root.lyricVariantActionSupported
             lyricsEnabled: root.lyricVariantActionAvailable && root.queueModesAvailable
             editEnabled: !root.presenter.exiting && !root.presenter.usesFrozenFixture
+            songEdit: root.songEdit
             onPlayRequested: {
                 if (root.menuTargetSelected)
                     root.playRow(queueList.currentItem, Qt.TabFocusReason);

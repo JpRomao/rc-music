@@ -43,6 +43,7 @@ PageSurface {
     readonly property bool closeWithoutSaveAvailable: downloads !== null && downloads.canCloseAfterFinalSaveFailure
     required property ShellUiContract contract
     property var downloads: null
+    property var songEdit: null
     // 0 all, 1 with errors, 2 completed, 3 queued, 4 downloading.
     property int jobFilter: 0
     // The window is narrow: the Aurora page keeps only the title and tighter spacing.

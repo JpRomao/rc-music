@@ -67,6 +67,7 @@ ItemDelegate {
     property string validationJobId: ""
 
     readonly property string jobState: model.state
+    readonly property bool canEditSong: model.canEditSong === true
     readonly property alias primaryControl: primaryButton
     readonly property alias moreControl: moreButton
     readonly property bool reviewApplies: canReviewFiles || reviewBusy

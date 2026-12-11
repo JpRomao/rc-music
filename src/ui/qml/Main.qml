@@ -13,6 +13,8 @@ ApplicationWindow {
     property var lyrics: null
     property var playlists: null
     property var library: null
+    // Edits the information of a song or of a download, from their menus and from the details.
+    property var songEdit: null
     property var onlineSearch: null
     property var profile: null
     // ADR-0022: the listening room binding; unavailable builds still show the page.
@@ -58,8 +60,10 @@ ApplicationWindow {
     // The tray notice of the mode in use: only one of the two loaders holds it.
     readonly property var windowNotice: inlinePages ? auroraWindowNoticeLoader.item : legacyWindowNoticeLoader.item
     readonly property bool windowNoticeVisible: windowNotice !== null && windowNotice.visible
+    // The dialog is made the first time it opens.
+    readonly property bool songEditOpen: songEditLoader.item !== null && songEditLoader.item.visible
     // Closing the details gives the focus back only when nothing else holds the window.
-    readonly property bool trackDetailsFocusRestoreAllowed: active && !presenter.exiting && !downloadsPanel.visible && !preferencesPanel.visible && !preferencePersistenceNotice.replacementConfirmationOpen && !windowNoticeVisible && !queuePanel.clearConfirmationOpen
+    readonly property bool trackDetailsFocusRestoreAllowed: active && !presenter.exiting && !songEditOpen && !downloadsPanel.visible && !preferencesPanel.visible && !preferencePersistenceNotice.replacementConfirmationOpen && !windowNoticeVisible && !queuePanel.clearConfirmationOpen
     readonly property string currentPage: preferencesPanel.visible ? "preferences" : (libraryPanel.visible ? "library" : (searchPanel.visible ? "search" : (roomPanel.visible ? "room" : (playlistsPanel.visible ? "playlists" : (downloadsPanel.visible ? "downloads" : (queuePageActive ? "queue" : "home"))))))
     // Aurora pages hand the focus on to the verse line, then to the player.
     readonly property Item pageExitFocusItem: lineEntryAvailable ? lyricsPanel.lineEntryItem : transport.firstControl
@@ -111,7 +115,7 @@ ApplicationWindow {
     // Everything that silences the window shortcuts, except the lyrics reader holding the focus: the Aurora
     // drawer still lets Ctrl+L swap it for the queue.
     readonly property bool windowShortcutsEnabled: windowContextFree && !lyricsPanel.readerFocused
-    readonly property bool windowContextFree: !profileSetupDialog.visible && (!playlistsPanel.visible || (inlinePages && !isInside(activeFocusItem, playlistsPanel.contentItem))) && (!libraryPanel.visible || !isInside(activeFocusItem, libraryPanel.contentItem)) && (!searchPanel.visible || !isInside(activeFocusItem, searchPanel.contentItem)) && (!roomPanel.visible || !isInside(activeFocusItem, roomPanel.contentItem)) && !libraryPanel.blockingUiOpen && !searchPanel.blockingUiOpen && !roomPanel.blockingUiOpen && !lyricsPanel.dialogOpen && (!downloadsPanel.visible || (inlinePages && !isInside(activeFocusItem, downloadsPanel.contentItem))) && !playlistsPanel.blockingUiOpen && !downloadsPanel.blockingUiOpen && !preferencesPanel.blockingUiOpen && !browserError.visible && !windowNoticeVisible && !queuePanel.clearConfirmationOpen && !queuePanel.contextMenuOpen && !homeBlockingUiOpen && !trackDetailsOpen && !preferencePersistenceNotice.replacementConfirmationOpen && openingEnabled
+    readonly property bool windowContextFree: !profileSetupDialog.visible && (!playlistsPanel.visible || (inlinePages && !isInside(activeFocusItem, playlistsPanel.contentItem))) && (!libraryPanel.visible || !isInside(activeFocusItem, libraryPanel.contentItem)) && (!searchPanel.visible || !isInside(activeFocusItem, searchPanel.contentItem)) && (!roomPanel.visible || !isInside(activeFocusItem, roomPanel.contentItem)) && !libraryPanel.blockingUiOpen && !searchPanel.blockingUiOpen && !roomPanel.blockingUiOpen && !lyricsPanel.dialogOpen && (!downloadsPanel.visible || (inlinePages && !isInside(activeFocusItem, downloadsPanel.contentItem))) && !playlistsPanel.blockingUiOpen && !downloadsPanel.blockingUiOpen && !preferencesPanel.blockingUiOpen && !browserError.visible && !windowNoticeVisible && !queuePanel.clearConfirmationOpen && !queuePanel.contextMenuOpen && !homeBlockingUiOpen && !trackDetailsOpen && !songEditOpen && !preferencePersistenceNotice.replacementConfirmationOpen && openingEnabled
     readonly property bool navigationShortcutsEnabled: windowShortcutsEnabled && (!preferencesPanel.visible || (inlinePages && !isInside(activeFocusItem, preferencesPanel.contentItem))) && transport.enabled
     readonly property bool transportShortcutsEnabled: navigationShortcutsEnabled && transport.playbackEnabled
     readonly property bool primaryKeysEnabled: windowShortcutsEnabled && (!preferencesPanel.visible || (inlinePages && !isInside(activeFocusItem, preferencesPanel.contentItem))) && !focusOwnsTextInput()
@@ -120,7 +124,7 @@ ApplicationWindow {
     readonly property bool seekShortcutsEnabled: arrowShortcutsEnabled && transportShortcutsEnabled && !transport.roomGuest && presenter.seekable && !presenter.seekPreviewActive && !presenter.seekPending
     // S10.1: a guest's transport keys send room intents; the binding refuses each one without its permission.
     readonly property bool roomKeysEnabled: room !== null && room.available && room.role === 2 && navigationShortcutsEnabled
-    readonly property bool inlinePageClosingAllowed: inlinePages && currentPage !== "home" && currentPage !== "queue" && !playlistsPanel.blockingUiOpen && !libraryPanel.blockingUiOpen && !searchPanel.blockingUiOpen && !roomPanel.blockingUiOpen && !downloadsPanel.blockingUiOpen && !preferencesPanel.blockingUiOpen && !lyricsPanel.queryOpen && !browserError.visible && !windowNoticeVisible && !trackDetailsOpen && !preferencePersistenceNotice.replacementConfirmationOpen && !presenter.exiting && !presenter.selectingAudioFiles && presenter.locatingOccurrenceId.length === 0
+    readonly property bool inlinePageClosingAllowed: inlinePages && currentPage !== "home" && currentPage !== "queue" && !playlistsPanel.blockingUiOpen && !libraryPanel.blockingUiOpen && !searchPanel.blockingUiOpen && !roomPanel.blockingUiOpen && !downloadsPanel.blockingUiOpen && !preferencesPanel.blockingUiOpen && !lyricsPanel.queryOpen && !browserError.visible && !windowNoticeVisible && !trackDetailsOpen && !songEditOpen && !preferencePersistenceNotice.replacementConfirmationOpen && !presenter.exiting && !presenter.selectingAudioFiles && presenter.locatingOccurrenceId.length === 0
     readonly property int homeQueueCount: homeLoader.item ? homeLoader.item.queueCount : 0
     // A menu of the home shelves is open: the window shortcuts stand down for it.
     readonly property bool homeBlockingUiOpen: homeLoader.item ? homeLoader.item.blockingUiOpen : false
@@ -707,6 +711,7 @@ ApplicationWindow {
         y: embedded ? mainLayout.y + contentArea.y : (window.height - height) / 2
         contract: window.uiContract
         downloads: window.downloads
+        songEdit: window.songEdit
         library: window.library
         fallbackFocusItem: downloadsButton
         focusRestoreAllowed: window.active && (!window.inlinePages || window.currentPage === "home") && (!window.presenter.exiting || window.downloadFinalSaveDecisionRequired)
@@ -725,6 +730,7 @@ ApplicationWindow {
         contract: window.uiContract
         library: window.library
         playlists: window.playlists
+        songEdit: window.songEdit
         compact: window.width <= window.uiContract.compactWidth
         playbackPlaying: window.presenter.playbackState === PlayerPresenter.Playing
         openingEnabled: window.openingEnabled
@@ -791,6 +797,7 @@ ApplicationWindow {
         queueHasTracks: !window.presenter.usesFrozenFixture && window.presenter.queueLoaded
         playlists: window.playlists
         library: window.library
+        songEdit: window.songEdit
         compact: window.width <= window.uiContract.compactWidth
         roomGuest: window.roomGuest
         openingEnabled: window.openingEnabled
@@ -867,6 +874,7 @@ ApplicationWindow {
                         labels: errorText
                         library: window.library
                         playlists: window.playlists
+                        songEdit: window.songEdit
                         compact: window.width <= window.uiContract.compactWidth
                         lyricsAvailable: lyricsPanel.readerAvailable
                         openingEnabled: window.openingEnabled
@@ -1089,6 +1097,7 @@ ApplicationWindow {
         visible: window.queuePageActive
         overlayMode: window.inlinePages
         room: window.room
+        songEdit: window.songEdit
         Rectangle {
             visible: window.inlinePages
             width: window.uiContract.highContrast ? 2 : 1
@@ -1155,6 +1164,60 @@ ApplicationWindow {
             presenter: window.presenter
             fallbackFocusItem: preferencesButton
             focusRestoreAllowed: window.trackDetailsFocusRestoreAllowed
+            songEdit: window.songEdit
+        }
+    }
+    Loader {
+        id: songEditLoader
+        active: false
+        sourceComponent: SongEditDialog {
+            contract: window.uiContract
+            songEdit: window.songEdit
+        }
+    }
+    Connections {
+        target: window.songEdit
+        function onOpened() {
+            if (window.presenter.exiting)
+                return;
+            songEditLoader.active = true;
+            songEditLoader.item.openForm();
+        }
+        function onProblemChanged() {
+            if (window.songEdit.problem.length > 0)
+                songEditProblem.Accessible.announce(window.songEdit.problem, Accessible.Polite);
+        }
+    }
+    SongEditText {
+        id: songEditText
+    }
+    // What went wrong with an edit, above the card of the files being added.
+    AuroraFloatingNotice {
+        id: songEditProblem
+        parent: window.contentItem
+        visible: window.songEdit !== null && window.songEdit.problem.length > 0
+        width: sourceImportStatus.width
+        x: sourceImportStatus.x
+        y: Math.max(mainLayout.y, (sourceImportStatus.visible ? sourceImportStatus.y : sourceImportStatus.anchorY) - height - 12)
+        z: 30
+        contract: window.uiContract
+        controlId: "song-edit-problem"
+        iconName: "warning"
+        tone: AuroraNotice.Warning
+        title: songEditText.title
+        advice: window.songEdit !== null ? window.songEdit.problem : ""
+        AuroraButton {
+            contract: window.uiContract
+            controlId: "song-edit-problem-dismiss"
+            kind: AuroraButton.Quiet
+            compact: true
+            text: songEditText.dismiss
+            onClicked: {
+                const focused = activeFocus;
+                window.songEdit.dismissProblem();
+                if (focused)
+                    window.restoreFocusAfterSourceImport();
+            }
         }
     }
     // One loader per mode, exclusive and synchronous; window.windowNotice reads the active one.
@@ -1217,7 +1280,7 @@ ApplicationWindow {
         objectName: "source-drop-area"
         anchors.fill: parent
         z: 100
-        enabled: !window.presenter.usesFrozenFixture && !window.presenter.exiting && !window.presenter.selectingAudioFiles && !window.presenter.sourceImportActive && !playlistsPanel.visible && !downloadsPanel.visible && !preferencesPanel.visible && !window.trackDetailsOpen && !preferencePersistenceNotice.replacementConfirmationOpen && !window.windowNoticeVisible && !queuePanel.clearConfirmationOpen
+        enabled: !window.presenter.usesFrozenFixture && !window.presenter.exiting && !window.presenter.selectingAudioFiles && !window.presenter.sourceImportActive && !playlistsPanel.visible && !downloadsPanel.visible && !preferencesPanel.visible && !window.trackDetailsOpen && !window.songEditOpen && !preferencePersistenceNotice.replacementConfirmationOpen && !window.windowNoticeVisible && !queuePanel.clearConfirmationOpen
         property bool dragActive: false
         property bool overQueue: false
         property int acceptedDropAction: Qt.IgnoreAction

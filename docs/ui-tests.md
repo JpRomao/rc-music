@@ -360,7 +360,7 @@ Ids novos no Aurora (`tst_downloads`, `tst_aurora_pages`, `tst_aurora_navigation
 - Remoção: `downloads-selection` (`Flow`, no lugar da barra durante a seleção) com `downloads-selection-count`, `downloads-selection-all`, `downloads-selection-remove` e `downloads-selection-cancel`, e `downloads-removal-feedback` (`AuroraFeedback`, Success ou Error por `removalProblem`), que some com a página ou com a seleção seguinte.
 - Lista: `downloads-list` (`ListView`, uma parada de Tab, `cacheBuffer: 0`, sem `reuseItems`, espaço de 8 px, `AccessibleScrollBar`) e `downloads-empty` (`AuroraEmptyState`, ícone `activity`, “Nenhum download ainda.” ou o vazio do filtro, sem ações).
 - Cartão (`DownloadCard`): `download-card-background`, `download-state-icon` (`AuroraIconCircle` de 40 px, ícone de 20), `download-title`, `download-status`, `download-error`, `download-review-status`, `download-validation-status`, `download-retry-reason`, `download-destinations` com `download-chip-ready`, `download-chip-queue`, `download-chip-library` e `download-chip-library-pending`, `download-progress` com `download-progress-sweep`, `download-primary` (com `download-primary-ground` no alto contraste), `download-more` e o `focus-ring` do cartão atual. Na seleção, `download-check-space` com `download-check` e `check-icon`, e `download-remove-blocked` (por que o item não pode sair).
-- Menu do cartão (`DownloadMenu`, `controlId: "download"`): `download-menu` com `download-menu-information`, `-review`, `-validate`, `-release`, `-separator`, `-remove` e `-discard`.
+- Menu do cartão (`DownloadMenu`, `controlId: "download"`): `download-menu` com `download-menu-information`, `-review`, `-edit`, `-validate`, `-release`, `-separator`, `-remove` e `-discard`.
 - Diálogos: `downloads-archive-confirmation`, `download-import-confirmation` (`controlId: "download-import"`), `downloads-discard-confirmation` (`controlId: "download-discard"`) e `downloads-exit-confirmation` são `AuroraConfirmDialog` (com `-cancel` e `-confirm`; o de sair tem `cancelText` “Voltar”); `download-information-dialog` (`DownloadInformationDialog`) tem o × `download-information-dialog-close`, com o nome “Fechar” de `ControlsText.close`, `download-information-text` (`AuroraTextArea` com `readOnly`, `wraps` e 10 linhas), `download-copy-feedback` e `download-copy-information` (“Copiar informações”, tonal, ícone `copy`). `downloads-remove-confirmation` (`controlId: "downloads-remove"`) é o da remoção, com `downloads-remove-files` e `downloads-remove-warning`.
 
 Saíram do Aurora (continuam só no fixture): `downloads-close`, `downloads-filter-all`, `-errors`, `-completed`, `-queued` e `-active`, a pilha do aviso acima, os botões de linha `download-cancel`, `download-retry`, `download-retry-import`, `download-import-recovered`, `download-review-files`, `download-validate-media`, `download-release-validation`, `download-discard-partials` e `download-information`, `download-row-background`, `download-row-divider`, `download-information-close` e os ids do `DownloadConfirmation` (`downloads-cancel-archive`, `downloads-confirm-archive`, `download-import-advice`, `download-discard-advice`, `downloads-cancel-close-without-save` e `downloads-confirm-close-without-save`). `closeInformation` (“Fechar”) só aparece no fixture. No Aurora, as ações viraram a ação principal do cartão, o menu, o aviso único e os diálogos de `AuroraDialog`.
@@ -401,6 +401,7 @@ Menu do cartão (o ⋯, a tecla Menu, Shift+F10 ou o botão direito):
 | Item | Ícone | Visível | Habilitado |
 |---|---|---|---|
 | Informações do download | `info` | sempre | alvo válido, identidade atual e binding com `downloadInformation` |
+| Editar informações… | `pencil` | `canEditSong` e binding `songEdit` | alvo válido e identidade atual |
 | Verificar arquivos / Verificar novamente / Verificando arquivos… | `check-circle` | revisão vale e não é a ação principal | sem revisão em curso |
 | Validar MP3 | `file-audio` | `canValidateMedia` | sem validação em curso e identidade atual |
 | Liberar validação / Cancelar validação | `close` | `canReleaseValidation` | identidade atual |
@@ -564,7 +565,7 @@ Ordem de Tab:
 | Downloads | `preferences-change-download-directory` |
 | Perfil | `preferences-profile-nickname`, `preferences-profile-save` (só habilitado), `preferences-profile-custom-avatar`, `preferences-profile-avatar-picker` (uma parada; as setas movem, Espaço e Enter escolhem) |
 | Primeiro uso | `profile-nickname`, `profile-avatar-picker`, `profile-continue` (só habilitado) e de volta ao campo (o popup é uma cerca de Tab) |
-| Detalhes | `track-details-close`, `details-file-path-value`, `details-copy-path`, `details-diagnostics-toggle`, `details-diagnostics-value`, `details-copy-diagnostics` (cada um só quando existe) e de volta ao × |
+| Detalhes | `track-details-close`, `details-edit`, `details-file-path-value`, `details-copy-path`, `details-diagnostics-toggle`, `details-diagnostics-value`, `details-copy-diagnostics` (cada um só quando existe) e de volta ao × |
 
 Janela mínima (720×520):
 
@@ -795,6 +796,17 @@ A fatia 14 fechou o redesenho em código. Aqui ficam o que mudou na estrutura do
 ### O que não foi rodado
 
 Nada nestes testes toca som, abre o app, usa rede ou instalador. Continuam fora: NVDA, DPI e alto contraste nativos, diálogos do sistema, o menu da bandeja e a bandeja reais, e dispositivos físicos. As capturas são de software, com estilo Basic e escala 1 ou 2; não representam a rasterização do Windows.
+
+## Editar informações
+
+`Main.songEdit` (`SongEditBinding`; nulo no fixture e onde o teste não o dá) liga o item "Editar informações…" dos menus e o diálogo. Sem ele, o item fica com `visible: false` e altura 0.
+
+- Itens (`SongEditMenuItem`, ícone `pencil`): `library-menu-edit` e `home-library-menu-edit` (entre "Adicionar a" e "Localizar"), `queue-menu-edit` e `home-queue-menu-edit` (depois das versões da letra), `playlist-track-menu-edit` e `download-menu-edit` (depois das informações). Um arquivo fora do lugar ou que não é MP3 deixa o item desabilitado, com o motivo na descrição acessível. O pedido (`editFile` ou `editDownload`) só sai depois que o menu fecha e devolve o foco.
+- Detalhes: `details-edit` (Tonal compacto) no cartão Faixa, para um MP3.
+- Diálogo (`SongEditDialog`, `controlId: "song-edit"`, criado na primeira vez que `songEdit.opened` é emitido): `song-edit-advice`, `song-edit-title` (com o nome do arquivo em `placeholderText`), `song-edit-artist`, `song-edit-album`, `song-edit-year` e `song-edit-track` (lado a lado), `song-edit-cancel` e `song-edit-save`. Enter em qualquer campo salva; o `save` do binding devolve os campos recusados, e o diálogo fica aberto com o `-error` de cada um e o foco no primeiro. Enquanto está aberto, os atalhos da janela e o arrastar e soltar ficam desligados, e os detalhes não puxam o foco.
+- Aviso (`song-edit-problem`, `AuroraFloatingNotice` em Warning, com `song-edit-problem-dismiss`): o `songEdit.problem`, acima do cartão dos arquivos sendo adicionados e anunciado ao leitor de tela.
+
+Testes: `tst_song_edit` (diálogo, aviso, fila, Início e detalhes) e os de menu em `tst_library`, `tst_playlists` e `tst_downloads`; `rc_music.song-edits.*` cobre o binding e as gravações. Com `RC_MUSIC_UI_ARTIFACT_DIR`, `tst_song_edit::test_songEditCaptures` salva `aurora-song-edit-<cena>-<largura>-<tema>.png`, com cena em `form`, `refused`, `problem`, `menu` e `details`.
 
 ## Limites
 

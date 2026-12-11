@@ -12,6 +12,8 @@ AuroraDialog {
     required property PlayerPresenter presenter
     required property Item fallbackFocusItem
     required property bool focusRestoreAllowed
+    // What edits the information of a song.
+    property var songEdit: null
     property Item restoreFocusItem: null
     property Item lastPanelFocusItem: null
     property bool diagnosticsExpanded: false
@@ -41,6 +43,9 @@ AuroraDialog {
 
     TrackDetailsText {
         id: detailsLabels
+    }
+    SongEditText {
+        id: editLabels
     }
     TrackDetailsFormat {
         id: detailsFormat
@@ -81,6 +86,8 @@ AuroraDialog {
             return false;
         if (item === closeItem)
             return true;
+        if (item === editButton)
+            return true;
         if (item === pathField.input || item === copyPathButton)
             return presenter.hasDetailsFilePath;
         if (item === diagnosticsToggle)
@@ -91,7 +98,7 @@ AuroraDialog {
     }
 
     function activePanelControl() {
-        const controls = [closeItem, pathField.input, copyPathButton, diagnosticsToggle, diagnosticsField.input, copyDiagnosticsButton];
+        const controls = [closeItem, editButton, pathField.input, copyPathButton, diagnosticsToggle, diagnosticsField.input, copyDiagnosticsButton];
         for (const control of controls) {
             if (control.activeFocus && isUsablePanelControl(control))
                 return control;
@@ -214,11 +221,13 @@ AuroraDialog {
 
         ColumnLayout {
             id: cardColumn
-            anchors.fill: parent
+            // Not the bottom: a card as tall as a longer one beside it keeps its rows together.
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
             anchors.leftMargin: 16
             anchors.rightMargin: 16
             anchors.topMargin: 14
-            anchors.bottomMargin: 14
             spacing: 8
 
             Text {
@@ -303,6 +312,18 @@ AuroraDialog {
                 label: detailsLabels.duration
                 valueKnown: root.presenter.hasDetailsDuration
                 valueText: root.presenter.hasDetailsDuration ? detailsFormat.formatDuration(root.presenter.detailsDurationMs) : ""
+            }
+            AuroraButton {
+                id: editButton
+                contract: root.contract
+                controlId: "details-edit"
+                kind: AuroraButton.Tonal
+                compact: true
+                iconName: "pencil"
+                text: editLabels.action
+                visible: root.songEdit !== null && root.presenter.hasDetailsFilePath && root.songEdit.canEdit(root.presenter.detailsFilePath)
+                onActiveFocusChanged: root.observePanelFocus(editButton)
+                onClicked: root.songEdit.editFile(root.presenter.detailsFilePath)
             }
         }
 

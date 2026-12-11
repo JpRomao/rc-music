@@ -16,6 +16,7 @@ PageSurface {
     required property ShellUiContract contract
     required property bool queueHasTracks
     property var playlists: null
+    property var songEdit: null
     // The library tells the titles, artists and covers of the files it knows; without it the page shows file names.
     property var library: null
     // The narrow window: a shorter chooser, a smaller mosaic and the header without its eyebrow and description.

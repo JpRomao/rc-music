@@ -1460,6 +1460,30 @@ TestCase {
         verify(!menu.visible, "Ctrl+Shift+F10 is not the menu key");
         compare(backend.calls.length, 1);
     }
+    QtObject {
+        id: songEditor
+        property var files: []
+        property string problem: ""
+        signal opened
+        function canEdit(path) {
+            return path.endsWith(".mp3");
+        }
+        function editFile(path) {
+            files = files.concat([path]);
+        }
+    }
+    function test_trackMenuEditsTheInformationOfItsFile() {
+        songEditor.files = [];
+        shell.songEdit = songEditor;
+        openPanel();
+        const menu = openTrackMenuAt(2);
+        compare(shownItems(menu).slice(0, 4), ["playlist-track-menu-play", "playlist-track-menu-enqueue", "playlist-track-menu-edit", "playlist-track-menu-separator-play"]);
+        compare(menuItem(menu, "playlist-track-menu-edit").text, "Editar informações…");
+        choose(menu, "playlist-track-menu-edit");
+        closedMenu(menu);
+        tryCompare(songEditor, "files", ["C:/Music/other.mp3"]);
+        compare(backend.calls.length, 0);
+    }
     function test_movingAnEntryKeepsItCurrentAndFocused() {
         const ids = Array.from({
             length: 30

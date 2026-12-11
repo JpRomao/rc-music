@@ -359,6 +359,12 @@ O checkpoint usa o v4 somente quando há itens retirados de um pedido que contin
 
 A remoção pode levar os MP3 junto. `DownloadApplicationBinding::removeDownloads(ids, true)` move cada arquivo para a Lixeira em um worker (`FileTrash`, que nunca apaga de vez) e só depois pede a remoção ao controlador. Um arquivo que já não existe conta como apagado. Continuam na lista, com aviso, o item cujo arquivo não pôde ser movido e o da música aberta no player, tanto quando a pergunta apareceu quanto na hora de remover. Nenhum arquivo sai se a lista não puder mudar, como com o limite de pedidos arquivados cheio. Um MP3 que também pertence a outro item da lista fica na pasta. `downloadFilesTrashed` informa os caminhos movidos, uma vez; com eles, o aplicativo tira a música da fila, da biblioteca e de todas as playlists e encerra a revisão de letras dela. A música aberta continua na fila. A saída do RC Music espera o worker terminar; nesse caso o item continua na lista, sem o arquivo, até ser removido de novo. Remover um item também encerra a oferta de letra que ainda não tinha aparecido; a música continua podendo buscar a letra.
 
+### Editar as informações da música
+
+Cada download que deixa (ou vai deixar) uma música aceita a edição do nome, do artista, do álbum, do ano e da faixa (`canEditSong` no `DownloadJobsModel`). `SongEdits` guarda a edição pelo ID do job, fora do checkpoint dos downloads: o pedido e a sua impressão digital não mudam, e um reenvio continua reconhecido. O cartão mostra o nome novo por `setSongTitles`. Quando o MP3 é admitido na fila, a edição passa para o arquivo; em um “Tentar novamente”, acompanha o job novo.
+
+A gravação muda o MP3 que o download publicou, e com isso a prova de que o arquivo é o mesmo. Um download já na fila, editado, não segura a sua vaga no histórico: ver [posse dos arquivos](download-ownership.md).
+
 ### Liberar vagas dos recibos de importação
 
 Após o `Saved` do arquivamento ou da remoção, a sessão substitui os recibos confirmados dos jobs que saíram por seus IDs. O mesmo passo é retomado ao carregar o checkpoint primário saudável, caso o player tenha fechado entre as duas gravações. A sessão preserva a fila e a posição persistidas, inclusive com a restauração da fila desligada. O painel confirma a liberação das vagas somente após o `Saved` da sessão. Em caso de falha nessa gravação, feche Downloads e use **Tentar novamente** no aviso da sessão.
