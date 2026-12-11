@@ -293,18 +293,21 @@ bool nativeEndpointOpenable(const QString& endpoint) {
 }
 #endif
 struct Harness final {
+    SessionLoadResult loaded;
     Platform platform;
     Backend backend;
     Metadata metadata;
     SessionWriterStub session_writer;
     PreferencesWriterStub preferences_writer;
     PreferencesAutosave preferences{preferences_writer, {}};
-    SessionAutosave autosave{session_writer, {}};
-    PlayerPresenter presenter{platform,
-                              backend,
-                              metadata,
-                              [] { return std::vector<std::filesystem::path>{}; },
-                              {.autosave = &preferences, .session = {.autosave = &autosave}}};
+    SessionAutosave autosave{session_writer, loaded.snapshot};
+    PlayerPresenter presenter{
+        platform,
+        backend,
+        metadata,
+        [] { return std::vector<std::filesystem::path>{}; },
+        {.autosave = &preferences,
+         .session = {.initial = loaded.snapshot, .load_status = loaded.status, .autosave = &autosave}}};
     std::shared_ptr<CheckpointState> checkpoint;
     std::shared_ptr<TaskState> task{std::make_shared<TaskState>()};
     // Runs on a worker thread. Never the Recycle Bin of this computer.
@@ -314,8 +317,9 @@ struct Harness final {
                      QNetworkAccessManager* lyrics_network = nullptr, bool automatic_polling = false,
                      std::optional<WindowsPlayerNativeIngressOptions> native_ingress = {},
                      bool embedded_browser_ingress = false, std::shared_ptr<CheckpointState> checkpoint_state = {},
-                     std::string job_namespace = "owner")
-        : checkpoint(checkpoint_state ? std::move(checkpoint_state) : std::make_shared<CheckpointState>()) {
+                     std::string job_namespace = "owner", SessionLoadResult session = {})
+        : loaded(std::move(session)),
+          checkpoint(checkpoint_state ? std::move(checkpoint_state) : std::make_shared<CheckpointState>()) {
         WindowsDownloadExecution::TaskFactory destination = [state = task] { return std::make_unique<Task>(state); };
         auto execution =
             youtube ? makeWindowsMediaAndYoutubeExecution(
@@ -332,7 +336,7 @@ struct Harness final {
         if (embedded_browser_ingress)
             options.embedded_browser_ingress = true;
         owner = std::make_unique<WindowsPlayerDownloads>(
-            presenter, SessionLoadResult{}, std::move(execution),
+            presenter, loaded, std::move(execution),
             [state = checkpoint] { return std::make_unique<CheckpointStore>(state); }, std::move(options));
     }
     ~Harness() {
@@ -972,6 +976,67 @@ class WindowsPlayerDownloadsTests final : public QObject {
         QCOMPARE(replay.state, DownloadAdmissionState::Completed);
         QCOMPARE(replay.result.error, DownloadSubmissionError::None);
         QCOMPARE(replay.result.job_ids, job_ids);
+        QVERIFY(reopened.drain());
+    }
+    void fullHistoryEmptiesTheListAgainAndReopensForDownloads() {
+        const auto archivedId = [](const std::size_t index) {
+            return QStringLiteral("76543210-89ab-4cde-8fab-%1").arg(index, 12, 10, QLatin1Char('0')).toStdString();
+        };
+        const std::filesystem::path kept_song{L"C:/synthetic-published/older.mp3"};
+        constexpr auto archived_count = download_checkpoint_max_archived_receipts;
+        SessionSnapshot session{
+            .queue = {.items = {{.occurrence_id = LocalQueueOccurrenceId{1}, .source_path = kept_song}},
+                      .current_occurrence_id = LocalQueueOccurrenceId{1}},
+            .position_ms = 1234};
+        DownloadCheckpoint full{
+            .receipts = {{archivedId(archived_count), std::string(64, 'a'), {"settled-1"}, 256}},
+            .jobs = {{.job_id = "settled-1", .title = "Settled", .state = DownloadJobState::Cancelled}}};
+        for (std::size_t index = 0; index < archived_count; ++index) {
+            const auto job_id = "older-" + std::to_string(index);
+            full.archived_receipts.push_back({archivedId(index), std::string(64, 'a'), {job_id}});
+            session.retired_download_import_job_ids.push_back(job_id);
+        }
+        // The app closed after an earlier release reached the history and before it reached the session.
+        full.released_job_ids = {"oldest-1"};
+        session.retired_download_import_job_ids.push_back("oldest-1");
+        auto expected = session;
+        expected.retired_download_import_job_ids.pop_back();
+        expected.retired_download_import_job_ids.erase(expected.retired_download_import_job_ids.begin());
+
+        auto checkpoint = std::make_shared<CheckpointState>();
+        checkpoint->disk = full;
+        SessionLoadResult loaded{.snapshot = session, .status = SessionLoadStatus::Loaded};
+        {
+            Harness h(false, nullptr, nullptr, false, {}, false, checkpoint, "owner", loaded);
+            QVERIFY(h.ready());
+            QCOMPARE(h.owner->binding()->jobsModel()->rowCount(), 1);
+            QVERIFY(h.owner->binding()->requestArchiveConfirmation());
+            QVERIFY(h.owner->binding()->confirmArchive(h.owner->binding()->archiveConsentToken()));
+            QVERIFY(h.wait([&] { return h.owner->binding()->jobsModel()->rowCount() == 0; }));
+            QVERIFY(h.drain());
+            loaded.snapshot = h.session_writer.disk;
+        }
+        QCOMPARE(loaded.snapshot.retired_download_import_job_ids, expected.retired_download_import_job_ids);
+        QCOMPARE(loaded.snapshot.queue, expected.queue);
+        QCOMPARE(loaded.snapshot.position_ms, expected.position_ms);
+        QVERIFY(checkpoint->disk);
+        QVERIFY(checkpoint->disk->jobs.empty());
+        QCOMPARE(checkpoint->disk->released_job_ids, (std::vector<std::string>{"oldest-1", "older-0"}));
+        QCOMPARE(checkpoint->disk->archived_receipts.size(), archived_count);
+        QCOMPARE(checkpoint->disk->archived_receipts.front().request_id, archivedId(1));
+        QCOMPARE(checkpoint->disk->archived_receipts.back().request_id, archivedId(archived_count));
+
+        Harness reopened(false, nullptr, nullptr, false, {}, false, checkpoint, "reopened-owner", loaded);
+        QVERIFY(reopened.ready());
+        QVERIFY(reopened.wait(
+            [&] { return reopened.owner->submission().begin(request()).state == DownloadAdmissionState::Pending; }));
+        QVERIFY(reopened.wait([&] { return reopened.session_writer.active.has_value(); }));
+        reopened.session_writer.save();
+        QVERIFY(reopened.wait([&] { return reopened.state() == QStringLiteral("completed"); }));
+        QCOMPARE(reopened.task->starts.load(), 1);
+        QCOMPARE(reopened.presenter.queueModelObject()->rowCount(), 2);
+        QCOMPARE(reopened.session_writer.disk.retired_download_import_job_ids,
+                 expected.retired_download_import_job_ids);
         QVERIFY(reopened.drain());
     }
 };

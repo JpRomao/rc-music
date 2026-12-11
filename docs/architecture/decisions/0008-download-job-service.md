@@ -15,7 +15,7 @@ O [ADR-0007](0007-main-extension-boundary.md) implementou a fronteira dos pedido
 Adotar `DownloadService` C++ puro, implementando `DownloadSubmission`; proposta registrada antes da implementação e aceita por adoção no código deste incremento. A composição confiável fornece um prefixo de IDs novo por execução e uma instância compartilhada por todos os canais autorizados. A policy de URLs/Unicode continua na fronteira dos adapters; chamadas internas não podem saltá-la. O serviço também valida os limites estruturais do DTO, copia o pedido e não inicia I/O durante a admissão.
 
 - Mesmo UUID (sem distinguir caixa) e mesmos itens/ordem devolvem o recibo original. Alterar o lote sob o mesmo ID é recusado, inclusive após conclusão/cancelamento. Receber um ACK não significa que o download terminou.
-- Manter recibos sem expulsão durante a vida do serviço, com limites configuráveis inicialmente de 128 jobs, 64 pedidos e 1 MiB de bytes de strings dos pedidos retidos (ID, URLs e títulos; não inclui overhead de containers/snapshots). Recusar lotes inteiros quando não couberem, sem apagar idempotência. Esses tetos não são budgets de performance nem cotas de transferência.
+- Manter recibos sem expulsão durante a vida do serviço, com limites configuráveis inicialmente de 128 jobs, 64 pedidos e 1 MiB de bytes de strings dos pedidos retidos (ID, URLs e títulos; não inclui overhead de containers/snapshots). Recusar lotes inteiros quando não couberem, sem apagar idempotência. Os recibos dos pedidos já retirados da lista seguem a [liberação dos mais antigos](#liberação-dos-recibos-mais-antigos). Esses tetos não são budgets de performance nem cotas de transferência.
 - Uma execução ativa, ordem FIFO, avanço por `tick`/relógio monotônico fornecido. `DownloadExecution` é uma porta rápida de início/poll/cancelamento: [WindowsDownloadExecution](../../../src/adapters/WindowsDownloadExecution.hpp) já mantém tarefa, I/O e destruição em thread Qt privada, fora da composição do player. Limites, SSRF/TLS, temporários e publicação pertencem ao executor e seus próprios gates, não ao serviço puro.
 - Progresso tem fase explícita (`Downloading`, `Converting`, `Publishing`), unidades concluídas e total opcional. Não inventar percentual com total desconhecido. Identidade obsoleta não altera outro job; regressão/dado contraditório não vira conclusão.
 - Cancelar fila impede início; cancelar execução aguarda confirmação terminal sem admitir outra em paralelo. Timeout total inicial de 30 minutos pede cancelamento; não declara I/O encerrado só porque o relógio venceu. Shutdown recusa novos lotes e drena a confirmação de parada.
@@ -107,12 +107,23 @@ Shutdown recusa ingressos e drena serviço e escrita. A política do owner Windo
 
 O controller de admissão não oferece autosave periódico de progresso, journal de mídia/residuais nem transação com a sessão de fila+recibo acima. Host/UI/edições instaladas e exactly-once universal após crash continuam sem aprovação. As [evidências e receitas](../../download-jobs.md#admissão-durável-assíncrona) separam componentes puros, sessões com fakes e store Windows real em TEMP privado de gates ainda abertos.
 
+### Liberação dos recibos mais antigos
+
+Adotada por decisão do mantenedor em 2026-12-11. Substitui a regra de nunca expulsar um recibo arquivado: com os 256 ocupados, limpar ou remover era recusado, a lista não esvaziava e, aos 128 itens, nenhum download entrava.
+
+- Um histórico cheio solta os recibos arquivados mais antigos no mesmo salvamento que tira os itens da lista, só quantos forem necessários. Os recibos de pedidos ainda na lista nunca saem.
+- O checkpoint v5 guarda os IDs dos itens soltos em `released_job_ids`, até 1.280, para a sessão os esquecer depois e para o journal de ownership reaproveitar a vaga. Fechar entre os dois salvamentos não bloqueia a abertura.
+- Consequências aceitas: um reenvio idêntico de um pedido já solto baixa de novo; restaurar só o histórico de uma cópia antiga não bloqueia pelos itens que a sessão já esqueceu; uma versão anterior do app não abre o v5 e bloqueia os downloads sem alterar o arquivo.
+- Descartados: aumentar o limite, que só adia o problema, e limpar a sessão antes do histórico, que espera dois salvamentos a cada remoção e deixa uma cópia antiga da sessão citar IDs que o histórico já não conhece.
+
+O comportamento está em [Liberar os recibos mais antigos](../../download-jobs.md#liberar-os-recibos-mais-antigos).
+
 ## Alternativas e consequências
 
 - Job pertencente ao popup/processo efêmero: não sobrevive ao fechamento do canal e favorece duplicação.
 - Rede no playback: falhas remotas passam a afetar arquivos locais; rejeitado pelos requisitos.
 - Download/conversão síncronos em `submit`: bloqueariam interface/ACK; rejeitado.
-- Paralelismo genérico e cache com expulsão automática: desnecessários inicialmente, ampliam estado e quebram idempotência sem contrato de retenção.
+- Paralelismo genérico e cache com expulsão automática: desnecessários inicialmente, ampliam estado e quebram idempotência sem contrato de retenção. Os pedidos já retirados da lista ganharam esse contrato na [liberação dos recibos mais antigos](#liberação-dos-recibos-mais-antigos).
 
 A fila em memória e o importador local são componentes, não uma entrega ponta a ponta. A execução Windows concreta existe fora do app, com checks próprios; ferramentas corrigidas/isolamento, persistência, visual QML, composição no app, host e ambas as edições ainda precisam de seus gates.
 

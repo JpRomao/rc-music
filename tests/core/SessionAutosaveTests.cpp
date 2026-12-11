@@ -743,4 +743,68 @@ TEST_CASE("session queue edit preserves retirement staged while preparing the wr
     CHECK(saved.retired_download_import_job_ids == retired);
 }
 
+TEST_CASE("released download imports never return to a later session", "[core][session][download-receipts]") {
+    RecordingSessionWriter writer;
+    ManualClock clock;
+    auto initial = snapshot(1);
+    initial.retired_download_import_job_ids = {"kept-1", "released-1"};
+    SessionAutosave autosave{writer, initial, options(clock)};
+    const std::vector<std::string> kept{"kept-1"};
+    const std::vector<std::string> released{"released-1", "unknown-1"};
+    REQUIRE(autosave.scheduleDownloadImportRelease(released));
+    CHECK(autosave.latestRevision() == 1);
+    CHECK_FALSE(autosave.scheduleDownloadImportRelease(released));
+    autosave.poll();
+    REQUIRE(writer.starts.size() == 1);
+    auto expected = initial;
+    expected.retired_download_import_job_ids = kept;
+    CHECK(writer.starts.back().snapshot == expected);
+    writer.complete(SessionSaveStatus::Saved);
+    autosave.poll();
+    CHECK(autosave.savedRevision() == 1);
+
+    // A listening room hands back the session it kept from before.
+    CHECK_FALSE(autosave.scheduleStructural(initial));
+    auto edited = snapshot(2);
+    edited.retired_download_import_job_ids = released;
+    REQUIRE(autosave.scheduleStructural(edited));
+    edited.retired_download_import_job_ids.clear();
+    edited.download_import_receipts = {{released.front(), edited.queue.items.front().source_path}};
+    edited.position_ms = 45;
+    REQUIRE(autosave.scheduleStructural(edited));
+    autosave.requestSaveNow();
+    REQUIRE(writer.starts.size() == 2);
+    const auto& saved = writer.starts.back().snapshot;
+    CHECK(saved.queue == edited.queue);
+    CHECK(saved.position_ms == edited.position_ms);
+    CHECK(saved.download_import_receipts.empty());
+    CHECK(saved.retired_download_import_job_ids == kept);
+}
+
+TEST_CASE("session queue edit preserves a release staged while preparing the write",
+          "[core][session][download-receipts]") {
+    RecordingSessionWriter writer;
+    ManualClock clock;
+    auto initial = snapshot(1);
+    const std::vector<std::string> released{"released-1"};
+    initial.retired_download_import_job_ids = released;
+    auto changed = snapshot(2);
+    changed.retired_download_import_job_ids = released;
+
+    SessionAutosave* release_during_clock = nullptr;
+    auto scheduling = options(clock);
+    scheduling.now = [&] {
+        if (auto* autosave = std::exchange(release_during_clock, nullptr))
+            REQUIRE(autosave->scheduleDownloadImportRelease(released));
+        return clock.now();
+    };
+    SessionAutosave autosave{writer, initial, std::move(scheduling)};
+    release_during_clock = &autosave;
+    REQUIRE(autosave.scheduleStructural(changed));
+    autosave.requestSaveNow();
+    REQUIRE(writer.starts.size() == 1);
+    CHECK(writer.starts.front().snapshot.queue == changed.queue);
+    CHECK(writer.starts.front().snapshot.retired_download_import_job_ids.empty());
+}
+
 } // namespace music_player::m0::test

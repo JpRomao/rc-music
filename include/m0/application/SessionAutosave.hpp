@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <string>
+#include <unordered_set>
 
 namespace music_player::m0 {
 
@@ -33,6 +35,9 @@ class SessionAutosave final {
     // Update only the latest ledger, even when the saved queue was not restored
     // into the presenter. The existing write suspension still requires retry.
     [[nodiscard]] bool scheduleDownloadImportRetirement(std::span<const std::string> job_ids);
+    // Drop retired IDs for good: no later snapshot brings them back. False when
+    // none of them was there.
+    [[nodiscard]] bool scheduleDownloadImportRelease(std::span<const std::string> job_ids);
     [[nodiscard]] bool observeConfirmedPosition(std::int64_t position_ms);
     [[nodiscard]] bool checkpointConfirmedPosition(std::int64_t position_ms);
     void scheduleRepair();
@@ -62,6 +67,7 @@ class SessionAutosave final {
 
     SessionWriter& writer_;
     SessionSnapshot latest_{};
+    std::unordered_set<std::string> released_download_imports_{};
     SessionAutosaveOptions options_{};
     SessionRevision latest_revision_{0};
     SessionRevision saved_revision_{0};

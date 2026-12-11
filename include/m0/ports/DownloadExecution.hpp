@@ -99,6 +99,12 @@ class DownloadImport {
     // A durable importer may schedule receipt compaction. The span is borrowed
     // only for this call. Media, queue occurrences and import authority are separate.
     virtual void retireArchivedReceipts(std::span<const std::string>) {}
+    // Trusted IDs of jobs whose archived receipts left the saved history. A
+    // durable importer may schedule dropping what its session keeps about them.
+    virtual void forgetReceipts(std::span<const std::string>) {}
+    // Whether the saved session may still name this job. The history cannot
+    // drop the job before this is false.
+    [[nodiscard]] virtual bool remembersReceipt(std::string_view) const { return true; }
     // Prompt read-only evidence from the primary session or matching Saved.
     // The caller may borrow it until the next mutating importer call.
     [[nodiscard]] virtual std::span<const std::string> committedRetiredImportJobIds() const { return {}; }

@@ -745,9 +745,10 @@ bool PlayerPresenter::downloadImportRetirementPending() const noexcept {
 }
 
 void PlayerPresenter::commitSavedDownloadImportRetirements() noexcept {
-    if (!session_autosave_ || download_import_retirements_.empty())
+    if (!session_autosave_)
         return;
     const auto saved = session_autosave_->savedRevision();
+    std::erase_if(download_import_releases_, [saved](const auto& item) { return item.revision <= saved; });
     const auto pending =
         std::ranges::find_if(download_import_retirements_, [saved](const auto& item) { return item.revision > saved; });
     for (auto item = download_import_retirements_.begin(); item != pending; ++item) {
