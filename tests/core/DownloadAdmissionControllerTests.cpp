@@ -1480,15 +1480,15 @@ TEST_CASE("Removed downloads leave the list only after the history is saved", "[
     const auto original = recoveredAdmission();
     loadCancelledAdmission(h, original);
     const std::vector<std::string> selected{"old-1"};
-    REQUIRE(h.controller.canRemove("old-1"));
-    REQUIRE_FALSE(h.controller.canRemove("unknown-1"));
+    REQUIRE(h.controller.canRemove(selected));
+    REQUIRE_FALSE(h.controller.canRemove(std::vector<std::string>{"old-1", "unknown-1"}));
     REQUIRE(h.controller.removalState() == DownloadRemovalState::Idle);
     REQUIRE(h.controller.removeJobs(selected));
     REQUIRE(h.controller.state() == DownloadAdmissionControllerState::RemovalPending);
     REQUIRE(h.controller.removalState() == DownloadRemovalState::Pending);
     REQUIRE(h.service.snapshot().size() == 1);
     REQUIRE(h.io.saves.back().checkpoint.jobs.empty());
-    REQUIRE_FALSE(h.controller.canRemove("old-1"));
+    REQUIRE_FALSE(h.controller.canRemove(selected));
     REQUIRE_FALSE(h.controller.removeJobs(selected));
     REQUIRE_FALSE(h.controller.canArchiveSettled());
     REQUIRE(h.controller.begin(admissionInput(2)).result.error == DownloadSubmissionError::Busy);
@@ -1528,10 +1528,12 @@ TEST_CASE("A removal that cannot be saved keeps the list and the next request wo
     REQUIRE(h.controller.removalState() == DownloadRemovalState::Failed);
     REQUIRE(h.service.snapshot().size() == 1);
     REQUIRE(h.importer.retirement_offers.empty());
+    // The uncertain call still owns the single save slot.
+    REQUIRE(h.controller.canRemove(selected) == (failure != 2));
     if (failure == 2)
-        return; // The uncertain call still owns the single save slot.
-    REQUIRE(h.controller.canRemove("old-1"));
+        return;
     pendingWithoutAck(h.controller.begin(admissionInput(2)));
+    REQUIRE(h.controller.canRemove(selected));
     REQUIRE(h.io.saves.back().checkpoint.jobs.size() == 2);
 }
 

@@ -1311,6 +1311,8 @@ TEST_CASE("A removal is refused whole when any item still has work or recovery",
     const auto before = service.snapshot();
     REQUIRE_FALSE(service.stageRemoval(std::vector<std::string>{}));
     REQUIRE_FALSE(service.stageRemoval(std::vector<std::string>{ids[0], ids[1]}));
+    REQUIRE_FALSE(service.canRemoveAll(std::vector<std::string>{ids[0], ids[1]}));
+    REQUIRE(service.canRemoveAll(std::vector<std::string>{ids[0]}));
     REQUIRE_FALSE(service.stageRemoval(std::vector<std::string>{ids[0], "unknown-1"}));
     importer.accepted = false;
     service.tick(0);
@@ -1574,6 +1576,10 @@ TEST_CASE("A full replay archive never evicts receipts or releases unrecorded hi
     REQUIRE(service.cancel(admitted.job_ids.front()));
     REQUIRE_FALSE(service.canArchiveSettled());
     REQUIRE_FALSE(service.stageSettledArchive());
+    // The item alone could go; its request no longer fits among the archived ones.
+    REQUIRE(service.canRemove(admitted.job_ids.front()));
+    REQUIRE_FALSE(service.canRemoveAll(admitted.job_ids));
+    REQUIRE_FALSE(service.stageRemoval(admitted.job_ids));
     REQUIRE(service.capacity().jobs == 1);
     REQUIRE(service.checkpoint()->archived_receipts == history.archived_receipts);
     REQUIRE(service.submit(request(1000)).job_ids == std::vector<std::string>{"old-0"});

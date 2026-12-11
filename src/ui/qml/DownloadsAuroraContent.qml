@@ -921,13 +921,13 @@ ColumnLayout {
             property Item opener: null
             // The choice as the text tells it: the checkbox, when hidden, deletes nothing.
             readonly property bool deletesFiles: root.panel.removalFiles > 0 && deleteFilesBox.checked
-            readonly property string warning: labels.removeWarning(root.panel.removalFiles, root.panel.removalOpenSong)
+            readonly property string warning: labels.removeWarning(root.panel.removalFiles, root.panel.removalKept.length > 0)
 
             objectName: "downloads-remove-confirmation"
             contract: root.panel.contract
             controlId: "downloads-remove"
             question: labels.removeTitle(root.panel.removalJobIds.length)
-            consequence: deletesFiles ? labels.removeRestoreAdvice : labels.removeKeepsFiles(root.panel.removalFiles, root.panel.removalOpenSong)
+            consequence: deletesFiles ? labels.removeRestoreAdvice : labels.removeKeepsFiles(root.panel.removalFiles, root.panel.removalKept.length > 0)
             confirmText: deletesFiles ? labels.confirmRemoveFiles : labels.confirmRemove
             destructive: deletesFiles
             confirmEnabled: root.panel.removalReady && root.panel.removalOwner === root.panel.downloads

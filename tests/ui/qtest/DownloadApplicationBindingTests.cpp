@@ -2998,7 +2998,7 @@ class DownloadApplicationBindingTests final : public QObject {
         QSignalSpy trashed{&h.binding, &DownloadApplicationBinding::downloadFilesTrashed};
         QVERIFY(h.binding.canRemoveDownloads());
         QCOMPARE(h.binding.removableFiles({QStringLiteral("old-1"), QStringLiteral("old-2")}),
-                 (QVariantMap{{QStringLiteral("count"), 1}, {QStringLiteral("openInPlayer"), false}}));
+                 (QVariantMap{{QStringLiteral("count"), 1}, {QStringLiteral("kept"), QStringList{}}}));
         QVERIFY(h.binding.removeDownloads({QStringLiteral("old-1"), QStringLiteral("old-2")}, false));
         QVERIFY(h.binding.removalBusy());
         QVERIFY(!h.binding.canRemoveDownloads());

@@ -705,7 +705,7 @@ class WindowsPlayerDownloadsTests final : public QObject {
         QSignalSpy trashed{downloads, &DownloadApplicationBinding::downloadFilesTrashed};
 
         QCOMPARE(downloads->removableFiles(job),
-                 (QVariantMap{{QStringLiteral("count"), 0}, {QStringLiteral("openInPlayer"), true}}));
+                 (QVariantMap{{QStringLiteral("count"), 0}, {QStringLiteral("kept"), job}}));
         QVERIFY(downloads->removeDownloads(job, true));
         QVERIFY(h.wait([&] { return !downloads->removalBusy(); }));
         QCOMPARE(model->rowCount(), 1);

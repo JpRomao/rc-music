@@ -567,8 +567,10 @@ bool DownloadAdmissionController::retryArchive() {
     const Impl::Guard guard(owner);
     return owner.save(Impl::Purpose::Archive, owner.archive_checkpoint);
 }
-bool DownloadAdmissionController::canRemove(const std::string_view job_id) const {
-    return impl_->idle() && impl_->service.canRemove(job_id);
+bool DownloadAdmissionController::canRemove(const std::span<const std::string> job_ids) const {
+    const auto& owner = *impl_;
+    return (owner.idle() || owner.state == DownloadAdmissionControllerState::AdmissionPending) &&
+           owner.service.canRemoveAll(job_ids);
 }
 bool DownloadAdmissionController::removeJobs(const std::span<const std::string> job_ids) {
     auto& owner = *impl_;

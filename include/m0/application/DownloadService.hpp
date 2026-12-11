@@ -97,6 +97,8 @@ class DownloadService final : public DownloadSubmission {
     // while the candidate is saved; confirm it only with matching Saved evidence.
     // It is refused whole when any item is unknown, unsettled or in recovery.
     [[nodiscard]] bool canRemove(std::string_view job_id) const;
+    // Whether the removal of all of them together would be staged.
+    [[nodiscard]] bool canRemoveAll(std::span<const std::string> job_ids) const;
     [[nodiscard]] std::optional<DownloadCheckpoint> stageRemoval(std::span<const std::string> job_ids);
     [[nodiscard]] bool confirmRemoval() noexcept;
     void discardRemoval() noexcept;

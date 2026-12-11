@@ -70,7 +70,8 @@ class DownloadAdmissionController final : public AsyncDownloadSubmission {
     [[nodiscard]] bool retryArchive();
     // Takes settled items off the list once the history without them is Saved.
     // The other downloads go on meanwhile; a failed save keeps every item.
-    [[nodiscard]] bool canRemove(std::string_view job_id) const;
+    // While a request is saved the removal waits its turn, so it counts too.
+    [[nodiscard]] bool canRemove(std::span<const std::string> job_ids) const;
     [[nodiscard]] bool removeJobs(std::span<const std::string> job_ids);
     [[nodiscard]] DownloadRemovalState removalState() const;
     // The startup session ledger is a detached, immutable snapshot. Retrying

@@ -1657,7 +1657,7 @@ TestCase {
     function test_removalFromTheListKeepsTheFilesUnlessAsked() {
         downloads.removalFiles = {
             "count": 1,
-            "openInPlayer": false
+            "kept": []
         };
         addRemovableJobs();
         openDownloads();
@@ -1748,7 +1748,7 @@ TestCase {
     function test_removalSaysWhatHappensToTheFiles(data) {
         downloads.removalFiles = {
             "count": data.count,
-            "openInPlayer": data.open
+            "kept": data.open ? ["gone"] : []
         };
         addRemovableJobs();
         openDownloads();
@@ -1763,6 +1763,10 @@ TestCase {
             clickVisible(files);
             compare(findChild(shell, "downloads-remove-warning").text, data.warning);
         }
+        // What was told to stay goes along: the player may be on another song by now.
+        clickVisible(findChild(shell, "downloads-remove-confirm"));
+        compare(downloads.removalKept, downloads.removalFiles.kept);
+        tryCompare(dialog, "visible", false);
     }
     function test_removalNeedsTheHistoryFreeAndAcceptance() {
         addRemovableJobs();
@@ -4151,7 +4155,7 @@ TestCase {
             property var removals: []
             property var removalFiles: ({
                     "count": 1,
-                    "openInPlayer": false
+                    "kept": []
                 })
             property string removalText: ""
             property bool removalProblem: false
@@ -4161,7 +4165,9 @@ TestCase {
             function removableFiles(jobIds) {
                 return removalFiles;
             }
-            function removeDownloads(jobIds, deleteFiles) {
+            property var removalKept: []
+            function removeDownloads(jobIds, deleteFiles, kept) {
+                removalKept = kept;
                 removals = removals.concat([jobIds.join() + ":" + deleteFiles]);
                 return removalAccepted;
             }

@@ -30,7 +30,8 @@ PageSurface {
     property var removalOwner: null
     property var removalJobIds: []
     property int removalFiles: 0
-    property bool removalOpenSong: false
+    // The downloads whose song the player has open: their files stay.
+    property var removalKept: []
     readonly property bool removalAvailable: downloads !== null && typeof downloads.removeDownloads === "function"
     readonly property bool removalReady: removalAvailable && downloads.canRemoveDownloads === true
     property var importConsentOwner: null
@@ -264,7 +265,7 @@ PageSurface {
         removalOwner = downloads;
         removalJobIds = jobIds;
         removalFiles = files.count;
-        removalOpenSong = files.openInPlayer === true;
+        removalKept = files.kept;
         openDialog(DownloadsPanel.DialogKind.Remove, opener);
     }
     function invalidateRemoval() {
@@ -275,7 +276,7 @@ PageSurface {
     function confirmRemoval(deleteFiles: bool): bool {
         if (!dialogOpened(DownloadsPanel.DialogKind.Remove) || !removalReady || removalOwner !== downloads)
             return false;
-        return removalOwner.removeDownloads(removalJobIds, deleteFiles) === true;
+        return removalOwner.removeDownloads(removalJobIds, deleteFiles, removalKept) === true;
     }
     // Esc ends the selection before it closes the page; false when there is none.
     function endSelection(): bool {

@@ -7,7 +7,10 @@
 namespace music_player::m0 {
 namespace {
 QString pathText(const std::filesystem::path& path) { return QString::fromStdU16String(path.u16string()); }
-bool samePath(const QString& left, const QString& right) { return left.compare(right, Qt::CaseInsensitive) == 0; }
+// A file opened from the command line may come with other separators.
+bool samePath(std::filesystem::path left, std::filesystem::path right) {
+    return pathText(left.make_preferred()).compare(pathText(right.make_preferred()), Qt::CaseInsensitive) == 0;
+}
 std::vector<std::string> jobIds(const QStringList& values) {
     std::vector<std::string> result;
     for (const auto& value : values)
@@ -21,22 +24,24 @@ DownloadRemoval::DownloadRemoval(DownloadAdmissionController& controller, const 
                                  MoveToTrash move_to_trash)
     : controller_(controller), service_(service), move_to_trash_(std::move(move_to_trash)) {}
 
-DownloadRemoval::Plan DownloadRemoval::plan(const std::vector<std::string>& job_ids, const Source& current) const {
+DownloadRemoval::Plan DownloadRemoval::plan(const std::vector<std::string>& job_ids, const Source& current,
+                                            const QStringList& kept) const {
     // A file deleted outside the app frees its name for a later download, so an
     // older item may name a file that now belongs to another one.
-    QStringList kept;
+    QStringList shared;
     for (const auto& job : service_.snapshot())
         if (std::ranges::find(job_ids, job.job_id) == job_ids.end())
             if (const auto file = service_.publishedMp3(job.job_id))
-                kept.push_back(pathText(*file));
+                shared.push_back(pathText(*file));
     Plan result;
     for (const auto& id : job_ids) {
         const auto file = service_.publishedMp3(id);
         const auto path = file ? pathText(*file) : QString{};
-        if (!file || kept.contains(path, Qt::CaseInsensitive))
+        const auto job_id = QString::fromStdString(id);
+        if (!file || shared.contains(path, Qt::CaseInsensitive))
             result.without_file.push_back(id);
-        else if (current && samePath(path, pathText(*current)))
-            ++result.current;
+        else if (kept.contains(job_id) || (current && samePath(*file, *current)))
+            result.kept.push_back(job_id);
         else
             result.files.emplace_back(id, path);
     }
@@ -44,12 +49,12 @@ DownloadRemoval::Plan DownloadRemoval::plan(const std::vector<std::string>& job_
 }
 
 DownloadRemoval::Files DownloadRemoval::files(const QStringList& job_ids, const Source& current) const {
-    const auto chosen = plan(jobIds(job_ids), current);
+    const auto chosen = plan(jobIds(job_ids), current, {});
     QStringList paths;
     for (const auto& [id, path] : chosen.files)
         if (!paths.contains(path, Qt::CaseInsensitive))
             paths.push_back(path);
-    return {.count = static_cast<int>(paths.size()), .current = chosen.current != 0};
+    return {.count = static_cast<int>(paths.size()), .kept = chosen.kept};
 }
 
 void DownloadRemoval::dismiss() {
@@ -57,22 +62,25 @@ void DownloadRemoval::dismiss() {
     problem_ = false;
 }
 
-bool DownloadRemoval::start(const QStringList& job_ids, const bool delete_files, const Source& current) {
+bool DownloadRemoval::start(const QStringList& job_ids, const bool delete_files, const Source& current,
+                            const QStringList& kept) {
     if (busy())
         return false;
     dismiss();
-    removed_ = trashed_ = stuck_ = current_ = 0;
+    removed_ = trashed_ = stuck_ = 0;
+    kept_ = 0;
     files_.clear();
     auto ids = jobIds(job_ids);
-    if (ids.empty() || !std::ranges::all_of(ids, [this](const auto& id) { return service_.canRemove(id); })) {
+    // No file leaves for a list that could not change.
+    if (!controller_.canRemove(ids)) {
         finish(false);
         return false;
     }
     if (!delete_files) {
         job_ids_ = std::move(ids);
     } else {
-        auto chosen = plan(ids, current);
-        current_ = chosen.current;
+        auto chosen = plan(ids, current, kept);
+        kept_ = chosen.kept.size();
         job_ids_ = std::move(chosen.without_file);
         files_ = std::move(chosen.files);
     }
@@ -154,7 +162,7 @@ void DownloadRemoval::step() {
 
 void DownloadRemoval::finish(const bool saved) {
     phase_ = Phase::Idle;
-    problem_ = !saved || stuck_ != 0 || current_ != 0;
+    problem_ = !saved || stuck_ != 0 || kept_ != 0;
     QStringList parts;
     if (!saved && trashed_ == 0)
         parts.push_back(tr("Não foi possível remover agora. A lista continua como estava."));
@@ -172,7 +180,7 @@ void DownloadRemoval::finish(const bool saved) {
         parts.push_back(stuck_ == 1
                             ? tr("1 arquivo não pôde ir para a Lixeira e continua na lista.")
                             : tr("%1 arquivos não puderam ir para a Lixeira e continuam na lista.").arg(stuck_));
-    if (current_ != 0)
+    if (kept_ != 0)
         parts.push_back(tr("A música aberta no player não foi apagada e continua na lista."));
     text_ = parts.join(QLatin1Char{' '});
 }

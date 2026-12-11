@@ -59,6 +59,8 @@ class Io final : public DownloadCheckpointIo {
         return DownloadCheckpointIoCommand::Accepted;
     }
     DownloadCheckpointIoCommand startSave(const std::uint64_t value, const DownloadCheckpoint& checkpoint) override {
+        if (std::exchange(throw_save, false))
+            throw std::runtime_error{"private save failure"};
         id = value;
         saves.push_back(checkpoint);
         return DownloadCheckpointIoCommand::Accepted;
@@ -73,6 +75,7 @@ class Io final : public DownloadCheckpointIo {
             .operation_id = id, .operation = DownloadCheckpointOperation::Save, .save_status = status};
     }
     std::uint64_t id{0};
+    bool throw_save{false};
     std::vector<DownloadCheckpoint> saves{};
     std::optional<DownloadCheckpointIoResult> completion{};
 };
@@ -97,7 +100,7 @@ struct Harness final {
     std::function<void()> on_trash;
     DownloadRemoval removal;
 
-    explicit Harness(std::filesystem::path second = song("second.mp3"))
+    explicit Harness(std::filesystem::path second = song("second.mp3"), const std::size_t archived = 0)
         : controller(service, io, session(second)), removal(controller, service, [this](const QString& path) {
               worker = QThread::currentThreadId();
               if (on_trash)
@@ -123,6 +126,11 @@ struct Harness final {
                  .state = DownloadJobState::Failed,
                  .error = DownloadFailure::Network},
                 {.job_id = ids[3], .title = "Fourth", .state = DownloadJobState::Cancelled}}};
+        for (std::size_t index = 0; index < archived; ++index)
+            history.archived_receipts.push_back(
+                {.request_id = u"11111111-89ab-4cde-8fab-%1"_s.arg(index, 12, 10, QLatin1Char{'0'}).toStdString(),
+                 .fingerprint = std::string(64, 'a'),
+                 .job_ids = {"older-" + std::to_string(index)}});
         const bool started = controller.start();
         Q_ASSERT(started);
         static_cast<void>(started);
@@ -248,7 +256,8 @@ class DownloadRemovalTests final : public QObject {
         const std::filesystem::path other_spelling{current.toStdU16String()};
         const auto files = h.removal.files({u"old-1"_s, u"old-2"_s, u"old-3"_s}, other_spelling);
         QCOMPARE(files.count, 1);
-        QVERIFY(files.current);
+        QCOMPARE(files.kept, QStringList{u"old-2"_s});
+        QCOMPARE(h.removal.files({u"old-2"_s}, std::filesystem::path{other_spelling.generic_u16string()}).count, 0);
         QVERIFY(h.removal.start({u"old-1"_s, u"old-2"_s}, true, other_spelling));
         QVERIFY(!h.trashed().isEmpty());
         h.io.saved();
@@ -265,6 +274,46 @@ class DownloadRemovalTests final : public QObject {
         // Taking it off the list alone is always possible.
         QVERIFY(h.removal.start({u"old-2"_s}, false, other_spelling));
         QVERIFY(h.removal.busy());
+    }
+
+    // The person was told that the song stays; the player may be on another one by the time they confirm.
+    void aSongThatWasOpenWhenAskedIsNotTrashed() {
+        Harness h;
+        const QStringList ids{u"old-1"_s, u"old-2"_s};
+        const auto kept = h.removal.files(ids, song("second.mp3")).kept;
+        QCOMPARE(kept, QStringList{u"old-2"_s});
+        QVERIFY(h.removal.start(ids, true, {}, kept));
+        QVERIFY(!h.trashed().isEmpty());
+        QCOMPARE(h.offered, (QStringList{text(song("first.mp3"))}));
+        h.io.saved();
+        h.step();
+        QVERIFY(h.rows().contains(u"old-2"_s));
+        QVERIFY(h.removal.problem());
+        // Both songs can be the one that stays.
+        QVERIFY(h.removal.start({u"old-2"_s}, true, song("second.mp3"), {u"old-1"_s}));
+        QVERIFY(!h.removal.busy());
+        QCOMPARE(h.offered.size(), 1);
+    }
+
+    // The requests already archived leave no room for this one.
+    void noFileLeavesForAListThatCannotChange() {
+        Harness h{song("second.mp3"), download_checkpoint_max_archived_receipts};
+        QCOMPARE(h.rows().size(), 4);
+        QVERIFY(h.removal.start({u"old-1"_s}, true, {}));
+        QVERIFY(!h.trashed().isEmpty());
+        h.io.saved();
+        h.step();
+        QVERIFY(!h.removal.start({u"old-2"_s, u"old-3"_s, u"old-4"_s}, true, {}));
+        QVERIFY(!h.removal.busy());
+        QCOMPARE(h.offered.size(), 1);
+        QCOMPARE(h.removal.text(), u"Não foi possível remover agora. A lista continua como estava."_s);
+
+        Harness uncertain;
+        uncertain.io.throw_save = true;
+        QVERIFY(uncertain.removal.start({u"old-3"_s}, false, {}));
+        QVERIFY(uncertain.removal.problem());
+        QVERIFY(!uncertain.removal.start({u"old-1"_s}, true, {}));
+        QVERIFY(uncertain.offered.isEmpty());
     }
 
     // A file deleted outside the app frees its name for a later download.

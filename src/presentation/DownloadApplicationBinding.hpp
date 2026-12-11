@@ -145,10 +145,11 @@ class DownloadApplicationBinding final : public QObject {
     Q_INVOKABLE void cancelArchiveConfirmation(const QString& token);
     Q_INVOKABLE bool retryArchive();
     // Takes settled downloads off the list. Their files stay, unless
-    // delete_files sends them to the Recycle Bin first.
-    Q_INVOKABLE bool removeDownloads(const QStringList& job_ids, bool delete_files);
-    // {count, openInPlayer}: how many files would go to the Recycle Bin, and
-    // whether the song open in the player is among them. That one never goes.
+    // delete_files sends them to the Recycle Bin first. The files of kept, which
+    // the person was told would stay, never go.
+    Q_INVOKABLE bool removeDownloads(const QStringList& job_ids, bool delete_files, const QStringList& kept = {});
+    // {count, kept}: how many files would go to the Recycle Bin, and which of
+    // the downloads keep theirs because the player has that song open.
     Q_INVOKABLE QVariantMap removableFiles(const QStringList& job_ids) const;
     Q_INVOKABLE void dismissRemovalText();
     Q_INVOKABLE bool retryFinalSave();

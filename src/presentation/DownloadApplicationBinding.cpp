@@ -1352,12 +1352,13 @@ bool DownloadApplicationBinding::removalAllowed() const {
            (state == DownloadAdmissionControllerState::Ready ||
             state == DownloadAdmissionControllerState::AdmissionPending);
 }
-bool DownloadApplicationBinding::removeDownloads(const QStringList& job_ids, const bool delete_files) {
-    return performControl([this, &job_ids, delete_files] {
+bool DownloadApplicationBinding::removeDownloads(const QStringList& job_ids, const bool delete_files,
+                                                 const QStringList& kept) {
+    return performControl([this, &job_ids, delete_files, &kept] {
         if (!removalAllowed() || !impl_->presenter)
             return false;
         const QPointer<DownloadApplicationBinding> guard{this};
-        const bool accepted = impl_->removal.start(job_ids, delete_files, impl_->presenter->currentLocalSource());
+        const bool accepted = impl_->removal.start(job_ids, delete_files, impl_->presenter->currentLocalSource(), kept);
         return guard && accepted;
     });
 }
@@ -1365,7 +1366,7 @@ QVariantMap DownloadApplicationBinding::removableFiles(const QStringList& job_id
     if (QThread::currentThread() != thread() || !impl_->presenter)
         return {};
     const auto files = impl_->removal.files(job_ids, impl_->presenter->currentLocalSource());
-    return {{QStringLiteral("count"), files.count}, {QStringLiteral("openInPlayer"), files.current}};
+    return {{QStringLiteral("count"), files.count}, {QStringLiteral("kept"), files.kept}};
 }
 void DownloadApplicationBinding::dismissRemovalText() {
     static_cast<void>(performControl([this] {

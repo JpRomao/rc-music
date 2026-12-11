@@ -440,6 +440,12 @@ struct DownloadService::Impl {
         return result;
     }
 
+    // The history without these items; nullopt when any of them cannot go or the result would not be valid.
+    std::optional<DownloadCheckpoint> removalCheckpoint(const std::span<const std::string> ids) const {
+        const auto plan = planRemoval(ids);
+        return plan ? makeCheckpoint(plan->receipts, plan->jobs, plan->archived_receipts) : std::nullopt;
+    }
+
     static bool ambiguousFailure(const DownloadFailure error) {
         return error == DownloadFailure::Publication || error == DownloadFailure::InvalidResult ||
                error == DownloadFailure::Import;
@@ -1125,16 +1131,23 @@ bool DownloadService::canRemove(const std::string_view job_id) const {
     return job && Impl::removable(*job);
 }
 
+bool DownloadService::canRemoveAll(const std::span<const std::string> job_ids) const {
+    if (!std::ranges::all_of(job_ids, [&](const std::string& id) { return canRemove(id); }))
+        return false;
+    try {
+        return impl_->removalCheckpoint(job_ids).has_value();
+    } catch (...) {
+        return false;
+    }
+}
+
 std::optional<DownloadCheckpoint> DownloadService::stageRemoval(const std::span<const std::string> job_ids) {
     auto& state = *impl_;
     if (!std::ranges::all_of(job_ids, [&](const std::string& id) { return canRemove(id); }))
         return std::nullopt;
     try {
         std::vector<std::string> staged(job_ids.begin(), job_ids.end());
-        const auto plan = state.planRemoval(staged);
-        if (!plan)
-            return std::nullopt;
-        auto candidate = Impl::makeCheckpoint(plan->receipts, plan->jobs, plan->archived_receipts);
+        auto candidate = state.removalCheckpoint(staged);
         if (candidate)
             state.staged_removal.swap(staged);
         return candidate;

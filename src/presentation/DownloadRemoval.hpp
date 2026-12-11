@@ -28,15 +28,16 @@ class DownloadRemoval final {
     using Source = std::optional<std::filesystem::path>;
     struct Files final {
         int count{0};
-        // The song open in the player is among them; its file never goes.
-        bool current{false};
+        // The downloads of the song open in the player: its file never goes.
+        QStringList kept{};
     };
 
     // Borrows the saving owner and its service.
     DownloadRemoval(DownloadAdmissionController& controller, const DownloadService& service, MoveToTrash move_to_trash);
     // The files that go with these downloads.
     [[nodiscard]] Files files(const QStringList& job_ids, const Source& current) const;
-    bool start(const QStringList& job_ids, bool delete_files, const Source& current);
+    // The files of kept stay too: what the person was told stays, even if the player has moved on.
+    bool start(const QStringList& job_ids, bool delete_files, const Source& current, const QStringList& kept = {});
     // The files that went to the Recycle Bin since the last step.
     [[nodiscard]] QStringList poll();
     [[nodiscard]] bool busy() const noexcept { return phase_ != Phase::Idle; }
@@ -51,10 +52,11 @@ class DownloadRemoval final {
     struct Plan final {
         Paths files;
         std::vector<std::string> without_file;
-        int current{0};
+        QStringList kept;
     };
 
-    [[nodiscard]] Plan plan(const std::vector<std::string>& job_ids, const Source& current) const;
+    [[nodiscard]] Plan plan(const std::vector<std::string>& job_ids, const Source& current,
+                            const QStringList& kept) const;
     void step();
     void finish(bool saved);
 
@@ -68,7 +70,7 @@ class DownloadRemoval final {
     int removed_{0};
     int trashed_{0};
     int stuck_{0};
-    int current_{0};
+    qsizetype kept_{0};
     QString text_{};
     bool problem_{false};
 };
