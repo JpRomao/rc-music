@@ -41,7 +41,8 @@ class DownloadJobsModel final : public QAbstractListModel {
         RecoveryWithoutFilesRole,
         CanRetryDownloadRole,
         RetryDownloadReasonRole,
-        DownloadInformationRole
+        DownloadInformationRole,
+        CanRemoveRole
     };
     Q_ENUM(Role)
 

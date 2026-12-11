@@ -1,9 +1,11 @@
 #include "presentation/DownloadApplicationBinding.hpp"
 
 #include "adapters/DownloadJobsModel.hpp"
+#include "adapters/FileTrash.hpp"
 #include "m0/application/DownloadAdmissionController.hpp"
 #include "m0/domain/DownloadDirectory.hpp"
 #include "m0/ports/DownloadRecoveryValidation.hpp"
+#include "presentation/DownloadRemoval.hpp"
 #include "presentation/PlayerPresenter.hpp"
 
 #include <QClipboard>
@@ -121,6 +123,10 @@ struct DownloadApplicationBinding::Impl {
         bool retry_archive{false};
         bool retry_final{false};
         bool close_failed{false};
+        bool remove_downloads{false};
+        bool removal_busy{false};
+        bool removal_problem{false};
+        QString removal_text{};
         bool operator==(const Projection&) const = default;
     } projection;
     QPointer<PlayerPresenter> presenter;
@@ -129,6 +135,7 @@ struct DownloadApplicationBinding::Impl {
     DownloadExecutionDrainCallbacks execution;
     DownloadApplicationBindingOptions options;
     DownloadJobsModel model;
+    DownloadRemoval removal;
     QPointer<QObject> lyrics;
     QString default_directory;
     QString selected_directory;
@@ -180,7 +187,12 @@ struct DownloadApplicationBinding::Impl {
     Impl(DownloadApplicationBinding& binding, PlayerPresenter& player, DownloadAdmissionController& admission,
          DownloadService& service, DownloadExecutionDrainCallbacks drain, DownloadApplicationBindingOptions settings)
         : presenter(&player), controller(admission), download_service(service), execution(std::move(drain)),
-          options(std::move(settings)), model(service, &binding), timer(&binding) {
+          options(std::move(settings)), model(service, &binding),
+          removal(
+              admission, service,
+              options.move_to_trash ? options.move_to_trash
+                                    : [](const QString& file) { return moveFileToTrash(file); }),
+          timer(&binding) {
         review_stopped = options.recovery_review == nullptr;
         validation_stopped = options.recovery_validation == nullptr;
         elapsed.start();
@@ -698,6 +710,10 @@ bool DownloadApplicationBinding::canArchiveSettled() const { return impl_->proje
 bool DownloadApplicationBinding::canRetryArchive() const { return impl_->projection.retry_archive; }
 bool DownloadApplicationBinding::canRetryFinalSave() const { return impl_->projection.retry_final; }
 bool DownloadApplicationBinding::canCloseAfterFinalSaveFailure() const { return impl_->projection.close_failed; }
+bool DownloadApplicationBinding::canRemoveDownloads() const { return impl_->projection.remove_downloads; }
+bool DownloadApplicationBinding::removalBusy() const { return impl_->projection.removal_busy; }
+QString DownloadApplicationBinding::removalText() const { return impl_->projection.removal_text; }
+bool DownloadApplicationBinding::removalProblem() const { return impl_->projection.removal_problem; }
 QString DownloadApplicationBinding::discardConsentJobId() const {
     return impl_->discard_consent ? impl_->discard_consent->job_id : QString{};
 }
@@ -1201,6 +1217,7 @@ void DownloadApplicationBinding::poll() {
                 impl_->poll_failed = true;
         }
     }
+    const auto trashed = impl_->removal.poll();
     impl_->model.refresh();
     if (guard) {
         refreshProjection();
@@ -1209,6 +1226,8 @@ void DownloadApplicationBinding::poll() {
     }
     if (guard)
         announceSavedRetries();
+    if (guard && !trashed.isEmpty())
+        emit downloadFilesTrashed(trashed);
 }
 void DownloadApplicationBinding::announceSavedRetries() {
     std::vector<std::pair<QString, QString>> saved;
@@ -1238,6 +1257,8 @@ ExitPreparationState DownloadApplicationBinding::pollExitPreparation() {
         return impl_->poll_failed ? ExitPreparationState::Failed : ExitPreparationState::Pending;
     if (impl_->poll_failed || impl_->controller.state() == DownloadAdmissionControllerState::FinalSaveFailed)
         return ExitPreparationState::Failed;
+    if (impl_->removal.busy())
+        return ExitPreparationState::Pending;
     if (!impl_->controller.stopped() || !impl_->execution_shutdown_requested)
         return ExitPreparationState::Pending;
     if (!impl_->execution_stopped || !impl_->review_stopped || !impl_->validation_stopped)
@@ -1321,7 +1342,36 @@ bool DownloadApplicationBinding::copyDownloadInformation(const QString& job_id) 
 }
 bool DownloadApplicationBinding::archiveActionsAllowed() const {
     return impl_->gate_attached && !impl_->closing && !impl_->poll_failed && !impl_->review_operation &&
-           !impl_->validation_operation && !impl_->discard_consent && !impl_->import_consent;
+           !impl_->validation_operation && !impl_->discard_consent && !impl_->import_consent && !impl_->removal.busy();
+}
+bool DownloadApplicationBinding::removalAllowed() const {
+    // A request still being saved only delays the removal; one that failed to
+    // save holds the history, so no file may leave before it.
+    const auto state = impl_->controller.state();
+    return archiveActionsAllowed() && !impl_->archive_consent &&
+           (state == DownloadAdmissionControllerState::Ready ||
+            state == DownloadAdmissionControllerState::AdmissionPending);
+}
+bool DownloadApplicationBinding::removeDownloads(const QStringList& job_ids, const bool delete_files) {
+    return performControl([this, &job_ids, delete_files] {
+        if (!removalAllowed() || !impl_->presenter)
+            return false;
+        const QPointer<DownloadApplicationBinding> guard{this};
+        const bool accepted = impl_->removal.start(job_ids, delete_files, impl_->presenter->currentLocalSource());
+        return guard && accepted;
+    });
+}
+QVariantMap DownloadApplicationBinding::removableFiles(const QStringList& job_ids) const {
+    if (QThread::currentThread() != thread() || !impl_->presenter)
+        return {};
+    const auto files = impl_->removal.files(job_ids, impl_->presenter->currentLocalSource());
+    return {{QStringLiteral("count"), files.count}, {QStringLiteral("openInPlayer"), files.current}};
+}
+void DownloadApplicationBinding::dismissRemovalText() {
+    static_cast<void>(performControl([this] {
+        impl_->removal.dismiss();
+        return true;
+    }));
 }
 QString DownloadApplicationBinding::archiveConsentToken() const {
     return impl_->archive_consent ? impl_->archive_consent->token : QString{};
@@ -1627,6 +1677,10 @@ void DownloadApplicationBinding::refreshProjection() {
     next.retry_archive = archiveActionsAllowed() && impl_->controller.canRetryArchive();
     next.retry_final = impl_->closing && state == DownloadAdmissionControllerState::FinalSaveFailed;
     next.close_failed = next.retry_final;
+    next.remove_downloads = removalAllowed();
+    next.removal_busy = impl_->removal.busy();
+    next.removal_problem = impl_->removal.problem();
+    next.removal_text = impl_->removal.text();
     if (next == impl_->projection)
         return;
     impl_->projection = std::move(next);

@@ -3,7 +3,9 @@
 #include <QAbstractItemModel>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
+#include <QVariantMap>
 
 #include <cstdint>
 #include <functional>
@@ -48,6 +50,9 @@ struct DownloadApplicationBindingOptions final {
     // desktop to open the checked folder; tests supply a sink that can refuse
     // it without the warning Qt prints for a refusing URL handler.
     std::function<bool(const QUrl&)> open_folder{};
+    // Test seam; omitted moves one file to the Recycle Bin of this computer.
+    // Runs on a worker thread and is true only once the file left its folder.
+    std::function<bool(const QString&)> move_to_trash{};
 };
 
 // Qt application-thread owner of projection/timer/exit coordination only. The
@@ -68,6 +73,11 @@ class DownloadApplicationBinding final : public QObject {
     Q_PROPERTY(bool canRetryArchive READ canRetryArchive NOTIFY stateChanged)
     Q_PROPERTY(bool canRetryFinalSave READ canRetryFinalSave NOTIFY stateChanged)
     Q_PROPERTY(bool canCloseAfterFinalSaveFailure READ canCloseAfterFinalSaveFailure NOTIFY stateChanged)
+    Q_PROPERTY(bool canRemoveDownloads READ canRemoveDownloads NOTIFY stateChanged)
+    Q_PROPERTY(bool removalBusy READ removalBusy NOTIFY stateChanged)
+    // What the last removal did, until dismissed or until the next one.
+    Q_PROPERTY(QString removalText READ removalText NOTIFY stateChanged)
+    Q_PROPERTY(bool removalProblem READ removalProblem NOTIFY stateChanged)
     Q_PROPERTY(QString discardConsentJobId READ discardConsentJobId NOTIFY discardConsentChanged)
     Q_PROPERTY(QString discardConsentToken READ discardConsentToken NOTIFY discardConsentChanged)
     Q_PROPERTY(bool discardConsentWithoutFiles READ discardConsentWithoutFiles NOTIFY discardConsentChanged)
@@ -101,6 +111,10 @@ class DownloadApplicationBinding final : public QObject {
     [[nodiscard]] bool canRetryArchive() const;
     [[nodiscard]] bool canRetryFinalSave() const;
     [[nodiscard]] bool canCloseAfterFinalSaveFailure() const;
+    [[nodiscard]] bool canRemoveDownloads() const;
+    [[nodiscard]] bool removalBusy() const;
+    [[nodiscard]] QString removalText() const;
+    [[nodiscard]] bool removalProblem() const;
     [[nodiscard]] QString discardConsentJobId() const;
     [[nodiscard]] QString discardConsentToken() const;
     [[nodiscard]] bool discardConsentWithoutFiles() const;
@@ -130,6 +144,13 @@ class DownloadApplicationBinding final : public QObject {
     Q_INVOKABLE bool confirmArchive(const QString& token);
     Q_INVOKABLE void cancelArchiveConfirmation(const QString& token);
     Q_INVOKABLE bool retryArchive();
+    // Takes settled downloads off the list. Their files stay, unless
+    // delete_files sends them to the Recycle Bin first.
+    Q_INVOKABLE bool removeDownloads(const QStringList& job_ids, bool delete_files);
+    // {count, openInPlayer}: how many files would go to the Recycle Bin, and
+    // whether the song open in the player is among them. That one never goes.
+    Q_INVOKABLE QVariantMap removableFiles(const QStringList& job_ids) const;
+    Q_INVOKABLE void dismissRemovalText();
     Q_INVOKABLE bool retryFinalSave();
     Q_INVOKABLE bool closeAfterFinalSaveFailure();
     // Read-only assessment by exact Interrupted job ID. A typed read failure
@@ -153,6 +174,8 @@ class DownloadApplicationBinding final : public QObject {
     void downloadDirectoryChanged();
     // A retry was saved as a new job for the same source.
     void downloadRetried(const QString& old_job_id, const QString& new_job_id);
+    // These files went to the Recycle Bin with their downloads.
+    void downloadFilesTrashed(const QStringList& files);
 
   private:
     [[nodiscard]] bool inspectDownloadDirectory(QString directory, bool open);
@@ -172,6 +195,7 @@ class DownloadApplicationBinding final : public QObject {
     void invalidateDiscardConsent();
     [[nodiscard]] std::optional<DownloadRecoveryReviewAction> discardActionForJob(const QString& job_id) const;
     [[nodiscard]] bool archiveActionsAllowed() const;
+    [[nodiscard]] bool removalAllowed() const;
     void invalidateArchiveConsent();
     [[nodiscard]] bool startReviewAction(const QString& job_id, DownloadRecoveryReviewAction action);
     [[nodiscard]] ExitPreparationState pollExitPreparation();

@@ -609,6 +609,7 @@ class DownloadJobsModelTests final : public QObject {
         QVERIFY(value(model, DownloadJobsModel::CanReviewFilesRole).toBool());
         QVERIFY(!value(model, DownloadJobsModel::CanRetryImportRole).toBool());
         QVERIFY(!value(model, DownloadJobsModel::CanCancelRole).toBool());
+        QVERIFY(!value(model, DownloadJobsModel::CanRemoveRole).toBool());
         QVERIFY(value(model, DownloadJobsModel::OutputPathRole).toString().isEmpty());
         QCOMPARE(execution.polls, 0);
         QCOMPARE(importer.calls, 0);
@@ -820,7 +821,8 @@ class DownloadJobsModelTests final : public QObject {
                                          "recoveryWithoutFiles",
                                          "canRetryDownload",
                                          "retryDownloadReason",
-                                         "downloadInformation"};
+                                         "downloadInformation",
+                                         "canRemove"};
         QCOMPARE(roles.size(), expected.size());
         for (const auto& role : expected)
             QVERIFY(roles.values().contains(role));
@@ -1012,6 +1014,7 @@ class DownloadJobsModelTests final : public QObject {
         QCOMPARE(execution.cancelled_id, receipt.job_ids[0]);
         QCOMPARE(value(model, DownloadJobsModel::StateRole).toString(), QStringLiteral("cancelling"));
         QCOMPARE(value(model, DownloadJobsModel::StatusTextRole).toString(), QStringLiteral("Cancelando"));
+        QVERIFY(!value(model, DownloadJobsModel::CanRemoveRole).toBool());
         QCOMPARE(model.activeCount(), 1);
         QVERIFY(!value(model, DownloadJobsModel::CanCancelRole).toBool());
         execution.update.state = DownloadExecutionState::Cancelled;
@@ -1019,6 +1022,7 @@ class DownloadJobsModelTests final : public QObject {
         model.refresh();
         QCOMPARE(value(model, DownloadJobsModel::StateRole).toString(), QStringLiteral("cancelled"));
         QCOMPARE(value(model, DownloadJobsModel::StatusTextRole).toString(), QStringLiteral("Cancelado"));
+        QVERIFY(value(model, DownloadJobsModel::CanRemoveRole).toBool());
         QCOMPARE(model.activeCount(), 0);
         QCOMPARE(model.completedCount(), 0);
         QVERIFY(!model.cancel(id));
@@ -1051,6 +1055,7 @@ class DownloadJobsModelTests final : public QObject {
         QVERIFY(!value(model, DownloadJobsModel::ErrorTextRole).toString().isEmpty());
         QVERIFY(value(model, DownloadJobsModel::CanRetryImportRole).toBool());
         QVERIFY(!value(model, DownloadJobsModel::CanCancelRole).toBool());
+        QVERIFY(!value(model, DownloadJobsModel::CanRemoveRole).toBool());
         QCOMPARE(model.activeCount(), 0);
         QCOMPARE(model.completedCount(), 0);
         QCOMPARE(importer.calls, 1);

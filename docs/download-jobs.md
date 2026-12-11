@@ -357,6 +357,8 @@ O item só sai da lista depois que o histórico sem ele é salvo. Se o salvament
 
 O checkpoint usa o v4 somente quando há itens retirados de um pedido que continua na lista. As versões anteriores continuam legíveis.
 
+A remoção pode levar os MP3 junto. `DownloadApplicationBinding::removeDownloads(ids, true)` move cada arquivo para a Lixeira em um worker (`FileTrash`, que nunca apaga de vez) e só depois pede a remoção ao controlador. Um arquivo que já não existe conta como apagado. Continuam na lista, com aviso, o item cujo arquivo não pôde ser movido e o da música aberta no player. Um MP3 que também pertence a outro item da lista fica na pasta. `downloadFilesTrashed` informa os caminhos movidos, uma vez. A saída do RC Music espera o worker terminar.
+
 ### Liberar vagas dos recibos de importação
 
 Após o `Saved` do arquivamento ou da remoção, a sessão substitui os recibos confirmados dos jobs que saíram por seus IDs. O mesmo passo é retomado ao carregar o checkpoint primário saudável, caso o player tenha fechado entre as duas gravações. A sessão preserva a fila e a posição persistidas, inclusive com a restauração da fila desligada. O painel confirma a liberação das vagas somente após o `Saved` da sessão. Em caso de falha nessa gravação, feche Downloads e use **Tentar novamente** no aviso da sessão.

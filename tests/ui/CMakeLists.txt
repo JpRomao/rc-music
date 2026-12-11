@@ -248,6 +248,9 @@ if(TARGET rc_music_browser_integration AND TARGET rc_music_downloads)
         M0_TEST_FIXTURE_FILE="${ui_fixtures}/fixture.v1.json"
         M0_TEST_QUEUE_FILE="${ui_fixtures}/queue.v1.json")
     set_tests_properties(rc_music.ui.download-binding PROPERTIES LABELS "ui;qt;downloads;lifecycle;FR-051;FR-053")
+    add_ui_test(rc_music_ui_download_removal_tests rc_music.ui.download-removal
+        qtest/DownloadRemovalTests.cpp rc_music_test_ui rc_music_browser_integration rc_music_downloads)
+    set_tests_properties(rc_music.ui.download-removal PROPERTIES LABELS "ui;qt;downloads;FR-051;FR-053")
 endif()
 if(WIN32 AND TARGET rc_music_download_documents AND TARGET rc_music_download_persistence AND TARGET rc_music_browser_integration)
     add_ui_test(rc_music_ui_download_recovery_review_tests rc_music.ui.download-recovery-review

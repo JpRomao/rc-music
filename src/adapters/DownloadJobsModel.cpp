@@ -16,6 +16,12 @@ bool active(const DownloadJobState state) {
            state == DownloadJobState::Cancelling || state == DownloadJobState::Importing;
 }
 
+// Mirrors what the history lets go; the service still decides each removal.
+bool removable(const DownloadJobState state) {
+    return state == DownloadJobState::Completed || state == DownloadJobState::Imported ||
+           state == DownloadJobState::Failed || state == DownloadJobState::Cancelled;
+}
+
 bool hasFinalFile(const DownloadJobState state) {
     return state == DownloadJobState::Completed || state == DownloadJobState::ImportFailed ||
            state == DownloadJobState::Importing || state == DownloadJobState::Imported;
@@ -355,6 +361,8 @@ QVariant DownloadJobsModel::data(const QModelIndex& index, const int role) const
                            item.state);
     case DownloadInformationRole:
         return downloadInformation(QString::fromStdString(item.job_id));
+    case CanRemoveRole:
+        return removable(item.state);
     case CanReviewFilesRole:
         return review_available_ && !review_unavailable_ && review_job_id_.isEmpty() && validation_job_id_.isEmpty() &&
                item.state == DownloadJobState::Interrupted;
@@ -473,7 +481,8 @@ QHash<int, QByteArray> DownloadJobsModel::roleNames() const {
             {RecoveryWithoutFilesRole, "recoveryWithoutFiles"},
             {CanRetryDownloadRole, "canRetryDownload"},
             {RetryDownloadReasonRole, "retryDownloadReason"},
-            {DownloadInformationRole, "downloadInformation"}};
+            {DownloadInformationRole, "downloadInformation"},
+            {CanRemoveRole, "canRemove"}};
 }
 
 QString DownloadJobsModel::downloadInformation(const QString& job_id) const {

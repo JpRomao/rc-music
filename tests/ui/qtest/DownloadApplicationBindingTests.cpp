@@ -15,6 +15,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -333,6 +334,7 @@ struct Harness final {
     bool copy_accepted{true};
     bool copy_throws{false};
     std::function<void()> on_copy{};
+    std::function<bool(const QString&)> move_to_trash{};
     // Empty: the desktop opens the folder (the tests capture it with a URL handler).
     std::function<bool(const QUrl&)> open_folder{};
     DownloadApplicationBinding binding;
@@ -376,7 +378,9 @@ struct Harness final {
                            if (open_folder)
                                return open_folder(url);
                            return QDesktopServices::openUrl(url);
-                       }}) {}
+                       },
+                   // Never the Recycle Bin of this computer.
+                   .move_to_trash = [&](const QString& file) { return move_to_trash && move_to_trash(file); }}) {}
     bool ready() {
         if (!binding.start() || io.loads.size() != 1)
             return false;
@@ -385,6 +389,29 @@ struct Harness final {
         return controller.state() == DownloadAdmissionControllerState::Ready;
     }
     void playerPoll() { PlayerPresenterTestAccess::pollPersistence(presenter); }
+    static SessionLoadResult importedSession() {
+        return {.snapshot = {.download_import_receipts = {{.job_id = "old-1", .source_path = path()}}},
+                .status = SessionLoadStatus::Loaded};
+    }
+    // An imported song and a failed download; needs importedSession().
+    bool settled() {
+        if (!binding.start())
+            return false;
+        const DownloadCheckpoint checkpoint{
+            .receipts = {{.request_id = request_id,
+                          .fingerprint = std::string(64, 'a'),
+                          .job_ids = {"old-1", "old-2"},
+                          .retained_request_bytes = 128}},
+            .jobs = {
+                {.job_id = "old-1", .title = "Imported", .state = DownloadJobState::Imported, .completed_mp3 = path()},
+                {.job_id = "old-2",
+                 .title = "Failed",
+                 .state = DownloadJobState::Failed,
+                 .error = DownloadFailure::Network}}};
+        io.loaded({.checkpoint = checkpoint, .status = DownloadCheckpointLoadStatus::Loaded});
+        binding.poll();
+        return controller.state() == DownloadAdmissionControllerState::Ready && binding.jobsModel()->rowCount() == 2;
+    }
     bool interrupted() {
         if (!binding.start())
             return false;
@@ -2960,6 +2987,109 @@ class DownloadApplicationBindingTests final : public QObject {
         QVERIFY(h.presenter.requestExit());
         QCOMPARE(h.platform.exits, 0);
         QVERIFY(!h.presenter.setExitPreparationCallbacks({}));
+    }
+    void removesDownloadsFromTheListWithoutTouchingTheirFiles() {
+        Harness h{Harness::importedSession()};
+        QVERIFY(!h.binding.canRemoveDownloads());
+        QVERIFY(!h.binding.removeDownloads({QStringLiteral("old-1")}, false));
+        QVERIFY(h.settled());
+        bool touched = false;
+        h.move_to_trash = [&](const QString&) { return touched = true; };
+        QSignalSpy trashed{&h.binding, &DownloadApplicationBinding::downloadFilesTrashed};
+        QVERIFY(h.binding.canRemoveDownloads());
+        QCOMPARE(h.binding.removableFiles({QStringLiteral("old-1"), QStringLiteral("old-2")}),
+                 (QVariantMap{{QStringLiteral("count"), 1}, {QStringLiteral("openInPlayer"), false}}));
+        QVERIFY(h.binding.removeDownloads({QStringLiteral("old-1"), QStringLiteral("old-2")}, false));
+        QVERIFY(h.binding.removalBusy());
+        QVERIFY(!h.binding.canRemoveDownloads());
+        QVERIFY(!h.binding.canArchiveSettled());
+        QVERIFY(!h.binding.removeDownloads({QStringLiteral("old-2")}, false));
+        h.binding.poll();
+        QCOMPARE(h.binding.jobsModel()->rowCount(), 2);
+        QSignalSpy state{&h.binding, &DownloadApplicationBinding::stateChanged};
+        h.io.saved();
+        h.binding.poll();
+        QVERIFY(!state.isEmpty());
+        QVERIFY(!h.binding.removalBusy());
+        QCOMPARE(h.binding.jobsModel()->rowCount(), 0);
+        QCOMPARE(h.binding.removalText(), QStringLiteral("2 downloads removidos da lista."));
+        QVERIFY(!h.binding.removalProblem());
+        QVERIFY(!touched);
+        QCOMPARE(trashed.count(), 0);
+        h.binding.dismissRemovalText();
+        QVERIFY(h.binding.removalText().isEmpty());
+    }
+    void announcesTheFilesThatWentToTheRecycleBinOnce() {
+        Harness h{Harness::importedSession()};
+        QVERIFY(h.settled());
+        h.move_to_trash = [](const QString&) { return true; };
+        QStringList trashed;
+        int announcements = 0;
+        connect(&h.binding, &DownloadApplicationBinding::downloadFilesTrashed, &h.binding,
+                [&](const QStringList& files) {
+                    ++announcements;
+                    trashed = files;
+                    // The observer may come back to the list.
+                    h.binding.poll();
+                });
+        QVERIFY(h.binding.removeDownloads({QStringLiteral("old-1")}, true));
+        QTRY_VERIFY((h.binding.poll(), !h.io.saves.empty()));
+        h.io.saved();
+        h.binding.poll();
+        h.binding.poll();
+        QVERIFY(!h.binding.removalBusy());
+        QCOMPARE(announcements, 1);
+        QCOMPARE(trashed, QStringList{QString::fromStdU16String(path().u16string())});
+        QCOMPARE(h.binding.jobsModel()->rowCount(), 1);
+        QCOMPARE(h.reviewValue(DownloadJobsModel::JobIdRole).toString(), QStringLiteral("old-2"));
+    }
+    void aRemovalWaitsForTheOtherDecisionsOnTheList() {
+        Harness h{Harness::importedSession()};
+        QVERIFY(h.settled());
+        h.move_to_trash = [](const QString&) { return true; };
+        QVERIFY(h.binding.requestArchiveConfirmation());
+        QVERIFY(!h.binding.canRemoveDownloads());
+        QVERIFY(!h.binding.removeDownloads({QStringLiteral("old-1")}, true));
+        h.binding.cancelArchiveConfirmation(h.binding.archiveConsentToken());
+        QVERIFY(h.binding.canRemoveDownloads());
+        // A request that could not be saved still holds the history.
+        auto other = input();
+        other.request_id = "01234567-89ab-4cde-8fab-0123456789ac";
+        QCOMPARE(h.controller.begin(other).state, DownloadAdmissionState::Pending);
+        h.io.saved(DownloadCheckpointSaveStatus::Failed);
+        h.binding.poll();
+        QCOMPARE(h.controller.state(), DownloadAdmissionControllerState::AdmissionFailed);
+        QVERIFY(!h.binding.canRemoveDownloads());
+        QVERIFY(!h.binding.removeDownloads({QStringLiteral("old-1")}, true));
+        QVERIFY(h.presenter.requestExit());
+        QVERIFY(!h.binding.removeDownloads({QStringLiteral("old-1")}, true));
+        QVERIFY(!h.binding.removalBusy());
+    }
+    void exitWaitsForTheFilesOnTheirWayToTheRecycleBin() {
+        Harness h{Harness::importedSession()};
+        QVERIFY(h.settled());
+        QSemaphore hold;
+        h.move_to_trash = [&](const QString&) {
+            hold.acquire();
+            return true;
+        };
+        QVERIFY(h.binding.canArchiveSettled());
+        QVERIFY(h.binding.removeDownloads({QStringLiteral("old-1")}, true));
+        QVERIFY(!h.binding.canArchiveSettled());
+        QVERIFY(!h.binding.canRemoveDownloads());
+        QVERIFY(h.presenter.requestExit());
+        h.io.saved();
+        h.io.physical_stopped = true;
+        h.execution.physical_stopped = true;
+        h.binding.poll();
+        h.playerPoll();
+        QVERIFY(h.binding.removalBusy());
+        QCOMPARE(h.platform.exits, 0);
+        hold.release();
+        QTRY_VERIFY((h.binding.poll(), !h.binding.removalBusy()));
+        QVERIFY(h.binding.removalProblem());
+        h.playerPoll();
+        QCOMPARE(h.platform.exits, 1);
     }
     void destroyedBindingLeavesAnExpiredUsedGateFailedInsteadOfBypassingDrain() {
         Harness h;
