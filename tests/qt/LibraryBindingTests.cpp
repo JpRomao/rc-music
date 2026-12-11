@@ -749,6 +749,47 @@ class LibraryBindingTests final : public QObject {
         QCOMPARE(h.binding.confirmedSnapshot().records.back().title, std::string{"Voltou"});
         QCOMPARE(extractor->reads.load(), 1);
     }
+    void editedSongsAreReadAgain() {
+        Harness h;
+        h.store->setLoaded({.snapshot = {{{1, track(1), "Antes", "Lia", "", 1000, true},
+                                          {2, track(2), "Outra", "", "", 2000, true},
+                                          {3, track(3), "Trancada", "", "", 3000, true}},
+                                         4},
+                            .status = LibraryLoadStatus::Loaded});
+        auto extractor = std::make_shared<FakeExtractor>();
+        extractor->results.emplace(track(1), tagged(track(1), "Depois", "", "", 1000));
+        extractor->results.emplace(track(3), MetadataReadError{.code = MetadataReadErrorCode::ReadFailed});
+        h.binding.setMetadataExtractor(extractor);
+        // Edited before the library loads: read when it does.
+        h.binding.refreshSources({track(1)});
+        h.startAndWait();
+        QTRY_COMPARE(h.binding.confirmedSnapshot().records.front().title, std::string{"Depois"});
+        QCOMPARE(h.binding.confirmedSnapshot().records.front().artist, std::string{});
+        QCOMPARE(extractor->reads.load(), 1);
+        extractor->results.insert_or_assign(track(1), tagged(track(1), "De novo", "", "", 1000));
+        // One the library does not know costs nothing; one that cannot be read now keeps what it had.
+        h.binding.refreshSources({track(1), track(3), track(9)});
+        QTRY_COMPARE(h.binding.confirmedSnapshot().records.front().title, std::string{"De novo"});
+        QTRY_VERIFY(!h.binding.busy());
+        QCOMPARE(h.binding.confirmedSnapshot().records.back().title, std::string{"Trancada"});
+        QCOMPARE(extractor->reads.load(), 3);
+    }
+    void namesAreKnownOnceTheFileWasRead() {
+        Harness h;
+        h.store->setLoaded(
+            {.snapshot = {{{1, track(1), "Lida", "Lia", "", 1000, true}, {2, track(2), "", "", "", std::nullopt, true}},
+                          3},
+             .status = LibraryLoadStatus::Loaded});
+        QVERIFY(!h.binding.readRecord(track(1)));
+        h.startAndWait();
+        const auto record = h.binding.readRecord(track(1));
+        QVERIFY(record);
+        QCOMPARE(record->title, std::string{"Lida"});
+        QVERIFY(!h.binding.readRecord(track(2)));
+        QVERIFY(!h.binding.readRecord(track(9)));
+        QCOMPARE(h.binding.recordPath(QStringLiteral("1")), QString::fromStdWString(track(1).native()));
+        QCOMPARE(h.binding.recordPath(QStringLiteral("9")), QString{});
+    }
     void locatingKeepsTheIdAndMarksTheRecordAvailable() {
         Harness h;
         FakeLocator locator;

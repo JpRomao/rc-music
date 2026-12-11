@@ -15,6 +15,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <unordered_set>
 #include <utility>
 #include <variant>
@@ -41,6 +42,7 @@ struct MetadataUpdate final {
     std::filesystem::path path{};
     std::optional<LibraryMetadata> metadata{};
     bool available{true};
+    bool read{};
 };
 // Library text must stay in the canonical single-line form and within its limit.
 std::string libraryText(const std::optional<std::string>& value) {
@@ -69,6 +71,7 @@ std::vector<MetadataUpdate> readMetadata(const std::shared_ptr<const MetadataExt
         MetadataUpdate update{.id = id, .path = path};
         if (const auto* track = std::get_if<TrackMetadata>(&result)) {
             const auto duration = track->audio.duration_ms;
+            update.read = true;
             update.metadata = LibraryMetadata{
                 .title = libraryText(track->tags.title),
                 .artist = libraryText(track->tags.artist),
@@ -125,6 +128,8 @@ struct LibraryBinding::Impl final {
     QFutureWatcher<std::vector<MetadataUpdate>> metadata_watcher;
     std::shared_ptr<std::atomic_bool> cancel_reads = std::make_shared<std::atomic_bool>(false);
     std::unordered_set<std::uint64_t> attempted;
+    // Files to read again (refreshSources).
+    std::set<std::filesystem::path::string_type> stale;
     bool reading{};
     AudioFileLocator* locator{};
     PlaylistAppender playlist_appender;
@@ -145,13 +150,17 @@ struct LibraryBinding::Impl final {
             return;
         std::vector<std::pair<std::uint64_t, std::filesystem::path>> batch;
         for (const auto& record : (working ? *working : confirmed).snapshot().records) {
-            if ((record.duration_ms && record.available) || attempted.contains(record.id))
+            if (batch.size() == metadata_batch)
+                break;
+            const bool again = stale.erase(record.source_path.native()) != 0;
+            if (!again && ((record.duration_ms && record.available) || attempted.contains(record.id)))
                 continue;
             attempted.insert(record.id);
             batch.emplace_back(record.id, record.source_path);
-            if (batch.size() == metadata_batch)
-                break;
         }
+        // Files the library does not know have nothing to refresh.
+        if (batch.size() < metadata_batch)
+            stale.clear();
         if (batch.empty())
             return;
         reading = true;
@@ -168,7 +177,8 @@ struct LibraryBinding::Impl final {
             // Removed or relocated while reading: the result belongs to another file.
             if (!record || record->source_path.native() != update.path.native())
                 continue;
-            if (update.metadata) {
+            // A file that cannot be read now keeps what an earlier reading found.
+            if (update.metadata && (update.read || !record->duration_ms)) {
                 const LibraryMetadata current{record->title, record->artist, record->album, record->duration_ms};
                 if (!(current == *update.metadata))
                     static_cast<void>(candidate.setMetadata(update.id, *update.metadata));
@@ -555,6 +565,27 @@ QVariantMap LibraryBinding::recordForPath(const QString& path) const {
             {"title", title},
             {"artist", utf8_text(record->artist)},
             {"available", record->available}};
+}
+std::optional<LibraryRecord> LibraryBinding::readRecord(const std::filesystem::path& path) const {
+    const auto found = impl_->id_by_path.find(path.native());
+    const auto* record = found == impl_->id_by_path.end() ? nullptr : impl_->confirmed.find(found->second);
+    return record && record->duration_ms ? std::optional{*record} : std::nullopt;
+}
+QString LibraryBinding::recordPath(const QString& record_id) const {
+    const auto id = recordId(record_id);
+    const auto* record = id ? impl_->confirmed.find(*id) : nullptr;
+    if (!record)
+        return {};
+#ifdef Q_OS_WIN
+    return QString::fromStdWString(record->source_path.native());
+#else
+    return QString::fromStdString(record->source_path.native());
+#endif
+}
+void LibraryBinding::refreshSources(const Paths& paths) {
+    for (const auto& path : paths)
+        impl_->stale.insert(path.native());
+    impl_->enrich();
 }
 bool LibraryBinding::enqueue(const QString& record_id) {
     const auto id = recordId(record_id);

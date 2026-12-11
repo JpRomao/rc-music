@@ -21,6 +21,30 @@ void LocalQueueListModel::setArtworkBase(const QString& base) {
         emit dataChanged(index(0, 0), index(rowCount() - 1, 0), {ArtworkSourceRole});
 }
 
+void LocalQueueListModel::setNameSource(NameSource source) { name_source_ = std::move(source); }
+
+void LocalQueueListModel::refreshNames(const std::span<const LocalFileQueueItem> items,
+                                       const std::optional<LocalQueueOccurrenceId> except) {
+    if (!name_source_)
+        return;
+    const QPointer<LocalQueueListModel> guard{this};
+    // The queue and its rows are in the same order.
+    const auto count = std::min(items.size(), static_cast<std::size_t>(items_.size()));
+    for (std::size_t row = 0; row < count; ++row) {
+        if (items[row].occurrence_id == except)
+            continue;
+        const auto names = name_source_(items[row].source_path);
+        const auto& item = items_.at(static_cast<qsizetype>(row));
+        if (!names || item.occurrence_id != items[row].occurrence_id ||
+            (item.title == names->title && item.artist == names->artist && item.album == names->album))
+            continue;
+        static_cast<void>(
+            updateMetadata(item.occurrence_id, names->title, names->artist, names->album, item.duration_ms));
+        if (!guard || static_cast<std::size_t>(items_.size()) < count)
+            return; // An observer changed the queue.
+    }
+}
+
 bool LocalQueueListModel::replace(const LocalFileQueue& queue) {
     if (queue.empty()) {
         return false;
@@ -272,16 +296,22 @@ QHash<int, QByteArray> LocalQueueListModel::roleNames() const {
     };
 }
 
-LocalQueueListModel::Item LocalQueueListModel::makeItem(const LocalFileQueueItem& source, const int order_index) {
+LocalQueueListModel::Item LocalQueueListModel::makeItem(const LocalFileQueueItem& source, const int order_index) const {
     const auto file_name = pathComponent(source.source_path.filename());
     auto title = pathComponent(source.source_path.stem());
     if (title.isEmpty())
         title = file_name;
-    return {.order_index = order_index,
-            .occurrence_id = source.occurrence_id,
-            .file_name = file_name,
-            .title = std::move(title),
-            .available = source.available};
+    Item item{.order_index = order_index,
+              .occurrence_id = source.occurrence_id,
+              .file_name = file_name,
+              .title = std::move(title),
+              .available = source.available};
+    if (auto names = name_source_ ? name_source_(source.source_path) : std::nullopt) {
+        item.title = std::move(names->title);
+        item.artist = std::move(names->artist);
+        item.album = std::move(names->album);
+    }
+    return item;
 }
 
 void LocalQueueListModel::reindex(const std::size_t first_index) {

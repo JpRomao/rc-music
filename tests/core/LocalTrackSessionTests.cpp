@@ -426,6 +426,43 @@ TEST_CASE("completed metadata replaces the filename fallback only for the curren
     CHECK(wrong_source_session.displayTitle() == "fallback");
 }
 
+TEST_CASE("reading the open track again keeps what is on screen until the new answer",
+          "[m0][qt][core][local-track][metadata]") {
+    RecordingPlaybackBackend playback;
+    ScriptedMetadataReader metadata;
+    LocalTrackSession session{playback, metadata};
+    const std::filesystem::path path{L"C:\\Music\\fallback.wav"};
+    const auto answer = [&](const std::uint64_t generation, const char* title) {
+        auto track = taggedMetadata(path);
+        track.display_title = title;
+        metadata.next_poll = {
+            MetadataPollStatus::Completed,
+            MetadataReadCompletion{MetadataGeneration{generation}, path, MetadataReadResult{std::move(track)}}};
+    };
+    CHECK_FALSE(session.refreshMetadata());
+    REQUIRE(session.open(path));
+    answer(1, "Before");
+    REQUIRE(session.pollMetadata());
+
+    REQUIRE(session.refreshMetadata());
+
+    CHECK(metadata.requests.back().generation == MetadataGeneration{2});
+    CHECK(metadata.requests.back().source_path == path);
+    CHECK(session.metadataStatus() == LocalTrackMetadataStatus::Pending);
+    CHECK(session.displayTitle() == "Before");
+    CHECK(session.trackMetadata().has_value());
+    // The answer of the first reading is late now.
+    CHECK_FALSE(session.pollMetadata());
+    answer(2, "After");
+    REQUIRE(session.pollMetadata());
+    CHECK(session.displayTitle() == "After");
+    CHECK(playback.loaded_paths.size() == 1);
+
+    metadata.start_result = MetadataCommandResult::Shutdown;
+    CHECK_FALSE(session.refreshMetadata());
+    CHECK(session.metadataStatus() == LocalTrackMetadataStatus::Ready);
+}
+
 TEST_CASE("stale metadata completion leaves the current track pending",
           "[m0][qt][core][local-track][metadata][recovery][FR-024][MR-017]") {
     RecordingPlaybackBackend playback;

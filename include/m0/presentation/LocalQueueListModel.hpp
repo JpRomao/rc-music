@@ -39,11 +39,23 @@ class LocalQueueListModel final : public QAbstractListModel {
     };
     Q_ENUM(Role)
 
+    struct SongNames final {
+        QString title;
+        QString artist;
+        QString album;
+    };
+    // What is known about a file without reading it; empty leaves the row with the file name.
+    using NameSource = std::function<std::optional<SongNames>(const std::filesystem::path&)>;
+
     explicit LocalQueueListModel(QObject* parent = nullptr);
 
     [[nodiscard]] bool loaded() const noexcept;
     // Cover source base (`image://queueart/`); empty hides every cover.
     void setArtworkBase(const QString& base);
+    // For the rows made from now on. No I/O: it runs once per row.
+    void setNameSource(NameSource source);
+    // Asks the source again for every row of `items` that is here, except the one the player names itself.
+    void refreshNames(std::span<const LocalFileQueueItem> items, std::optional<LocalQueueOccurrenceId> except);
     [[nodiscard]] bool replace(const LocalFileQueue& queue);
     [[nodiscard]] bool append(std::span<const LocalFileQueueItem> source_items);
     // Trusted owner only: prepare/validate/reserve before the non-throwing commit,
@@ -81,7 +93,7 @@ class LocalQueueListModel final : public QAbstractListModel {
         std::optional<QString> error_code;
     };
 
-    [[nodiscard]] static Item makeItem(const LocalFileQueueItem& source, int order_index);
+    [[nodiscard]] Item makeItem(const LocalFileQueueItem& source, int order_index) const;
     [[nodiscard]] bool insertPrepared(std::span<const LocalFileQueueItem> source_items, std::size_t insertion_index,
                                       const std::function<void()>& commit);
     void reindex(std::size_t first_index);
@@ -89,6 +101,7 @@ class LocalQueueListModel final : public QAbstractListModel {
     [[nodiscard]] QList<Item>::iterator find(LocalQueueOccurrenceId occurrence_id);
 
     QList<Item> items_;
+    NameSource name_source_;
     QString artwork_base_;
     bool loaded_{false};
 };

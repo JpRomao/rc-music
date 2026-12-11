@@ -752,6 +752,8 @@ class PlayerPresenterTests final : public QObject {
     void projectsExactDecimalByteCountsBeyondJavascriptSafeInteger();
     void artworkCacheServesOnlyTheCurrentGenerationWithoutCopyingPixels();
     void currentArtworkUsesAnOpaqueUrlAndAcceptedOpenClearsIt();
+    void readingTheOpenSongAgainKeepsItsCover();
+    void queueRowsTakeTheLibraryNames();
     void terminalMetadataStatusStopsPollingWithoutReplacingFallback();
     void destructionClearsPlaybackCallbackAndCancelsPendingMetadata();
     void startsFromNullableEmptyStateAndAppliesEveryDefault();
@@ -6638,6 +6640,71 @@ void PlayerPresenterTests::currentArtworkUsesAnOpaqueUrlAndAcceptedOpenClearsIt(
     QVERIFY(presenter.currentArtworkSource().isEmpty());
     ArtworkImageProvider provider(cache);
     QVERIFY(provider.requestImage(first_url.path().sliced(1), nullptr, {}).isNull());
+}
+
+void PlayerPresenterTests::readingTheOpenSongAgainKeepsItsCover() {
+    AvailableTrayPlatform platform;
+    PresenterPlaybackBackend backend;
+    PresenterMetadataReader metadata;
+    const std::filesystem::path source{LR"(C:\audio\first.mp3)"};
+    auto pixels = std::make_shared<const std::vector<std::uint8_t>>(std::vector<std::uint8_t>{10, 20, 30, 255});
+    const auto answer = [&](const std::uint64_t generation, std::string title) {
+        metadata.poll_results.push_back(
+            {MetadataPollStatus::Completed,
+             MetadataReadCompletion{MetadataGeneration{generation}, source,
+                                    TrackMetadata{.source_path = source,
+                                                  .display_title = std::move(title),
+                                                  .artwork = ArtworkThumbnail{
+                                                      .width_pixels = 1, .height_pixels = 1, .rgba8888 = pixels}}}});
+    };
+    PlayerPresenter presenter(
+        platform, backend, metadata, [=] { return std::vector{source}; }, std::make_shared<ArtworkImageCache>());
+    presenter.refreshTrackInformation();
+    QVERIFY(metadata.requests.empty());
+    QVERIFY(presenter.openAudio());
+    answer(1, "Antes");
+    QTRY_COMPARE(presenter.currentTitle(), QStringLiteral("Antes"));
+    const auto cover = presenter.currentArtworkSource();
+    QVERIFY(!cover.isEmpty());
+
+    presenter.refreshTrackInformation();
+    QCOMPARE(presenter.currentTitle(), QStringLiteral("Antes"));
+    QCOMPARE(presenter.currentArtworkSource(), cover);
+    answer(2, "Depois");
+    QTRY_COMPARE(presenter.currentTitle(), QStringLiteral("Depois"));
+    QCOMPARE(presenter.currentArtworkSource(), cover);
+    auto* const model = qobject_cast<LocalQueueListModel*>(presenter.queueModelObject());
+    QVERIFY(model);
+    QCOMPARE(model->index(0, 0).data(LocalQueueListModel::TitleRole).toString(), QStringLiteral("Depois"));
+    QCOMPARE(backend.loaded_paths.size(), std::size_t{1});
+
+    // Edited before the first reading ended: the cover comes with the second.
+    QVERIFY(presenter.openAudio());
+    QVERIFY(presenter.currentArtworkSource().isEmpty());
+    presenter.refreshTrackInformation();
+    answer(4, "Outra");
+    QTRY_VERIFY(!presenter.currentArtworkSource().isEmpty());
+}
+
+void PlayerPresenterTests::queueRowsTakeTheLibraryNames() {
+    AvailableTrayPlatform platform;
+    PresenterPlaybackBackend backend;
+    PresenterMetadataReader metadata;
+    const std::filesystem::path a{LR"(C:\audio\a.mp3)"};
+    const std::filesystem::path b{LR"(C:\audio\b.mp3)"};
+    PlayerPresenter presenter(platform, backend, metadata, [=] { return std::vector{a, b}; });
+    QString name = QStringLiteral("Mar");
+    presenter.setQueueNames([&](const std::filesystem::path&) -> std::optional<LocalQueueListModel::SongNames> {
+        return LocalQueueListModel::SongNames{name, QStringLiteral("Lia"), {}};
+    });
+    QVERIFY(presenter.openAudio());
+    auto* const model = qobject_cast<LocalQueueListModel*>(presenter.queueModelObject());
+    QVERIFY(model);
+    QCOMPARE(model->index(1, 0).data(LocalQueueListModel::TitleRole).toString(), QStringLiteral("Mar"));
+    name = QStringLiteral("Farol");
+    presenter.refreshQueueNames();
+    QCOMPARE(model->index(1, 0).data(LocalQueueListModel::TitleRole).toString(), QStringLiteral("Farol"));
+    QCOMPARE(model->index(0, 0).data(LocalQueueListModel::TitleRole).toString(), QStringLiteral("Mar"));
 }
 
 void PlayerPresenterTests::terminalMetadataStatusStopsPollingWithoutReplacingFallback() {

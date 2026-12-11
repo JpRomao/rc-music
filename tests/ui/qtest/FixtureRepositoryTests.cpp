@@ -39,6 +39,7 @@ class FixtureRepositoryTests final : public QObject {
     void localQueueModelAppliesFineGrainedMutations();
     void localQueueModelInsertsBatchAtRequestedIndex();
     void localQueueModelRestoresOneOccurrenceWithoutResetOrMetadataLoss();
+    void localQueueModelTakesNamesFromItsSource();
     void localQueueModelUpdatesUnavailableDiagnosticWithoutReset();
     void localQueueModelRelocatesOneUnverifiedSourceWithoutReset_data();
     void localQueueModelRelocatesOneUnverifiedSourceWithoutReset();
@@ -768,6 +769,46 @@ void FixtureRepositoryTests::localQueueModelInsertsBatchAtRequestedIndex() {
     }
     QCOMPARE(model.data(model.index(1, 0), LocalQueueListModel::FileNameRole).toString(), QStringLiteral("B.mp3"));
     QCOMPARE(model.data(model.index(2, 0), LocalQueueListModel::FileNameRole).toString(), QStringLiteral("C.flac"));
+}
+
+void FixtureRepositoryTests::localQueueModelTakesNamesFromItsSource() {
+    const std::filesystem::path known{LR"(C:\Música\a.mp3)"};
+    const std::filesystem::path unknown{LR"(C:\Música\b.mp3)"};
+    LocalFileQueue queue;
+    QVERIFY(queue.replace({known, unknown, known}));
+    LocalQueueListModel model;
+    QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+    LocalQueueListModel::SongNames names{QStringLiteral("Mar"), QStringLiteral("Lia"), QStringLiteral("Disco")};
+    model.setNameSource(
+        [&](const std::filesystem::path& path) { return path == known ? std::optional{names} : std::nullopt; });
+    QVERIFY(model.replace(queue));
+    const auto title = [&](const int row) {
+        return model.index(row, 0).data(LocalQueueListModel::TitleRole).toString();
+    };
+    const auto artist = [&](const int row) {
+        return model.index(row, 0).data(LocalQueueListModel::ArtistRole).toString();
+    };
+    QCOMPARE(title(0), QStringLiteral("Mar"));
+    QCOMPARE(artist(0), QStringLiteral("Lia"));
+    QCOMPARE(model.index(0, 0).data(LocalQueueListModel::AlbumRole).toString(), QStringLiteral("Disco"));
+    QCOMPARE(title(1), QStringLiteral("b"));
+    QVERIFY(model.updateMetadata(queue.items()[2].occurrence_id, QStringLiteral("Mar"), QStringLiteral("Lia"),
+                                 QStringLiteral("Disco"), 5'000));
+
+    QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+    model.refreshNames(queue.items(), queue.items()[0].occurrence_id);
+    QCOMPARE(changed.size(), 0);
+    names = {QStringLiteral("Mar aberto"), QString{}, QStringLiteral("Disco")};
+    // The song in the player says its own name.
+    model.refreshNames(queue.items(), queue.items()[0].occurrence_id);
+    QCOMPARE(changed.size(), 1);
+    QCOMPARE(title(0), QStringLiteral("Mar"));
+    QCOMPARE(title(1), QStringLiteral("b"));
+    QCOMPARE(title(2), QStringLiteral("Mar aberto"));
+    QCOMPARE(artist(2), QString{});
+    QCOMPARE(model.index(2, 0).data(LocalQueueListModel::DurationMsRole).toLongLong(), 5'000);
+    model.refreshNames(queue.items(), std::nullopt);
+    QCOMPARE(title(0), QStringLiteral("Mar aberto"));
 }
 
 void FixtureRepositoryTests::localQueueModelRestoresOneOccurrenceWithoutResetOrMetadataLoss() {

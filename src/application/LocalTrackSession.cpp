@@ -175,6 +175,17 @@ bool LocalTrackSession::cancelMetadata() {
     return true;
 }
 
+bool LocalTrackSession::refreshMetadata() {
+    if (!has_track_)
+        return false;
+    const auto generation = nextGeneration(metadata_generation_);
+    if (metadata_reader_.startRead(MetadataReadRequest{generation, source_path_}) != MetadataCommandResult::Accepted)
+        return false;
+    metadata_generation_ = generation;
+    metadata_status_ = LocalTrackMetadataStatus::Pending;
+    return true;
+}
+
 bool LocalTrackSession::hasTrack() const noexcept { return has_track_; }
 
 const std::filesystem::path& LocalTrackSession::sourcePath() const noexcept { return source_path_; }

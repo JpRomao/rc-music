@@ -48,6 +48,8 @@ class LocalTrackSession final {
     [[nodiscard]] LocalTrackPlaybackEventResult applyPlaybackEvent(const PlaybackEvent& event);
     [[nodiscard]] bool pollMetadata();
     [[nodiscard]] bool cancelMetadata();
+    // Reads the open track again (someone changed its information). What is known stays until the answer.
+    [[nodiscard]] bool refreshMetadata();
 
     [[nodiscard]] bool hasTrack() const noexcept;
     [[nodiscard]] const std::filesystem::path& sourcePath() const noexcept;

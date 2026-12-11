@@ -1225,6 +1225,26 @@ void PlayerPresenter::setQueueArtwork(QueueArtworkSink sink, QString source_base
     deliverQueueArtwork();
 }
 
+void PlayerPresenter::setQueueNames(LocalQueueListModel::NameSource source) {
+    local_queue_model_.setNameSource(std::move(source));
+    refreshQueueNames();
+}
+
+void PlayerPresenter::refreshQueueNames() {
+    if (uses_frozen_fixture_ || exiting_ || download_append_in_progress_)
+        return;
+    local_queue_model_.refreshNames(local_queue_.items(), local_queue_.currentOccurrenceId());
+}
+
+void PlayerPresenter::refreshTrackInformation() {
+    if (uses_frozen_fixture_ || exiting_ || !local_track_session_->refreshMetadata())
+        return;
+    // The cover is the same, unless the reading that would bring it was the one replaced.
+    if (artwork_cache_->currentSource().isEmpty())
+        artwork_cache_->beginGeneration(local_track_session_->metadataGeneration());
+    reconcileTimer();
+}
+
 void PlayerPresenter::deliverQueueArtwork() {
     if (!queue_artwork_sink_)
         return;

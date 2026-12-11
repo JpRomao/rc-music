@@ -102,6 +102,12 @@ class LibraryBinding final : public QObject {
     // {recordId, title, artist, available} of the confirmed record whose native path is exactly `path`;
     // empty when the library does not know the file or is not ready. No I/O.
     Q_INVOKABLE QVariantMap recordForPath(const QString& path) const;
+    // The confirmed record of this file, by exact native path, once its tags were read. No I/O.
+    [[nodiscard]] std::optional<LibraryRecord> readRecord(const std::filesystem::path& path) const;
+    // The record's file; empty when unknown.
+    Q_INVOKABLE QString recordPath(const QString& record_id) const;
+    // These files say something new: reads their records again. Others are ignored.
+    void refreshSources(const Paths& paths);
     // Adds the record's file to the end of the queue without playback.
     Q_INVOKABLE bool enqueue(const QString& record_id);
     // Plays the record's file right after the current track; false when the record is

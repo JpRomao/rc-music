@@ -324,6 +324,11 @@ class PlayerPresenter final : public QObject {
     void setAudioFileLocator(AudioFileLocator* locator);
     // Hands the available queue occurrences (value, path) to the cover reader now and after every queue change.
     void setQueueArtwork(QueueArtworkSink sink, QString source_base);
+    // Names the queue's songs before they play; the one in the player keeps what its own file says.
+    void setQueueNames(LocalQueueListModel::NameSource source);
+    void refreshQueueNames();
+    // Reads the information of the song in the player again.
+    void refreshTrackInformation();
     // The asynchronous picker must outlive the presenter, or be detached before destruction.
     void setAudioFilesPicker(AudioFilesPicker* picker);
     [[nodiscard]] bool selectingAudioFiles() const noexcept;
