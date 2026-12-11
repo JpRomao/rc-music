@@ -484,6 +484,8 @@ class PlayerDownloadImportTests final : public QObject {
     void durableFailureDoesNotPromoteReadbackAndExplicitRetryDoesNotAppend();
     void retiredReceiptReleasesCapacityOnlyAfterSavedWithoutRewritingAnUnrestoredQueue();
     void overlappingReceiptRetirementsKeepPendingImportsAndNewQueueEdits();
+    void forgottenReceiptsLeaveTheSessionOnlyOnceSaved();
+    void onlyAHealthySessionForgetsReceipts();
     void durableReplaysSurviveRemovalAndRestartWithRestoreDisabled();
     void durableReceiptsStayInStructuralSnapshotsAfterClear();
     void durableUntrustedStartupBlocksNewImports_data();
@@ -1367,6 +1369,82 @@ void PlayerDownloadImportTests::retiredReceiptReleasesCapacityOnlyAfterSavedWith
     QCOMPARE(h.writer.active->snapshot.retired_download_import_job_ids, std::vector<std::string>{"old"});
     h.writer.complete(SessionSaveStatus::Saved);
     h.poll();
+}
+
+void PlayerDownloadImportTests::forgottenReceiptsLeaveTheSessionOnlyOnceSaved() {
+    const auto path = publishedPath();
+    const std::vector<std::string> kept{"kept"};
+    const SessionSnapshot initial{.download_import_receipts = {{.job_id = "live", .source_path = path}},
+                                  .retired_download_import_job_ids = {"kept", "released"}};
+    DurableHarness h(initial, SessionLoadStatus::Loaded);
+    PlayerDownloadImport importer(h.presenter, {}, PlayerDownloadImportPersistence::Session);
+    const auto committed = [&] {
+        const auto ids = importer.committedRetiredImportJobIds();
+        return std::vector<std::string>(ids.begin(), ids.end());
+    };
+    for (const auto* id : {"live", "kept", "released"})
+        QVERIFY(importer.remembersReceipt(id));
+    QVERIFY(!importer.remembersReceipt("unknown"));
+
+    // A receipt that still holds its place is retired first, as any other.
+    const std::vector<std::string> released{"live", "released", "unknown"};
+    importer.forgetReceipts(released);
+    h.poll();
+    QVERIFY(h.writer.active);
+    QCOMPARE(h.writer.active->snapshot.retired_download_import_job_ids, kept);
+    QCOMPARE(h.writer.active->snapshot.download_import_receipts, initial.download_import_receipts);
+    QVERIFY(!h.presenter.downloadImportRetirementPending());
+    QVERIFY(importer.remembersReceipt("released"));
+    QCOMPARE(committed(), kept);
+
+    h.writer.complete(SessionSaveStatus::Failed, true);
+    h.poll();
+    QVERIFY(importer.remembersReceipt("released"));
+    QVERIFY(h.presenter.retryPreferenceSave());
+    h.poll();
+    h.writer.complete(SessionSaveStatus::Saved);
+    h.poll();
+    QVERIFY(!importer.remembersReceipt("released"));
+    QVERIFY(importer.remembersReceipt("live"));
+    QVERIFY(importer.remembersReceipt("kept"));
+
+    const auto writes = h.writer.starts.size();
+    importer.forgetReceipts(released);
+    h.poll();
+    QCOMPARE(h.writer.starts.size(), writes);
+
+    importer.retireArchivedReceipts(released);
+    h.writer.complete(SessionSaveStatus::Saved);
+    h.poll();
+    QCOMPARE(committed(), (std::vector<std::string>{"kept", "live"}));
+    importer.forgetReceipts(released);
+    // A queue edit made meanwhile carries the same decision.
+    QVERIFY(h.presenter.appendPlaylistSources({publishedPath(u8"Local.mp3")}));
+    h.poll();
+    h.writer.complete(SessionSaveStatus::Saved);
+    h.poll();
+    QVERIFY(!importer.remembersReceipt("live"));
+    QCOMPARE(h.writer.disk.retired_download_import_job_ids, kept);
+    QVERIFY(h.writer.disk.download_import_receipts.empty());
+    QCOMPARE(h.writer.disk.queue.items.size(), std::size_t{1});
+}
+
+void PlayerDownloadImportTests::onlyAHealthySessionForgetsReceipts() {
+    const SessionSnapshot initial{.retired_download_import_job_ids = {"released"}};
+    const std::vector<std::string> released{"released"};
+    for (const auto status : {SessionLoadStatus::Loaded, SessionLoadStatus::RecoveredFromBackup}) {
+        DurableHarness h(initial, status);
+        const bool healthy = status == SessionLoadStatus::Loaded;
+        PlayerDownloadImport importer(h.presenter, {},
+                                      healthy ? PlayerDownloadImportPersistence::Volatile
+                                              : PlayerDownloadImportPersistence::Session);
+        importer.forgetReceipts(released);
+        h.poll();
+        QVERIFY(h.writer.starts.empty() || h.writer.starts.back().snapshot == initial);
+        // What a session may hold is unknown here, so nothing counts as forgotten.
+        QVERIFY(importer.remembersReceipt("released"));
+        QVERIFY(importer.remembersReceipt("unknown"));
+    }
 }
 
 #ifdef Q_OS_WIN

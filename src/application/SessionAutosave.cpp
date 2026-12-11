@@ -42,8 +42,13 @@ bool SessionAutosave::scheduleStructural(const SessionSnapshot& snapshot) {
     // state. A failed copy must not leave a partially updated latest snapshot.
     SessionSnapshot replacement = snapshot;
     const auto changed_at = automatic_rearming_suspended_ ? TimePoint{} : options_.now();
-    // The clock callback may have staged receipt retirement while the queue
-    // edit was being prepared. Every later revision must carry those IDs.
+    // The clock callback may have staged receipt changes while the queue edit
+    // was being prepared, and a listening room hands back the session it kept
+    // from before them. Every later revision must carry them.
+    const auto released = [&](const std::string& id) { return released_download_imports_.contains(id); };
+    bool reconciled = std::erase_if(replacement.retired_download_import_job_ids, released) != 0;
+    reconciled |= std::erase_if(replacement.download_import_receipts,
+                                [&](const DownloadImportReceipt& receipt) { return released(receipt.job_id); }) != 0;
     const auto& latest_retired = latest_.retired_download_import_job_ids;
     auto& replacement_retired = replacement.retired_download_import_job_ids;
     if (!latest_retired.empty() && replacement_retired != latest_retired) {
@@ -54,9 +59,10 @@ bool SessionAutosave::scheduleStructural(const SessionSnapshot& snapshot) {
                           [&](const DownloadImportReceipt& receipt) { return receipt.job_id == id; });
             replacement_retired.push_back(id);
         }
-        if (!isValidSessionSnapshot(replacement) || replacement == latest_)
-            return false;
+        reconciled = true;
     }
+    if (reconciled && (!isValidSessionSnapshot(replacement) || replacement == latest_))
+        return false;
     latest_ = std::move(replacement);
     ++latest_revision_;
     dirty_ = true;
@@ -83,6 +89,25 @@ bool SessionAutosave::scheduleDownloadImportRetirement(const std::span<const std
     if (!isValidSessionSnapshot(replacement))
         return false;
     latest_ = std::move(replacement);
+    ++latest_revision_;
+    dirty_ = true;
+    if (due && !automatic_rearming_suspended_)
+        immediate_due_ = due;
+    return true;
+}
+
+bool SessionAutosave::scheduleDownloadImportRelease(const std::span<const std::string> job_ids) {
+    if (latest_revision_ == std::numeric_limits<SessionRevision>::max())
+        return false;
+    const auto due = automatic_rearming_suspended_ ? std::nullopt : std::optional{options_.now()};
+    // Prepare every allocation after the clock call, before replacing any state.
+    auto released = released_download_imports_;
+    released.insert(job_ids.begin(), job_ids.end());
+    auto retired = latest_.retired_download_import_job_ids;
+    if (std::erase_if(retired, [&](const std::string& id) { return released.contains(id); }) == 0)
+        return false;
+    released_download_imports_.swap(released);
+    latest_.retired_download_import_job_ids.swap(retired);
     ++latest_revision_;
     dirty_ = true;
     if (due && !automatic_rearming_suspended_)

@@ -1670,7 +1670,7 @@ TEST_CASE("The session is asked to forget released jobs, which still prove their
     importer.retired_import_job_ids = {"old-2"};
     importer.remembers = [](const std::string_view id) { return id == "gone-2"; };
     service.retireArchivedImportReceipts();
-    REQUIRE(importer.retired_offer == std::vector<std::string>{"old-1", "old-2"});
+    REQUIRE(importer.retired_offer == std::vector<std::string>{"gone-1", "gone-2", "old-1", "old-2"});
     REQUIRE(importer.forgotten_offer == history.released_job_ids);
 
     REQUIRE(service.submit(request(2)).error == DownloadSubmissionError::None);
@@ -1703,13 +1703,13 @@ TEST_CASE("Proof of past jobs stays within its bound, oldest first", "[download]
     importer.retired_import_job_ids = archived;
     importer.remembers = [](std::string_view) { return false; };
     service.retireArchivedImportReceipts();
-    REQUIRE(importer.retired_offer == archived);
-    REQUIRE(service.submit(request(2)).error == DownloadSubmissionError::None);
-    service.tick(0);
-    REQUIRE(execution.archived_starts.size() == 1);
     auto expected = history.released_job_ids;
     expected.insert(expected.end(), archived.begin(), archived.end());
     expected.resize(bound);
+    REQUIRE(importer.retired_offer == expected);
+    REQUIRE(service.submit(request(2)).error == DownloadSubmissionError::None);
+    service.tick(0);
+    REQUIRE(execution.archived_starts.size() == 1);
     REQUIRE(execution.archived_starts.back().archived_job_ids == expected);
     REQUIRE(execution.archived_starts.back().retired_import_job_ids == expected);
 }

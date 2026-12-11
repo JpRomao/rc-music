@@ -11,7 +11,9 @@
 #include <limits>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace music_player::m0 {
 namespace {
@@ -182,6 +184,54 @@ void PlayerDownloadImport::retireArchivedReceipts(const std::span<const std::str
         // The live receipts stay counted until a matching Saved. Keep any
         // staged candidate for the ordinary session persistence flow.
     }
+}
+
+void PlayerDownloadImport::forgetReceipts(const std::span<const std::string> released_job_ids) {
+    if (released_job_ids.empty() || !supportsDurableRecovery())
+        return;
+    auto& owner = *impl_->presenter;
+    if (owner.download_import_call_in_progress_ || owner.download_append_in_progress_)
+        return;
+    const QScopedValueRollback guard(owner.download_import_call_in_progress_, true);
+    try {
+        owner.commitSavedDownloadImportRetirements();
+        // A receipt that still holds its place is retired first, as any other.
+        const std::unordered_set<std::string_view> released(released_job_ids.begin(), released_job_ids.end());
+        std::vector<std::string> ids;
+        std::vector<std::string> kept;
+        for (const auto& id : owner.retired_download_import_job_ids_)
+            (released.contains(id) ? ids : kept).push_back(id);
+        if (ids.empty())
+            return;
+        auto pending = owner.download_import_releases_;
+        for (const auto& id : ids)
+            pending.push_back({.job_id = id});
+        if (!owner.session_autosave_->scheduleDownloadImportRelease(ids))
+            return;
+        std::for_each(
+            pending.end() - static_cast<std::ptrdiff_t>(ids.size()), pending.end(),
+            [revision = owner.session_autosave_->latestRevision()](auto& release) { release.revision = revision; });
+        owner.download_import_releases_.swap(pending);
+        owner.retired_download_import_job_ids_.swap(kept);
+        owner.reconcileTimer();
+    } catch (...) {
+        // Offered again with the next saved history or at the next start.
+    }
+}
+
+bool PlayerDownloadImport::remembersReceipt(const std::string_view job_id) const {
+    // What an unhealthy session holds is unknown.
+    if (!supportsDurableRecovery())
+        return true;
+    const auto& owner = *impl_->presenter;
+    const auto saved = owner.session_autosave_->savedRevision();
+    return std::ranges::find(owner.download_import_receipts_, job_id, &DownloadImportReceipt::job_id) !=
+               owner.download_import_receipts_.end() ||
+           std::ranges::find(owner.retired_download_import_job_ids_, job_id) !=
+               owner.retired_download_import_job_ids_.end() ||
+           std::ranges::any_of(owner.download_import_releases_, [&](const auto& release) {
+               return release.revision > saved && release.job_id == job_id;
+           });
 }
 
 DownloadImportState PlayerDownloadImport::begin(const std::string& id, const std::filesystem::path& path) {

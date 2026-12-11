@@ -1260,25 +1260,21 @@ void DownloadService::retireArchivedImportReceipts() noexcept {
     if (state.calling_port)
         return;
     try {
-        std::vector<std::string> archived_job_ids;
+        // The oldest come first: those past the bound get their turn later.
+        auto archived_job_ids = state.released_job_ids;
         for (const auto& receipt : state.archived_receipts)
             archived_job_ids.insert(archived_job_ids.end(), receipt.job_ids.begin(), receipt.job_ids.end());
         for (const auto& receipt : state.receipts)
             archived_job_ids.insert(archived_job_ids.end(), receipt.removed_job_ids.begin(),
                                     receipt.removed_job_ids.end());
-        Impl::boundPastJobs(archived_job_ids);
-        // The oldest come first: those past the bound get their turn later.
-        auto past_job_ids = state.released_job_ids;
-        past_job_ids.insert(past_job_ids.end(), archived_job_ids.begin(), archived_job_ids.end());
-        if (past_job_ids.empty())
+        if (archived_job_ids.empty())
             return;
-        Impl::boundPastJobs(past_job_ids);
-        state.acknowledged_archived_job_ids.swap(past_job_ids);
+        Impl::boundPastJobs(archived_job_ids);
+        state.acknowledged_archived_job_ids.swap(archived_job_ids);
         const PortCall guard(state.calling_port);
-        if (!archived_job_ids.empty())
-            state.importer.retireArchivedReceipts(archived_job_ids);
         if (!state.released_job_ids.empty())
             state.importer.forgetReceipts(state.released_job_ids);
+        state.importer.retireArchivedReceipts(state.acknowledged_archived_job_ids);
     } catch (...) {
         // The checkpoint is already committed. Receipt compaction may be
         // offered again on a later authoritative load or archive acknowledgement.

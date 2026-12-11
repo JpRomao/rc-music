@@ -794,6 +794,8 @@ class PlayerPresenter final : public QObject {
     std::vector<std::string> retired_download_import_job_ids_{};
     // Each new retirement's revision covers every older staged retirement.
     std::vector<DownloadImportRetirement> download_import_retirements_{};
+    // Retired IDs the session stops keeping; the saved one may hold each until its revision.
+    std::vector<DownloadImportRetirement> download_import_releases_{};
     bool download_import_persistence_ready_{false};
     bool download_import_call_in_progress_{false};
     PreferenceWarning preference_persistence_warning_{PreferenceWarning::NoPreferenceWarning};
