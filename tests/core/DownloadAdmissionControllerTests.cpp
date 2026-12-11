@@ -60,6 +60,7 @@ struct AdmissionImport final : DownloadImport {
     DownloadImportState polled{DownloadImportState::Pending};
     std::function<void()> on_poll{};
     std::vector<std::vector<std::string>> retirement_offers{};
+    std::vector<std::vector<std::string>> forgotten_offers{};
     std::function<void()> on_retire{};
     bool accept(const std::string&, const std::filesystem::path&) override {
         ++calls;
@@ -80,6 +81,9 @@ struct AdmissionImport final : DownloadImport {
         retirement_offers.emplace_back(archived_job_ids.begin(), archived_job_ids.end());
         if (on_retire)
             on_retire();
+    }
+    void forgetReceipts(const std::span<const std::string> released_job_ids) override {
+        forgotten_offers.emplace_back(released_job_ids.begin(), released_job_ids.end());
     }
 };
 
@@ -1567,6 +1571,63 @@ TEST_CASE("A removed item accounts for its retired import at the next start", "[
     h.load({.checkpoint = checkpoint, .status = DownloadCheckpointLoadStatus::Loaded});
     REQUIRE(h.controller.state() == DownloadAdmissionControllerState::Ready);
     REQUIRE(h.importer.retirement_offers == std::vector<std::vector<std::string>>{{"old-0"}});
+}
+
+TEST_CASE("A released receipt accounts for its retired import at the next start", "[download][released]") {
+    SessionLoadResult session{.status = SessionLoadStatus::Loaded};
+    session.snapshot.retired_download_import_job_ids = {"old-0"};
+    RecoveryAdmissionHarness h(session);
+    h.load({.checkpoint = DownloadCheckpoint{.released_job_ids = {"old-0"}},
+            .status = DownloadCheckpointLoadStatus::Loaded});
+    REQUIRE(h.controller.state() == DownloadAdmissionControllerState::Ready);
+    REQUIRE(h.importer.forgotten_offers == std::vector<std::vector<std::string>>{{"old-0"}});
+}
+
+// Every place for an archived receipt taken, by older-0, older-1 and so on.
+DownloadCheckpoint fullArchiveAdmission() {
+    auto checkpoint = recoveredAdmission();
+    for (unsigned int index = 0; index < download_checkpoint_max_archived_receipts; ++index)
+        checkpoint.archived_receipts.push_back({.request_id = admissionInput(1000 + index).request_id,
+                                                .fingerprint = std::string(64, 'a'),
+                                                .job_ids = {"older-" + std::to_string(index)}});
+    return checkpoint;
+}
+
+TEST_CASE("A request whose receipt was released is admitted only after another save", "[download][released]") {
+    const bool remove = GENERATE(false, true);
+    AdmissionHarness h;
+    loadCancelledAdmission(h, fullArchiveAdmission());
+    const auto oldest = admissionInput(1000);
+    REQUIRE(h.controller.begin(oldest).result.job_ids == std::vector<std::string>{"older-0"});
+    const std::vector<std::string> finished{"old-1"};
+    REQUIRE((remove ? h.controller.removeJobs(finished) : h.controller.archiveSettled()));
+    h.io.saved();
+    h.controller.tick(1);
+    REQUIRE(h.importer.forgotten_offers.back() == std::vector<std::string>{"older-0"});
+    REQUIRE(h.controller.begin(admissionInput(1)).result.job_ids == finished);
+    REQUIRE(h.controller.begin(admissionInput(1001)).result.job_ids == std::vector<std::string>{"older-1"});
+
+    REQUIRE_FALSE(h.controller.poll(oldest.request_id));
+    const auto saves = h.io.saves.size();
+    pendingWithoutAck(h.controller.begin(oldest));
+    REQUIRE(h.io.saves.size() == saves + 1);
+    h.io.saved();
+    h.controller.tick(2);
+    REQUIRE(h.controller.poll(oldest.request_id)->job_ids == std::vector<std::string>{"owner-1"});
+}
+
+TEST_CASE("A full archive still lets settled downloads leave and new ones in", "[download][archive][removal]") {
+    const bool remove = GENERATE(false, true);
+    const auto checkpoint = fullArchiveAdmission();
+    AdmissionHarness h({.max_jobs = 1, .max_requests = 1});
+    loadCancelledAdmission(h, checkpoint);
+    REQUIRE(h.controller.begin(admissionInput(2)).result.error == DownloadSubmissionError::LimitExceeded);
+    const std::vector<std::string> finished{"old-1"};
+    REQUIRE((remove ? h.controller.removeJobs(finished) : h.controller.archiveSettled()));
+    h.io.saved();
+    h.controller.tick(1);
+    REQUIRE(h.service.snapshot().empty());
+    pendingWithoutAck(h.controller.begin(admissionInput(2)));
 }
 
 TEST_CASE("Held download exit retains final save failures until an explicit successful retry",

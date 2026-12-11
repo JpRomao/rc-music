@@ -99,6 +99,8 @@ struct DownloadAdmissionController::Impl {
         for (const auto& receipt : checkpoint.receipts)
             for (const auto& id : receipt.removed_job_ids)
                 missing.erase(id);
+        for (const auto& id : checkpoint.released_job_ids)
+            missing.erase(id);
         return missing.empty();
     }
     bool holdsFinalFailure() const {
@@ -334,8 +336,11 @@ struct DownloadAdmissionController::Impl {
             }
             save_status = DownloadCheckpointSaveStatus::Saved;
             state = closing ? DownloadAdmissionControllerState::Stopping : DownloadAdmissionControllerState::Ready;
-            if (expected.purpose == Purpose::Archive || expected.purpose == Purpose::Removal)
+            if (expected.purpose == Purpose::Archive || expected.purpose == Purpose::Removal) {
+                // A request whose receipt was released is a new one from now on.
+                std::erase_if(confirmed, [&](const Receipt& receipt) { return !service.holdsRequest(receipt.id); });
                 service.retireArchivedImportReceipts();
+            }
         } catch (...) {
             // A drain-only query cannot restore protocol confidence, including
             // after an explicit lossy close. Keep both possible IDs bounded.

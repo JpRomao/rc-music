@@ -100,7 +100,8 @@ struct Harness final {
     std::function<void()> on_trash;
     DownloadRemoval removal;
 
-    explicit Harness(std::filesystem::path second = song("second.mp3"), const std::size_t archived = 0)
+    // A full history cannot archive another request: the importer still names every released job.
+    explicit Harness(std::filesystem::path second = song("second.mp3"), const bool full = false)
         : controller(service, io, session(second)), removal(controller, service, [this](const QString& path) {
               worker = QThread::currentThreadId();
               if (on_trash)
@@ -126,11 +127,13 @@ struct Harness final {
                  .state = DownloadJobState::Failed,
                  .error = DownloadFailure::Network},
                 {.job_id = ids[3], .title = "Fourth", .state = DownloadJobState::Cancelled}}};
-        for (std::size_t index = 0; index < archived; ++index)
+        for (std::size_t index = 0; full && index < download_checkpoint_max_archived_receipts; ++index)
             history.archived_receipts.push_back(
                 {.request_id = u"11111111-89ab-4cde-8fab-%1"_s.arg(index, 12, 10, QLatin1Char{'0'}).toStdString(),
                  .fingerprint = std::string(64, 'a'),
                  .job_ids = {"older-" + std::to_string(index)}});
+        for (std::size_t index = 0; full && index < download_checkpoint_max_released_job_ids; ++index)
+            history.released_job_ids.push_back("oldest-" + std::to_string(index));
         const bool started = controller.start();
         Q_ASSERT(started);
         static_cast<void>(started);
@@ -295,9 +298,8 @@ class DownloadRemovalTests final : public QObject {
         QCOMPARE(h.offered.size(), 1);
     }
 
-    // The requests already archived leave no room for this one.
     void noFileLeavesForAListThatCannotChange() {
-        Harness h{song("second.mp3"), download_checkpoint_max_archived_receipts};
+        Harness h{song("second.mp3"), true};
         QCOMPARE(h.rows().size(), 4);
         QVERIFY(h.removal.start({u"old-1"_s}, true, {}));
         QVERIFY(!h.trashed().isEmpty());

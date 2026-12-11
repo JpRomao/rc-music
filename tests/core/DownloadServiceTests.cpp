@@ -82,6 +82,9 @@ struct FakeImport final : DownloadImport {
     mutable std::function<void()> on_capability{};
     std::vector<std::string> retired_import_job_ids{};
     std::function<void()> on_retirement_evidence{};
+    std::vector<std::string> retired_offer{};
+    std::vector<std::string> forgotten_offer{};
+    std::function<bool(std::string_view)> remembers{[](std::string_view) { return true; }};
 
     bool supportsDurableRecovery() const override {
         ++capability_queries;
@@ -119,6 +122,13 @@ struct FakeImport final : DownloadImport {
             on_retirement_evidence();
         return retired_import_job_ids;
     }
+    void retireArchivedReceipts(const std::span<const std::string> ids) override {
+        retired_offer.assign(ids.begin(), ids.end());
+    }
+    void forgetReceipts(const std::span<const std::string> ids) override {
+        forgotten_offer.assign(ids.begin(), ids.end());
+    }
+    bool remembersReceipt(const std::string_view id) const override { return remembers(id); }
 };
 
 DownloadRequest request(const unsigned int id = 1, const std::size_t count = 1) {
@@ -1558,14 +1568,20 @@ TEST_CASE("A lyric review completed while another batch awaits archive confirmat
     REQUIRE(second->archived_receipts.back().job_ids == held.job_ids);
 }
 
-TEST_CASE("A full replay archive never evicts receipts or releases unrecorded history", "[download][archive]") {
+// Every place for an archived receipt taken, by old-0, old-1 and so on.
+DownloadCheckpoint fullArchive() {
     DownloadCheckpoint history;
-    for (std::size_t index = 0; index < download_checkpoint_max_archived_receipts; ++index) {
-        const auto input = request(1000 + static_cast<unsigned int>(index));
-        history.archived_receipts.push_back({.request_id = input.request_id,
+    for (std::size_t index = 0; index < download_checkpoint_max_archived_receipts; ++index)
+        history.archived_receipts.push_back({.request_id = request(1000 + static_cast<unsigned int>(index)).request_id,
                                              .fingerprint = std::string(64, 'a'),
                                              .job_ids = {"old-" + std::to_string(index)}});
-    }
+    return history;
+}
+
+TEST_CASE("A full replay archive lets only its oldest receipts go to make room", "[download][archive][released]") {
+    const bool remove = GENERATE(false, true);
+    auto history = fullArchive();
+    history.archived_receipts.front().job_ids.push_back("old-more");
     FakeExecution execution;
     FakeImport importer;
     RecoveryIdentity identity;
@@ -1574,16 +1590,128 @@ TEST_CASE("A full replay archive never evicts receipts or releases unrecorded hi
     const auto admitted = service.submit(request());
     REQUIRE(admitted.error == DownloadSubmissionError::None);
     REQUIRE(service.cancel(admitted.job_ids.front()));
-    REQUIRE_FALSE(service.canArchiveSettled());
-    REQUIRE_FALSE(service.stageSettledArchive());
-    // The item alone could go; its request no longer fits among the archived ones.
-    REQUIRE(service.canRemove(admitted.job_ids.front()));
-    REQUIRE_FALSE(service.canRemoveAll(admitted.job_ids));
-    REQUIRE_FALSE(service.stageRemoval(admitted.job_ids));
-    REQUIRE(service.capacity().jobs == 1);
-    REQUIRE(service.checkpoint()->archived_receipts == history.archived_receipts);
-    REQUIRE(service.submit(request(1000)).job_ids == std::vector<std::string>{"old-0"});
-    REQUIRE(service.submit(request(2)).error == DownloadSubmissionError::LimitExceeded);
+    const auto before = service.checkpoint();
+
+    REQUIRE(service.canArchiveSettled());
+    REQUIRE(service.canRemoveAll(admitted.job_ids));
+    const auto candidate = remove ? service.stageRemoval(admitted.job_ids) : service.stageSettledArchive();
+    REQUIRE(candidate);
+    REQUIRE(candidate->jobs.empty());
+    REQUIRE(candidate->receipts.empty());
+    REQUIRE(candidate->released_job_ids == std::vector<std::string>{"old-0", "old-more"});
+    const auto& kept = candidate->archived_receipts;
+    REQUIRE(kept.size() == download_checkpoint_max_archived_receipts);
+    REQUIRE(std::equal(kept.begin(), kept.end() - 1, history.archived_receipts.begin() + 1));
+    REQUIRE(kept.back().job_ids == admitted.job_ids);
+    // Nothing leaves before the history is saved.
+    REQUIRE(service.checkpoint() == before);
+
+    REQUIRE((remove ? service.confirmRemoval() : service.confirmSettledArchive()));
+    REQUIRE(service.checkpoint() == candidate);
+    REQUIRE(service.holdsRequest(request(1001).request_id));
+    REQUIRE(service.submit(request(1001)).job_ids == std::vector<std::string>{"old-1"});
+    REQUIRE_FALSE(service.holdsRequest(request(1000).request_id));
+    REQUIRE(service.submit(request(1000)).job_ids == std::vector<std::string>{"test-2"});
+    REQUIRE(execution.starts.empty());
+    REQUIRE(importer.imports.empty());
+}
+
+TEST_CASE("Released jobs wait for the saved session to forget them", "[download][archive][released]") {
+    const bool remove = GENERATE(false, true);
+    auto history = fullArchive();
+    for (std::size_t index = 0; index < download_checkpoint_max_released_job_ids; ++index)
+        history.released_job_ids.push_back("gone-" + std::to_string(index));
+    FakeExecution execution;
+    FakeImport importer;
+    RecoveryIdentity identity;
+    DownloadService service(execution, importer, "test", {}, &identity);
+    REQUIRE(service.restore(history));
+    const auto admitted = service.submit(request()).job_ids;
+    REQUIRE(service.cancel(admitted.front()));
+    const auto before = service.checkpoint();
+
+    importer.remembers = [&](std::string_view) {
+        REQUIRE(service.submit(request(9)).error == DownloadSubmissionError::Busy);
+        return true;
+    };
+    REQUIRE_FALSE(service.canRemoveAll(admitted));
+    REQUIRE_FALSE((remove ? service.stageRemoval(admitted) : service.stageSettledArchive()));
+    importer.remembers = [](std::string_view) -> bool { throw std::runtime_error{"private session detail"}; };
+    REQUIRE_FALSE(service.canRemoveAll(admitted));
+    REQUIRE_FALSE((remove ? service.stageRemoval(admitted) : service.stageSettledArchive()));
+    REQUIRE(service.checkpoint() == before);
+
+    importer.remembers = [](const std::string_view id) { return id != "gone-1" && id != "gone-2"; };
+    REQUIRE(service.canRemoveAll(admitted));
+    const auto candidate = remove ? service.stageRemoval(admitted) : service.stageSettledArchive();
+    REQUIRE(candidate);
+    const auto& released = candidate->released_job_ids;
+    REQUIRE(released.size() == download_checkpoint_max_released_job_ids);
+    REQUIRE(released[0] == "gone-0");
+    REQUIRE(released[1] == "gone-2");
+    REQUIRE(released.back() == "old-0");
+    // What was saved is what stays, whatever the session forgets meanwhile.
+    importer.remembers = [](std::string_view) { return false; };
+    REQUIRE((remove ? service.confirmRemoval() : service.confirmSettledArchive()));
+    REQUIRE(service.checkpoint() == candidate);
+}
+
+TEST_CASE("The session is asked to forget released jobs, which still prove their history",
+          "[download][archive][released][ownership-retirement]") {
+    DownloadCheckpoint history;
+    history.archived_receipts.push_back(
+        {.request_id = request().request_id, .fingerprint = std::string(64, 'a'), .job_ids = {"old-1", "old-2"}});
+    history.released_job_ids = {"gone-1", "gone-2"};
+    FakeExecution execution;
+    FakeImport importer;
+    RecoveryIdentity identity;
+    DownloadService service(execution, importer, "fresh", {}, &identity);
+    REQUIRE(service.restore(history));
+    importer.retired_import_job_ids = {"old-2"};
+    importer.remembers = [](const std::string_view id) { return id == "gone-2"; };
+    service.retireArchivedImportReceipts();
+    REQUIRE(importer.retired_offer == std::vector<std::string>{"old-1", "old-2"});
+    REQUIRE(importer.forgotten_offer == history.released_job_ids);
+
+    REQUIRE(service.submit(request(2)).error == DownloadSubmissionError::None);
+    service.tick(0);
+    REQUIRE(execution.archived_starts.size() == 1);
+    const auto& evidence = execution.archived_starts.back();
+    REQUIRE(evidence.archived_job_ids == std::vector<std::string>{"gone-1", "gone-2", "old-1", "old-2"});
+    REQUIRE(evidence.retired_import_job_ids == std::vector<std::string>{"gone-1", "old-2"});
+}
+
+TEST_CASE("Proof of past jobs stays within its bound, oldest first", "[download][archive][released]") {
+    constexpr std::size_t bound = 5'120;
+    DownloadCheckpoint history;
+    std::vector<std::string> archived;
+    for (std::size_t index = 0; index < download_checkpoint_max_archived_receipts; ++index) {
+        DownloadArchivedRequest receipt{.request_id = request(1000 + static_cast<unsigned int>(index)).request_id,
+                                        .fingerprint = std::string(64, 'a')};
+        for (std::size_t item = 0; item < 20; ++item)
+            receipt.job_ids.push_back("old-" + std::to_string(index * 20 + item));
+        archived.insert(archived.end(), receipt.job_ids.begin(), receipt.job_ids.end());
+        history.archived_receipts.push_back(std::move(receipt));
+    }
+    for (std::size_t index = 0; index < download_checkpoint_max_released_job_ids; ++index)
+        history.released_job_ids.push_back("gone-" + std::to_string(index));
+    FakeExecution execution;
+    FakeImport importer;
+    RecoveryIdentity identity;
+    DownloadService service(execution, importer, "fresh", {}, &identity);
+    REQUIRE(service.restore(history));
+    importer.retired_import_job_ids = archived;
+    importer.remembers = [](std::string_view) { return false; };
+    service.retireArchivedImportReceipts();
+    REQUIRE(importer.retired_offer == archived);
+    REQUIRE(service.submit(request(2)).error == DownloadSubmissionError::None);
+    service.tick(0);
+    REQUIRE(execution.archived_starts.size() == 1);
+    auto expected = history.released_job_ids;
+    expected.insert(expected.end(), archived.begin(), archived.end());
+    expected.resize(bound);
+    REQUIRE(execution.archived_starts.back().archived_job_ids == expected);
+    REQUIRE(execution.archived_starts.back().retired_import_job_ids == expected);
 }
 
 TEST_CASE("Published YouTube context requires a live publication and survives pending or failed queue import",

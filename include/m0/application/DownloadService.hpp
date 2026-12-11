@@ -82,6 +82,8 @@ class DownloadService final : public DownloadSubmission {
     // confirmation of a matching Saved checkpoint; existing active work drains.
     [[nodiscard]] DownloadSubmissionResult submitStaged(const DownloadRequest& request);
     [[nodiscard]] bool confirmStaged(std::string_view request_id);
+    // Whether a repeat of this request, named by its lowercase ID, would still be recognized.
+    [[nodiscard]] bool holdsRequest(std::string_view request_id) const noexcept;
     [[nodiscard]] std::vector<DownloadJobSnapshot> snapshot() const;
     [[nodiscard]] bool hasActiveExecution() const noexcept;
     // Current ledger usage, including terminal history, and configured limits.
