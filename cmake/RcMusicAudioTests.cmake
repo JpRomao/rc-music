@@ -65,7 +65,8 @@ function(rc_music_add_audio_tests corpus_root)
     )
 
     add_executable(rc_music_taglib_metadata_extractor_tests
-        "${RC_MUSIC_SOURCE_ROOT}/tests/audio/TagLibMetadataExtractorTests.cpp")
+        "${RC_MUSIC_SOURCE_ROOT}/tests/audio/TagLibMetadataExtractorTests.cpp"
+        "${RC_MUSIC_SOURCE_ROOT}/tests/audio/Mp3TagWriterTests.cpp")
     target_link_libraries(rc_music_taglib_metadata_extractor_tests PRIVATE
         m0_qt_core m0_taglib_metadata_extractor TagLib::TagLib Catch2::Catch2WithMain Qt6::Gui)
     rc_music_configure_cpp(rc_music_taglib_metadata_extractor_tests)

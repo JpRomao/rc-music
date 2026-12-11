@@ -234,7 +234,10 @@ if(RC_MUSIC_DESKTOP_AUDIO_SUPPORT)
     add_library(m0_taglib_metadata_extractor STATIC
         "${RC_MUSIC_SOURCE_ROOT}/include/m0/adapters/TagLibMetadataExtractor.hpp"
         "${RC_MUSIC_SOURCE_ROOT}/include/m0/domain/ArtworkLimits.hpp"
+        "${RC_MUSIC_SOURCE_ROOT}/include/m0/adapters/Mp3TagWriter.hpp"
         "${RC_MUSIC_SOURCE_ROOT}/include/m0/ports/MetadataExtractor.hpp"
+        "${RC_MUSIC_SOURCE_ROOT}/include/m0/ports/SongTagWriter.hpp"
+        "${RC_MUSIC_SOURCE_ROOT}/src/adapters/Mp3TagWriter.cpp"
         "${RC_MUSIC_SOURCE_ROOT}/src/adapters/TagLibMetadataExtractor.cpp"
     )
     target_include_directories(m0_taglib_metadata_extractor PUBLIC "${RC_MUSIC_SOURCE_ROOT}/include")
