@@ -37,7 +37,7 @@ QtObject {
     function refresh() {
         const ids = [];
         for (let index = 0; index < rows.count; ++index) {
-            const row = rows.objectAt(index);
+            const row = rows.objectAt(index) as Row;
             if (row && row.canRemove)
                 ids.push(row.jobId);
         }
@@ -52,13 +52,14 @@ QtObject {
         Qt.callLater(refresh);
     }
 
+    component Row: QtObject {
+        required property string jobId
+        required property bool canRemove
+    }
     readonly property Instantiator rows: Instantiator {
         model: root.model
 
-        delegate: QtObject {
-            required property string jobId
-            required property bool canRemove
-
+        delegate: Row {
             onCanRemoveChanged: root.refreshLater()
         }
         onObjectAdded: root.refreshLater()
