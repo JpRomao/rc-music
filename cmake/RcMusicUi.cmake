@@ -92,7 +92,9 @@ rc_music_configure_cpp(rc_music_playlists)
 # The song information people changed: what is not in the files yet (song-edits.json v1).
 add_library(rc_music_song_edits STATIC
     "${RC_MUSIC_SOURCE_ROOT}/src/presentation/SongEdits.hpp"
-    "${RC_MUSIC_SOURCE_ROOT}/src/presentation/SongEdits.cpp")
+    "${RC_MUSIC_SOURCE_ROOT}/src/presentation/SongEdits.cpp"
+    "${RC_MUSIC_SOURCE_ROOT}/src/presentation/SongEditBinding.hpp"
+    "${RC_MUSIC_SOURCE_ROOT}/src/presentation/SongEditBinding.cpp")
 target_include_directories(rc_music_song_edits PUBLIC "${RC_MUSIC_SOURCE_ROOT}/src")
 target_link_libraries(rc_music_song_edits PUBLIC rc_music_core Qt6::Core Qt6::Concurrent PRIVATE rc_music_media_data)
 set_target_properties(rc_music_song_edits PROPERTIES AUTOMOC ON)

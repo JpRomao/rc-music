@@ -161,19 +161,23 @@ SongEdits::SongEdits(QString config_directory, std::shared_ptr<const MetadataExt
         waiting_.clear();
         next();
     });
-    // The first write waits for the owner to say which songs are held.
-    QTimer::singleShot(0, this, [this] { next(); });
+    start_.setSingleShot(true);
+    start_.setInterval(0);
+    connect(&start_, &QTimer::timeout, this, [this] { next(); });
+    resume();
 }
 
 SongEdits::~SongEdits() {
     worker_.disconnect(this);
+    blockSignals(true);
     if (writing_) {
         worker_.waitForFinished();
         finish(worker_.result());
     }
     const auto songs = songs_;
     for (const auto& song : songs)
-        finish({song.key, song.edit, writer_(song.path, song.edit)});
+        if (!waiting_.contains(song.key))
+            finish({song.key, song.edit, writer_(song.path, song.edit)});
 }
 
 std::unique_ptr<MetadataExtractor> SongEdits::extractor() const {
@@ -182,7 +186,12 @@ std::unique_ptr<MetadataExtractor> SongEdits::extractor() const {
 
 void SongEdits::setHeld(Held held) { held_ = std::move(held); }
 
-void SongEdits::resume() { next(); }
+bool SongEdits::sameSong(const Path& left, const Path& right) { return songKey(left) == songKey(right); }
+
+void SongEdits::resume() {
+    if (!songs_.empty() && !writing_)
+        start_.start();
+}
 
 bool SongEdits::editSong(const Path& path, const SongEdit& edit) {
     if (path.empty() || !validEdit(edit))
@@ -199,7 +208,7 @@ bool SongEdits::editSong(const Path& path, const SongEdit& edit) {
     waiting_.remove(key);
     save();
     emit songChanged(pathText(path));
-    next();
+    resume();
     return true;
 }
 
@@ -211,10 +220,10 @@ bool SongEdits::editDownload(const QString& job_id, const SongEdit& edit, const 
         // The oldest one is most likely off the list, or at least already in its file.
         if (downloads_.size() == maximum_entries)
             downloads_.erase(downloads_.begin());
-        download = downloads_.insert(downloads_.end(), {job_id, {}, false});
+        download = downloads_.insert(downloads_.end(), {job_id, {}, true});
     }
     download->edit.add(edit);
-    download->filed = download->filed || filed;
+    download->filed = download->filed && filed;
     save();
     emit downloadsChanged();
     return true;
@@ -237,6 +246,8 @@ void SongEdits::copyDownload(const QString& old_job_id, const QString& new_job_i
     if (const auto edit = downloadEdit(old_job_id); !edit.empty())
         static_cast<void>(editDownload(new_job_id, edit));
 }
+
+bool SongEdits::hasDownloadsWaiting() const { return !std::ranges::all_of(downloads_, &Download::filed); }
 
 void SongEdits::downloaded(const QString& job_id, const Path& path) {
     const auto download = find(job_id);
@@ -280,9 +291,11 @@ void SongEdits::finish(const Written& written) {
     case SongTagWriteStatus::Written:
         // Changed again meanwhile: the file still lacks the newer part.
         if (song->edit == written.edit) {
+            const auto path = pathText(song->path);
             overlay_->remove(written.key);
             songs_.erase(song);
             save();
+            emit songChanged(path);
         }
         return;
     case SongTagWriteStatus::Unsupported:

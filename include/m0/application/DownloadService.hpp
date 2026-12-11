@@ -62,6 +62,20 @@ struct PublishedYoutubeAudio final {
     YoutubeAudioItem source{};
 };
 
+// A download as a song whose information people can edit.
+struct DownloadSong final {
+    std::string job_id{};
+    // As it was asked for; the artist only when the source named one in this session.
+    std::string title{};
+    std::string artist{};
+    // Empty until the file is known.
+    std::filesystem::path mp3{};
+    // The file is in the player and saved there. Before that it must not change:
+    // the recovery of a lost import recognises it only byte for byte.
+    bool confirmed{false};
+    bool operator==(const DownloadSong&) const = default;
+};
+
 // Single application-thread owner shared by all browser connections. Admission inputs must
 // pass the common remote-source policy at the adapter boundary (NativeDownloadCodec today).
 // This service also bounds typed inputs, owns them and never calls execution from submit.
@@ -105,6 +119,9 @@ class DownloadService final : public DownloadSubmission {
     // The published file of a settled item: acknowledged in this session, or
     // proven by its durable import receipt. Unconfirmed candidates never count.
     [[nodiscard]] std::optional<std::filesystem::path> publishedMp3(std::string_view job_id) const;
+    // The downloads on their way and the finished ones that have their file, in
+    // list order. Cancelled and failed ones leave no song to edit.
+    [[nodiscard]] std::vector<DownloadSong> songs() const;
     // Trusted checkpoint owner only, after authoritative primary restoration or
     // matching archive/removal Saved. Supplies the IDs that left the list for
     // receipt compaction and later execution. Port failure cannot revoke the checkpoint evidence.

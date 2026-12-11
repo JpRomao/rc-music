@@ -69,6 +69,10 @@ struct Harness final {
     std::unique_ptr<SongEdits> edits;
     std::unique_ptr<MetadataExtractor> reader;
     Path held;
+    // Asking what is held while an edit is being made would call back into whoever makes it.
+    bool editing = false;
+    int held_calls = 0;
+    SongEditsOptions options{.retry = 60ms};
     Harness() {
         files->tags[song.generic_string()] = {.title = "Mar", .artist = "Lia"};
         open();
@@ -77,9 +81,11 @@ struct Harness final {
         edits.reset();
         edits = std::make_unique<SongEdits>(
             directory.path(), files,
-            [files = files](const Path& path, const SongEdit& edit) { return files->write(path, edit); },
-            SongEditsOptions{.retry = 60ms});
-        edits->setHeld([this](const Path& path) { return path == held; });
+            [files = files](const Path& path, const SongEdit& edit) { return files->write(path, edit); }, options);
+        edits->setHeld([this](const Path& path) {
+            held_calls += editing ? 1 : 0;
+            return path == held;
+        });
         reader = edits->extractor();
     }
     TrackMetadata read(const Path& path = song) const { return std::get<TrackMetadata>(reader->read(path)); }
@@ -126,6 +132,22 @@ class SongEditsTests final : public QObject {
         QTRY_COMPARE(h.files->written(), (Writes{{song, renamed}}));
         QTRY_VERIFY(!h.document().contains("Mar aberto"));
         QCOMPARE(h.read().display_title, "Mar aberto");
+        // Whoever could not read the song while its file changed reads it now.
+        QCOMPARE(changed.size(), 2);
+    }
+    void anEditNeverWritesBeforeItReturns() {
+        Harness h;
+        h.editing = true;
+        QVERIFY(h.edits->editSong(song, renamed));
+        h.edits->downloaded(job, song);
+        h.edits->resume();
+        QCOMPARE(h.held_calls, 0);
+        h.editing = false;
+        QTRY_COMPARE(h.files->written(), (Writes{{song, renamed}}));
+    }
+    void theSameSong() {
+        QVERIFY(SongEdits::sameSong(song, song_elsewise));
+        QVERIFY(!SongEdits::sameSong(song, other));
     }
     void anEmptiedNameShowsTheFileName() {
         Harness h;
@@ -155,6 +177,7 @@ class SongEditsTests final : public QObject {
         h.files->outcome = SongTagWriteStatus::InUse;
         QVERIFY(h.edits->editSong(song, renamed));
         h.open();
+        QCOMPARE(h.files->written().size(), std::size_t{1});
         QCOMPARE(h.read().display_title, "Mar aberto");
         h.files->outcome = SongTagWriteStatus::Written;
         h.held.clear();
@@ -170,10 +193,23 @@ class SongEditsTests final : public QObject {
         QCOMPARE(h.files->written(), (Writes{{song, renamed}}));
         QVERIFY(!h.document().contains("Mar aberto"));
     }
+    void closingDoesNotWaitForAFileThatAlreadyFailed() {
+        Harness h;
+        h.options.retry = 1h;
+        h.open();
+        h.files->outcome = SongTagWriteStatus::Missing;
+        QVERIFY(h.edits->editSong(song, renamed));
+        QTRY_COMPARE(h.files->written().size(), std::size_t{1});
+        QTest::qWait(50);
+        h.edits.reset();
+        QCOMPARE(h.files->written().size(), std::size_t{1});
+        QVERIFY(h.document().contains("Mar aberto"));
+    }
     void closingDuringAWriteKeepsItsResult() {
         Harness h;
         h.files->gate.acquire(1000);
         QVERIFY(h.edits->editSong(song, renamed));
+        QTest::qWait(50);
         h.files->gate.release(1000);
         h.edits.reset();
         QCOMPARE(h.files->written(), (Writes{{song, renamed}}));
@@ -183,6 +219,7 @@ class SongEditsTests final : public QObject {
         Harness h;
         h.files->gate.acquire(1000);
         QVERIFY(h.edits->editSong(song, {.title = "Um"}));
+        QTest::qWait(50);
         QVERIFY(h.edits->editSong(song, {.title = "Dois"}));
         h.files->gate.release(1000);
         QTRY_COMPARE(h.files->written(), (Writes{{song, {.title = "Um"}}, {song, {.title = "Dois"}}}));
@@ -248,6 +285,22 @@ class SongEditsTests final : public QObject {
         h.edits->downloaded(job, song);
         QTest::qWait(50);
         QCOMPARE(h.files->written().size(), std::size_t{1});
+    }
+    void anEditMadeAfterTheDeliveryIsDeliveredToo() {
+        Harness h;
+        QVERIFY(!h.edits->hasDownloadsWaiting());
+        QVERIFY(h.edits->editDownload(job, {.title = "Um"}));
+        QVERIFY(h.edits->hasDownloadsWaiting());
+        h.edits->downloaded(job, song);
+        QVERIFY(!h.edits->hasDownloadsWaiting());
+        QVERIFY(h.edits->editDownload(job, {.artist = "Lia"}));
+        QVERIFY(h.edits->hasDownloadsWaiting());
+        h.edits->downloaded(job, song);
+        QCOMPARE(h.read().tags.artist, std::optional<std::string>{"Lia"});
+        // A change that is already in the file does not hide one that is not.
+        QVERIFY(h.edits->editDownload(job, {.album = "Costa"}));
+        QVERIFY(h.edits->editDownload(job, {.title = "Dois"}, true));
+        QVERIFY(h.edits->hasDownloadsWaiting());
     }
     void aRetriedDownloadTakesTheEdit() {
         Harness h;

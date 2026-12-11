@@ -1184,6 +1184,40 @@ std::optional<std::filesystem::path> DownloadService::publishedMp3(const std::st
     return validPublishedPath(path) ? std::optional{path} : std::nullopt;
 }
 
+std::vector<DownloadSong> DownloadService::songs() const {
+    std::vector<DownloadSong> songs;
+    for (const auto& job : impl_->jobs) {
+        DownloadSong song{.job_id = job.view.job_id, .title = job.view.title};
+        switch (job.view.state) {
+        case DownloadJobState::Cancelling:
+        case DownloadJobState::Cancelled:
+        case DownloadJobState::Failed:
+            continue;
+        case DownloadJobState::Completed:
+        case DownloadJobState::Imported:
+            if (const auto file = publishedMp3(job.view.job_id)) {
+                song.mp3 = *file;
+                song.confirmed = true;
+                break;
+            }
+            continue;
+        case DownloadJobState::Queued:
+        case DownloadJobState::Downloading:
+        case DownloadJobState::Converting:
+        case DownloadJobState::Publishing:
+        case DownloadJobState::ImportFailed:
+        case DownloadJobState::Interrupted:
+        case DownloadJobState::Importing:
+            song.mp3 = job.view.completed_mp3.empty() ? job.candidate_mp3 : job.view.completed_mp3;
+            break;
+        }
+        if (const auto* source = Impl::retainedSource(job, impl_->receipts); source && source->youtube)
+            song.artist = source->youtube->artist;
+        songs.push_back(std::move(song));
+    }
+    return songs;
+}
+
 void DownloadService::retireArchivedImportReceipts() noexcept {
     auto& state = *impl_;
     if (state.calling_port)

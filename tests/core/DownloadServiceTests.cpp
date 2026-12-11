@@ -1378,6 +1378,51 @@ TEST_CASE("Only a confirmed publication names the file a removal may delete", "[
     REQUIRE(confirmed.canRemove("old-1"));
 }
 
+TEST_CASE("The songs people can edit are the downloads on their way and the files they left", "[download][songs]") {
+    FakeExecution execution;
+    FakeImport importer;
+    importer.begin_state = DownloadImportState::Pending;
+    RecoveryIdentity identity;
+    DownloadService service(execution, importer, "test", {}, &identity);
+    const auto id = service.submit(youtubeRequest()).job_ids[0];
+    const auto other = service.submit(request(2)).job_ids[0];
+    const DownloadSong coming{.job_id = id, .title = "Synthetic opening", .artist = "Synthetic artist"};
+    const DownloadSong waiting{.job_id = other, .title = "Track 0"};
+    REQUIRE(service.songs() == std::vector{coming, waiting});
+    REQUIRE(service.cancel(other));
+    service.tick(0);
+    REQUIRE(service.songs() == std::vector{coming});
+
+    // The file is there, and the recovery of a lost import would look for exactly this file.
+    auto importing = coming;
+    importing.mp3 = finalPath();
+    published(execution, id);
+    service.tick(1);
+    REQUIRE(service.songs() == std::vector{importing});
+    importer.poll_state = DownloadImportState::Failed;
+    service.tick(2);
+    REQUIRE(service.songs() == std::vector{importing});
+    importer.poll_state = DownloadImportState::Committed;
+    REQUIRE(service.retryImport(id));
+    service.tick(3);
+    auto finished = importing;
+    finished.confirmed = true;
+    REQUIRE(service.songs() == std::vector{finished});
+
+    FakeExecution restored_execution;
+    FakeImport restored_importer;
+    const auto history = interruptedCheckpoint(true);
+    DownloadService interrupted(restored_execution, restored_importer, "fresh", {}, &identity);
+    REQUIRE(interrupted.restore(history, {}));
+    REQUIRE(interrupted.songs().front().mp3 == finalPath());
+    REQUIRE_FALSE(interrupted.songs().front().confirmed);
+    DownloadService confirmed(restored_execution, restored_importer, "fresh", {}, &identity);
+    const std::vector<DownloadImportReceipt> receipts{{.job_id = "old-1", .source_path = finalPath()}};
+    REQUIRE(confirmed.restore(history, receipts));
+    REQUIRE(confirmed.songs().front().mp3 == finalPath());
+    REQUIRE(confirmed.songs().front().confirmed);
+}
+
 TEST_CASE("Restored archive preserves namespace and replay without occupying active quota", "[download][archive]") {
     DownloadCheckpoint history;
     history.archived_receipts.push_back(

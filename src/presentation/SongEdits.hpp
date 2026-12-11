@@ -39,13 +39,17 @@ class SongEdits final : public QObject {
 
     SongEdits(QString config_directory, std::shared_ptr<const MetadataExtractor> files, SongTagWriter writer,
               SongEditsOptions options = {}, QObject* parent = nullptr);
-    // Waits for the write in progress, then writes what was still held: by now the player closed its file.
+    // Waits for the write in progress, then writes what was still held: by now the player closed its file. What its
+    // file already refused to take stays for the next start.
     ~SongEdits() override;
+
+    // The same file, however the two paths are written.
+    [[nodiscard]] static bool sameSong(const Path& left, const Path& right);
 
     // Reads songs with their edits on top. The result outlives this object and works on any thread.
     [[nodiscard]] std::unique_ptr<MetadataExtractor> extractor() const;
     void setHeld(Held held);
-    // Writes what is no longer held. Cheap when nothing waits.
+    // Writes what is no longer held, after this call returns. Cheap when nothing waits.
     void resume();
 
     // False when the edit is invalid or there is no room for it.
@@ -57,11 +61,13 @@ class SongEdits final : public QObject {
     [[nodiscard]] QHash<QString, QString> downloadTitles() const;
     // "Tentar novamente" makes a new job for the same music.
     void copyDownload(const QString& old_job_id, const QString& new_job_id);
+    // An edit still waits for a download's file.
+    [[nodiscard]] bool hasDownloadsWaiting() const;
     // The download's file is ready. A repeated delivery changes nothing.
     void downloaded(const QString& job_id, const Path& path);
 
   signals:
-    // The song reads differently now.
+    // The song reads differently now, or its file was just written and can be read again.
     void songChanged(const QString& path);
     void downloadsChanged();
     // The file cannot take the edit, which is gone.
@@ -103,6 +109,8 @@ class SongEdits final : public QObject {
     QSet<QString> waiting_{};
     QFutureWatcher<Written> worker_{};
     QTimer retry_{};
+    // Never writes inside a call: the caller may be changing what is held.
+    QTimer start_{};
     bool writing_{false};
     bool writable_{true};
 };
