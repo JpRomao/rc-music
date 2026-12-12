@@ -19,9 +19,9 @@ QtObject {
     readonly property string fileMissing: qsTr("Arquivo não encontrado. Localize o arquivo para editar as informações.")
 
     function manyTitle(count: int): string {
-        return count === 1 ? qsTr("Editar 1 música") : qsTr("Editar %1 músicas").arg(count);
+        return qsTr("Editar %n música", "Título do formulário de várias músicas", count);
     }
     function skipped(count: int): string {
-        return count === 1 ? qsTr("1 música não pode ser editada e fica como estava.") : qsTr("%1 músicas não podem ser editadas e ficam como estavam.").arg(count);
+        return qsTr("%n música não pode ser editada e fica como estava.", "Músicas que a edição de várias deixa como estavam", count);
     }
 }

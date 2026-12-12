@@ -341,7 +341,7 @@ TestCase {
         compare(selection.marked, ["3"]);
         verify(target.marked);
         compare(target.Accessible.role, Accessible.CheckBox);
-        compare(findChild(panel, "library-selection-count").text, "1 selecionada(s)");
+        compare(findChild(panel, "library-selection-count").text, "1 selecionada");
         // A double click marks and unmarks: it never plays while selecting.
         mouseDoubleClickSequence(target);
         compare(catalog.played, []);
@@ -399,7 +399,7 @@ TestCase {
         mouseClick(row(panel, "3"));
         mouseClick(findChild(panel, "library-selection-enqueue"));
         compare(catalog.batches, [["enqueue", ["3", "5"]]]);
-        compare(findChild(panel, "library-feedback").text, "2 faixa(s) foram para o fim da fila.");
+        compare(findChild(panel, "library-feedback").text, "2 faixas foram para o fim da fila.");
         verify(panel.selection.active);
     }
     function test_playlistMenuAddsAll() {
@@ -438,7 +438,7 @@ TestCase {
         mouseClick(findChild(panel, "library-selection-remove"));
         const dialog = findChild(shell, "library-selection-remove-confirmation");
         tryCompare(dialog, "opened", true);
-        compare(dialog.question, "Remover 2 faixa(s) da biblioteca?");
+        compare(dialog.question, "Remover 2 faixas da biblioteca?");
         compare(catalog.batches, []);
         mouseClick(findChild(dialog, "library-selection-remove-confirmation-confirm"));
         compare(catalog.batches, [["remove", ["3", "5"]]]);
@@ -725,6 +725,7 @@ TestCase {
         property var files: []
         property string problem: ""
         signal opened
+        signal openedMany
         function queuedFile(_id) {
             return "";
         }

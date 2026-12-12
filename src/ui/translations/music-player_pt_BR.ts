@@ -52,6 +52,65 @@
                 <numerusform>%1 de %n faixas</numerusform>
             </translation>
         </message>
+        <message numerus="yes">
+            <source>%n selecionada</source>
+            <comment>Faixas marcadas na Biblioteca</comment>
+            <translation>
+                <numerusform>%n selecionada</numerusform>
+                <numerusform>%n selecionadas</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>Remover %n faixa da biblioteca?</source>
+            <comment>Confirmação da remoção de várias faixas</comment>
+            <translation>
+                <numerusform>Remover %n faixa da biblioteca?</numerusform>
+                <numerusform>Remover %n faixas da biblioteca?</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n faixa foi para o fim da fila.</source>
+            <comment>Várias faixas na fila</comment>
+            <translation>
+                <numerusform>%n faixa foi para o fim da fila.</numerusform>
+                <numerusform>%n faixas foram para o fim da fila.</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n faixa foi para a playlist “%1”.</source>
+            <comment>Várias faixas numa playlist</comment>
+            <translation>
+                <numerusform>%n faixa foi para a playlist “%1”.</numerusform>
+                <numerusform>%n faixas foram para a playlist “%1”.</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n faixa entra na playlist nova.</source>
+            <comment>Várias faixas numa playlist nova</comment>
+            <translation>
+                <numerusform>%n faixa entra na playlist nova.</numerusform>
+                <numerusform>%n faixas entram na playlist nova.</numerusform>
+            </translation>
+        </message>
+    </context>
+    <context>
+        <name>SongEditText</name>
+        <message numerus="yes">
+            <source>Editar %n música</source>
+            <comment>Título do formulário de várias músicas</comment>
+            <translation>
+                <numerusform>Editar %n música</numerusform>
+                <numerusform>Editar %n músicas</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n música não pode ser editada e fica como estava.</source>
+            <comment>Músicas que a edição de várias deixa como estavam</comment>
+            <translation>
+                <numerusform>%n música não pode ser editada e fica como estava.</numerusform>
+                <numerusform>%n músicas não podem ser editadas e ficam como estavam.</numerusform>
+            </translation>
+        </message>
     </context>
     <context>
         <name>PlaylistsText</name>

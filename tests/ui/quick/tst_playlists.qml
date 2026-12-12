@@ -1465,6 +1465,7 @@ TestCase {
         property var files: []
         property string problem: ""
         signal opened
+        signal openedMany
         function queuedFile(_id) {
             return "";
         }

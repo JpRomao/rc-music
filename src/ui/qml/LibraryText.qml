@@ -55,19 +55,19 @@ QtObject {
     readonly property string noneMarkedMp3: qsTr("Só músicas em MP3 podem ter as informações editadas.")
 
     function markedCount(count) {
-        return count === 0 ? qsTr("Nenhuma selecionada") : qsTr("%n selecionada(s)", "Faixas marcadas na Biblioteca", count);
+        return count === 0 ? qsTr("Nenhuma selecionada") : qsTr("%n selecionada", "Faixas marcadas na Biblioteca", count);
     }
     function removeManyTitle(count) {
-        return qsTr("Remover %n faixa(s) da biblioteca?", "Confirmação da remoção de várias faixas", count);
+        return qsTr("Remover %n faixa da biblioteca?", "Confirmação da remoção de várias faixas", count);
     }
     function enqueuedMany(count) {
-        return qsTr("%n faixa(s) foram para o fim da fila.", "Várias faixas na fila", count);
+        return qsTr("%n faixa foi para o fim da fila.", "Várias faixas na fila", count);
     }
     function addedManyToPlaylist(count, name) {
-        return qsTr("%n faixa(s) foram para a playlist “%1”.", "Várias faixas numa playlist", count).arg(name);
+        return qsTr("%n faixa foi para a playlist “%1”.", "Várias faixas numa playlist", count).arg(name);
     }
     function newPlaylistManyAdvice(count) {
-        return qsTr("%n faixa(s) entram na playlist nova.", "Várias faixas numa playlist nova", count);
+        return qsTr("%n faixa entra na playlist nova.", "Várias faixas numa playlist nova", count);
     }
 
     // The count line while a filter is typed: matches of the total; the plural form follows the total.
