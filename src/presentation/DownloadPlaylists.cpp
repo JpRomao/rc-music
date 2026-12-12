@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QStringList>
 
 #include <algorithm>
 #include <optional>
@@ -90,11 +91,16 @@ bool DownloadPlaylists::remember(DownloadPlaylistChoice choice) {
         return false;
     std::erase_if(choices_, [&](const auto& known) { return known.job_id == choice.job_id; });
     if (choices_.size() == std::size_t(maximum_choices)) {
-        files_.remove(choices_.front().job_id);
+        const auto oldest = choices_.front().job_id;
         choices_.erase(choices_.begin());
+        forgetFileOf(oldest);
     }
     choices_.push_back(std::move(choice));
     return true;
+}
+void DownloadPlaylists::forgetFileOf(const QString& job_id) {
+    if (std::ranges::find(choices_, job_id, &DownloadPlaylistChoice::job_id) == choices_.end())
+        files_.remove(job_id);
 }
 void DownloadPlaylists::choose(const QString& job_id, const QString& playlist_id) {
     if (!remember({job_id, playlist_id}))
@@ -103,26 +109,38 @@ void DownloadPlaylists::choose(const QString& job_id, const QString& playlist_id
     apply();
 }
 bool DownloadPlaylists::add(const QString& playlist_id, const std::vector<DownloadSong>& songs) {
+    std::vector<DownloadPlaylistChoice> fresh;
     bool chosen = false;
     for (const auto& song : songs) {
-        const auto job_id = QString::fromStdString(song.job_id);
-        if (!remember({job_id, playlist_id}))
+        DownloadPlaylistChoice choice{QString::fromStdString(song.job_id), playlist_id};
+        if (!validChoice(choice))
             continue;
-        if (song.confirmed && !song.mp3.empty())
-            files_.insert(job_id, song.mp3);
         chosen = true;
+        if (std::ranges::find(choices_, choice) == choices_.end() && std::ranges::find(fresh, choice) == fresh.end())
+            fresh.push_back(std::move(choice));
     }
-    if (!chosen)
+    // All or nothing: a choice that leaves to make room would be a song that silently misses its playlist.
+    if (!chosen || choices_.size() + fresh.size() > std::size_t(maximum_choices))
         return false;
+    choices_.insert(choices_.end(), fresh.begin(), fresh.end());
+    for (const auto& song : songs) {
+        if (song.confirmed && !song.mp3.empty())
+            files_.insert(QString::fromStdString(song.job_id), song.mp3);
+    }
     save();
     apply();
     return true;
 }
 void DownloadPlaylists::moveChoice(const QString& old_job_id, const QString& new_job_id) {
-    const auto found = std::ranges::find(choices_, old_job_id, &DownloadPlaylistChoice::job_id);
-    if (found == choices_.end() || !validChoice({new_job_id, found->playlist_id}))
+    bool moved = false;
+    for (auto& choice : choices_) {
+        if (choice.job_id != old_job_id || !validChoice({new_job_id, choice.playlist_id}))
+            continue;
+        choice.job_id = new_job_id;
+        moved = true;
+    }
+    if (!moved)
         return;
-    found->job_id = new_job_id;
     files_.remove(old_job_id);
     save();
 }
@@ -138,6 +156,7 @@ void DownloadPlaylists::apply() {
         return;
     applying_ = true;
     const auto library = playlists_.librarySnapshot();
+    QStringList done;
     const auto settled = std::erase_if(choices_, [&](const DownloadPlaylistChoice& choice) {
         const auto playlist =
             std::ranges::find(library.playlists, choice.playlist_id.toULongLong(), &NamedPlaylist::id);
@@ -146,9 +165,12 @@ void DownloadPlaylists::apply() {
             (file == files_.constEnd() ||
              std::ranges::find(playlist->entries, *file, &PlaylistEntry::source_path) == playlist->entries.end()))
             return false;
-        files_.remove(choice.job_id);
+        done.push_back(choice.job_id);
         return true;
     });
+    // The file stays while another playlist of the same download still waits for it.
+    for (const auto& job_id : done)
+        forgetFileOf(job_id);
     bool refused = false;
     for (auto choice = choices_.begin(); choice != choices_.end();) {
         const auto file = files_.constFind(choice->job_id);
@@ -162,8 +184,9 @@ void DownloadPlaylists::apply() {
         if (playlists_.appendToPlaylist(choice->playlist_id, {*file}))
             break;
         // The catalog refused it for good (its limits); the music stays in the library.
-        files_.remove(choice->job_id);
+        const auto job_id = choice->job_id;
         choice = choices_.erase(choice);
+        forgetFileOf(job_id);
         refused = true;
     }
     if (settled > 0 || refused)

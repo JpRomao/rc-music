@@ -114,6 +114,32 @@ class DownloadPlaylistsTests final : public QObject {
         QVERIFY(!h.downloads->add(h.id(1), {}));
         QVERIFY(!h.downloads->add(QString{}, {{.job_id = "job-4"}}));
     }
+    void aDownloadCanGoToSeveralPlaylists() {
+        Harness h;
+        QVERIFY(h.loadPlaylists());
+        h.downloads->choose(QStringLiteral("job-1"), h.id(0));
+        QVERIFY(h.downloads->add(h.id(1), {{.job_id = "job-1"}}));
+        QVERIFY(h.downloads->add(h.id(1), {{.job_id = "job-1"}}));
+        QCOMPARE(h.downloads->choices(), (std::vector<DownloadPlaylistChoice>{{QStringLiteral("job-1"), h.id(0)},
+                                                                               {QStringLiteral("job-1"), h.id(1)}}));
+        h.downloads->moveChoice(QStringLiteral("job-1"), QStringLiteral("job-2"));
+        QCOMPARE(h.downloads->choices(), (std::vector<DownloadPlaylistChoice>{{QStringLiteral("job-2"), h.id(0)},
+                                                                               {QStringLiteral("job-2"), h.id(1)}}));
+        h.downloads->downloaded(QStringLiteral("job-2"), song);
+        QTRY_COMPARE(h.saved(0), Files{song});
+        QTRY_COMPARE(h.saved(1), Files{song});
+        QTRY_COMPARE(h.downloads->choices().size(), std::size_t{0});
+    }
+    void aFullListRefusesTheWholeBatch() {
+        Harness h;
+        for (qsizetype index = 0; index < DownloadPlaylists::maximum_choices - 1; ++index)
+            h.downloads->choose(QStringLiteral("job-%1").arg(index), QStringLiteral("1"));
+        QVERIFY(!h.downloads->add(QStringLiteral("1"), {{.job_id = "new-1"}, {.job_id = "new-2"}}));
+        QCOMPARE(h.downloads->choices().size(), std::size_t(DownloadPlaylists::maximum_choices - 1));
+        QCOMPARE(h.downloads->choices().front().job_id, QStringLiteral("job-0"));
+        QVERIFY(h.downloads->add(QStringLiteral("1"), {{.job_id = "new-1"}}));
+        QCOMPARE(h.downloads->choices().size(), std::size_t(DownloadPlaylists::maximum_choices));
+    }
     void aDownloadWithoutAChoiceChangesNothing() {
         Harness h;
         QVERIFY(h.loadPlaylists());
