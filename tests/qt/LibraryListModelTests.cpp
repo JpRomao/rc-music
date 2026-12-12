@@ -183,6 +183,19 @@ class LibraryListModelTests final : public QObject {
         QCOMPARE(model.rowOf(QStringLiteral("3")), -1);
         QCOMPARE(model.rowOf(QString{}), -1);
     }
+    // The selection keeps only what the filter shows, in the order shown.
+    void recordIdsAreTheVisibleOnesInOrder() {
+        LibraryListModel model;
+        model.setRecords(numbered(20000));
+        model.setFilter(QStringLiteral("mar"));
+        const auto ids = model.recordIds();
+        QCOMPARE(ids.size(), model.rowCount());
+        QCOMPARE(ids.front(), QStringLiteral("4"));
+        QCOMPARE(ids.at(999), QStringLiteral("4000"));
+        QVERIFY(!ids.contains(QStringLiteral("3")));
+        model.setFilter(QString{});
+        QCOMPARE(model.recordIds().size(), 20000);
+    }
     void aLargeLibraryIsDiffedInLinearTime() {
         LibraryListModel model;
         model.setRecords(numbered(20000));

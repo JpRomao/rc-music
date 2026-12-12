@@ -15,7 +15,7 @@ ItemDelegate {
     property bool playing: false
     property string accessibleName
     // Shows the play, enqueue and more actions over the cover: on hover or highlight, or when the host says so.
-    property bool actionsShown: cardHover.hovered || highlighted || activeFocus
+    property bool actionsShown: (cardHover.hovered || highlighted || activeFocus) && !selecting
     // False when the track is already in the queue: only play and more stay.
     property bool enqueueShown: true
     // False where the host offers no track menu (a room guest): the more button stays away.
@@ -27,7 +27,14 @@ ItemDelegate {
     property bool activateOnClick: true
     // The current card of a focused view that keeps the keyboard focus itself: the screen reader follows this.
     property bool cursorFocused: false
+    // The selection of several tracks (library grid): the cover shows the check mark, a click marks the card and the
+    // actions stay away. Ctrl+click and Shift+click mark it even with the selection off, when markable.
+    property bool selecting: false
+    property bool marked: false
+    property bool markable: false
     signal activated
+    // A click that marks: the modifiers say whether it extends from the last mark (Shift).
+    signal markRequested(int modifiers)
     signal selected
     signal playRequested
     signal enqueueRequested
@@ -50,11 +57,18 @@ ItemDelegate {
     readonly property real dimmedOpacity: unavailableBadge ? 0.6 : 1
     hoverEnabled: true
     focusPolicy: Qt.ClickFocus
-    Accessible.role: Accessible.Button
+    Accessible.role: selecting ? Accessible.CheckBox : Accessible.Button
+    Accessible.checkable: selecting
+    Accessible.checked: selecting && marked
     Accessible.name: accessibleName
     Accessible.focusable: enabled
     Accessible.focused: activeFocus || cursorFocused
-    Accessible.onPressAction: root.activate()
+    Accessible.onPressAction: {
+        if (root.selecting)
+            root.markRequested(Qt.NoModifier);
+        else
+            root.activate();
+    }
 
     function activate() {
         if (root.enabled && !root.unavailableBadge && root.playEnabled)
@@ -72,8 +86,20 @@ ItemDelegate {
             root.selected();
     }
     onDoubleClicked: {
-        if (!root.activateOnClick)
+        if (!root.activateOnClick && !root.selecting)
             activate();
+    }
+    // A click that marks: any click while selecting, Ctrl+click and Shift+click when markable. The grab is passive,
+    // so the card still becomes current; a double click marks and unmarks, and never plays while selecting.
+    TapHandler {
+        id: markTap
+        enabled: root.selecting || root.markable
+        acceptedButtons: Qt.LeftButton
+        onTapped: {
+            const modifiers = markTap.point.modifiers & (Qt.ControlModifier | Qt.ShiftModifier);
+            if (root.selecting || modifiers !== Qt.NoModifier)
+                root.markRequested(modifiers);
+        }
     }
     Keys.onReturnPressed: event => {
         root.activate();
@@ -129,6 +155,14 @@ ItemDelegate {
             opacity: root.dimmedOpacity
             contract: root.contract
             source: root.artworkSource
+        }
+        TrackCheck {
+            objectName: "shelf-card-check"
+            x: 8
+            y: 8
+            visible: root.selecting
+            contract: root.contract
+            marked: root.marked
         }
         AuroraChip {
             objectName: "shelf-card-playing"

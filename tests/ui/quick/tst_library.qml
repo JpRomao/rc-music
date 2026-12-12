@@ -45,6 +45,13 @@ TestCase {
     ]
     ListModel {
         id: records
+        // As the binding's model: the tracks the filter shows, in order.
+        function recordIds() {
+            const ids = [];
+            for (let i = 0; i < count; ++i)
+                ids.push(get(i).recordId);
+            return ids;
+        }
     }
     ListModel {
         id: recentRecords
@@ -71,6 +78,29 @@ TestCase {
         property var playlistAdds: []
         property var newPlaylists: []
         property bool newPlaylistResult: true
+        // The batch calls of the selection, each with the ids it got.
+        property var batches: []
+        function enqueueMany(ids) {
+            batches = batches.concat([["enqueue", ids]]);
+            return true;
+        }
+        function addManyToPlaylist(ids, playlist) {
+            batches = batches.concat([["playlist:" + playlist, ids]]);
+            return true;
+        }
+        function addManyToNewPlaylist(ids, name) {
+            batches = batches.concat([["new:" + name, ids]]);
+            return true;
+        }
+        function removeMany(ids) {
+            batches = batches.concat([["remove", ids]]);
+            for (const id of ids)
+                commitRemoval(id);
+            return true;
+        }
+        function recordPaths(ids) {
+            return ids.map(id => recordPath(id));
+        }
         property int loadRetries: 0
         property int saveRetries: 0
         property bool playResult: true
@@ -194,6 +224,7 @@ TestCase {
         catalog.playlistAdds = [];
         catalog.newPlaylists = [];
         catalog.newPlaylistResult = true;
+        catalog.batches = [];
         lists.ready = true;
         lists.busy = false;
         lists.interactionAllowed = true;
@@ -293,6 +324,162 @@ TestCase {
     function showRowActions(item) {
         hover(item);
         tryVerify(() => findChild(item, "track-row-more") !== null && findChild(item, "track-row-more").visible);
+    }
+    // The selection of several tracks.
+    function startSelection(panel) {
+        mouseClick(findChild(panel, "library-select"));
+        tryCompare(panel.selection, "active", true);
+        return panel.selection;
+    }
+    function test_selectButtonMarksRows() {
+        const panel = openLibrary();
+        const selection = startSelection(panel);
+        const target = row(panel, "3");
+        verify(findChild(target, "track-row-check").visible);
+        verify(!findChild(target, "track-row-number").visible);
+        mouseClick(target);
+        compare(selection.marked, ["3"]);
+        verify(target.marked);
+        compare(target.Accessible.role, Accessible.CheckBox);
+        compare(findChild(panel, "library-selection-count").text, "1 selecionada(s)");
+        // A double click marks and unmarks: it never plays while selecting.
+        mouseDoubleClickSequence(target);
+        compare(catalog.played, []);
+        mouseClick(target);
+        compare(selection.marked, []);
+        compare(findChild(panel, "library-selection-count").text, "Nenhuma selecionada");
+    }
+    function test_ctrlClickStartsSelection() {
+        const panel = openLibrary();
+        verify(!panel.selection.active);
+        mouseClick(row(panel, "5"), 10, 10, Qt.LeftButton, Qt.ControlModifier);
+        tryCompare(panel.selection, "active", true);
+        compare(panel.selection.marked, ["5"]);
+        compare(catalog.played, []);
+        verify(findChild(panel, "library-selection-remove").visible);
+    }
+    function test_shiftClickMarksARange() {
+        const panel = openLibrary();
+        mouseClick(row(panel, "3"), 10, 10, Qt.LeftButton, Qt.ControlModifier);
+        mouseClick(row(panel, "5"), 10, 10, Qt.LeftButton, Qt.ShiftModifier);
+        compare(panel.selection.ordered(), ["3", "4", "5"]);
+    }
+    function test_cardsMarkInTheCoversView() {
+        const panel = openLibrary();
+        panel.showCovers = true;
+        const selection = startSelection(panel);
+        const target = card(panel, "4");
+        verify(findChild(target, "shelf-card-check").visible);
+        mouseClick(target);
+        compare(selection.marked, ["4"]);
+        verify(target.marked);
+        compare(catalog.played, []);
+    }
+    function test_filterDropsHiddenMarks() {
+        const panel = openLibrary();
+        const selection = startSelection(panel);
+        mouseClick(row(panel, "3"));
+        mouseClick(row(panel, "5"));
+        catalog.filterText = "mar";
+        tryCompare(selection, "marked", ["3"]);
+        catalog.filterText = "";
+        compare(selection.marked, ["3"]);
+    }
+    function test_selectAllMarksOnlyVisible() {
+        const panel = openLibrary();
+        const selection = startSelection(panel);
+        catalog.filterText = "faixa";
+        mouseClick(findChild(panel, "library-selection-all"));
+        compare(selection.marked, ["4", "5"]);
+    }
+    function test_enqueueManyKeepsListOrder() {
+        const panel = openLibrary();
+        startSelection(panel);
+        mouseClick(row(panel, "5"));
+        mouseClick(row(panel, "3"));
+        mouseClick(findChild(panel, "library-selection-enqueue"));
+        compare(catalog.batches, [["enqueue", ["3", "5"]]]);
+        compare(findChild(panel, "library-feedback").text, "2 faixa(s) foram para o fim da fila.");
+        verify(panel.selection.active);
+    }
+    function test_playlistMenuAddsAll() {
+        const panel = openLibrary();
+        startSelection(panel);
+        mouseClick(row(panel, "3"));
+        mouseClick(row(panel, "4"));
+        mouseClick(findChild(panel, "library-selection-playlist"));
+        const menu = findChild(panel, "library-selection-playlists");
+        tryCompare(menu, "opened", true);
+        const choice = findChild(menu, "library-selection-playlist-choice-7");
+        verify(choice);
+        mouseClick(choice);
+        compare(catalog.batches, [["playlist:7", ["3", "4"]]]);
+    }
+    function test_newPlaylistTakesAllMarked() {
+        const panel = openLibrary();
+        startSelection(panel);
+        mouseClick(row(panel, "3"));
+        mouseClick(row(panel, "5"));
+        mouseClick(findChild(panel, "library-selection-playlist"));
+        const menu = findChild(panel, "library-selection-playlists");
+        tryCompare(menu, "opened", true);
+        mouseClick(findChild(menu, "library-selection-playlist-new"));
+        const dialog = findChild(shell, "library-selection-new-playlist");
+        tryCompare(dialog, "opened", true);
+        dialog.name = "Juntas";
+        dialog.accept();
+        compare(catalog.batches, [["new:Juntas", ["3", "5"]]]);
+    }
+    function test_removeManyAsksOnceAndEndsTheSelection() {
+        const panel = openLibrary();
+        const selection = startSelection(panel);
+        mouseClick(row(panel, "3"));
+        mouseClick(row(panel, "5"));
+        mouseClick(findChild(panel, "library-selection-remove"));
+        const dialog = findChild(shell, "library-selection-remove-confirmation");
+        tryCompare(dialog, "opened", true);
+        compare(dialog.question, "Remover 2 faixa(s) da biblioteca?");
+        compare(catalog.batches, []);
+        mouseClick(findChild(dialog, "library-selection-remove-confirmation-confirm"));
+        compare(catalog.batches, [["remove", ["3", "5"]]]);
+        compare(catalog.removed, []);
+        verify(!selection.active);
+        compare(records.count, 1);
+    }
+    function test_aTrackThatLeavesLosesItsMark() {
+        const panel = openLibrary();
+        const selection = startSelection(panel);
+        mouseClick(row(panel, "3"));
+        mouseClick(row(panel, "4"));
+        catalog.commitRemoval("4");
+        tryCompare(selection, "marked", ["3"]);
+    }
+    function test_keyboardMarksAndEscapeEnds() {
+        const panel = openLibrary();
+        const selection = startSelection(panel);
+        const list = findChild(panel, "library-list");
+        tryCompare(list, "activeFocus", true);
+        list.currentIndex = 0;
+        keyClick(Qt.Key_Space);
+        compare(selection.marked, ["3"]);
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Return);
+        compare(selection.marked, ["3", "4"]);
+        compare(catalog.played, []);
+        keyClick(Qt.Key_A, Qt.ControlModifier);
+        compare(selection.marked, ["3", "4", "5"]);
+        keyClick(Qt.Key_Escape);
+        verify(!selection.active);
+        compare(selection.marked, []);
+        verify(findChild(panel, "library-select").visible);
+    }
+    function test_leavingThePageEndsTheSelection() {
+        const panel = openLibrary();
+        const selection = startSelection(panel);
+        mouseClick(row(panel, "3"));
+        mouseClick(findChild(shell, "now"));
+        tryCompare(panel, "opened", false);
+        verify(!selection.active);
     }
     // A press that no pointer began is a screen reader: the menu takes the focus into its first item.
     function test_rowMoreFromAScreenReaderFocusesTheFirstItem() {
@@ -946,13 +1133,13 @@ TestCase {
         const theme = findChild(shell, "theme-toggle");
         theme.forceActiveFocus(Qt.TabFocusReason);
         compare(focusName(), "theme-toggle");
-        compare(tabNames(Qt.Key_Tab, 3), ["library-filter", "library-view-0", "library-list"]);
+        compare(tabNames(Qt.Key_Tab, 4), ["library-filter", "library-select", "library-view-0", "library-list"]);
         const list = findChild(panel, "library-list");
         // The current row wears the focus outline and shows its actions.
         verify(row(panel, "3").highlighted);
         compare(tabNames(Qt.Key_Tab, 1), ["progress"]);
         verify(!row(panel, "3").highlighted);
-        compare(tabNames(Qt.Key_Backtab, 4), ["library-list", "library-view-0", "library-filter", "theme-toggle"]);
+        compare(tabNames(Qt.Key_Backtab, 5), ["library-list", "library-view-0", "library-select", "library-filter", "theme-toggle"]);
         // The confirmation line adds one stop between the view choice and the list.
         const first = row(panel, "3");
         showRowActions(first);
@@ -960,8 +1147,8 @@ TestCase {
         const seeQueue = findChild(panel, "library-see-queue");
         tryVerify(() => seeQueue.visible);
         theme.forceActiveFocus(Qt.TabFocusReason);
-        compare(tabNames(Qt.Key_Tab, 5), ["library-filter", "library-view-0", "library-see-queue", "library-list", "progress"]);
-        compare(tabNames(Qt.Key_Backtab, 5), ["library-list", "library-see-queue", "library-view-0", "library-filter", "theme-toggle"]);
+        compare(tabNames(Qt.Key_Tab, 6), ["library-filter", "library-select", "library-view-0", "library-see-queue", "library-list", "progress"]);
+        compare(tabNames(Qt.Key_Backtab, 6), ["library-list", "library-see-queue", "library-view-0", "library-select", "library-filter", "theme-toggle"]);
         // The list is one stop: none of the row's buttons takes the Tab.
         compare(list.activeFocusOnTab, true);
         for (const name of ["track-row-play", "track-row-enqueue", "track-row-more", "track-row-locate"])

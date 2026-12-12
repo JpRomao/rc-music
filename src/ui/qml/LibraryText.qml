@@ -45,6 +45,30 @@ QtObject {
     readonly property string noMatches: qsTr("Nenhuma faixa corresponde a “%1”.")
     readonly property string retryLoad: qsTr("Tentar carregar novamente")
     readonly property string retrySave: qsTr("Tentar salvar novamente")
+    // The selection of several tracks.
+    readonly property string select: qsTr("Selecionar")
+    readonly property string selectAll: qsTr("Selecionar tudo")
+    readonly property string cancelSelection: qsTr("Cancelar")
+    readonly property string removeManyConfirm: qsTr("Remover da biblioteca")
+    readonly property string removeManyAdvice: qsTr("As faixas saem só da biblioteca. Os arquivos, a fila, as playlists e o que está tocando continuam como estão.")
+    readonly property string removeFailed: qsTr("Não foi possível remover agora. Tente novamente.")
+    readonly property string noneMarkedMp3: qsTr("Só músicas em MP3 podem ter as informações editadas.")
+
+    function markedCount(count) {
+        return count === 0 ? qsTr("Nenhuma selecionada") : qsTr("%n selecionada(s)", "Faixas marcadas na Biblioteca", count);
+    }
+    function removeManyTitle(count) {
+        return qsTr("Remover %n faixa(s) da biblioteca?", "Confirmação da remoção de várias faixas", count);
+    }
+    function enqueuedMany(count) {
+        return qsTr("%n faixa(s) foram para o fim da fila.", "Várias faixas na fila", count);
+    }
+    function addedManyToPlaylist(count, name) {
+        return qsTr("%n faixa(s) foram para a playlist “%1”.", "Várias faixas numa playlist", count).arg(name);
+    }
+    function newPlaylistManyAdvice(count) {
+        return qsTr("%n faixa(s) entram na playlist nova.", "Várias faixas numa playlist nova", count);
+    }
 
     // The count line while a filter is typed: matches of the total; the plural form follows the total.
     function filteredCount(visible, total) {

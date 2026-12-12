@@ -27,7 +27,15 @@ ItemDelegate {
     property string description
     // The current row of the focused list: the view keeps the keyboard focus, so the screen reader follows this.
     property bool cursorFocused: false
+    // The selection of several tracks is on: the row shows its check mark in place of the number, a click marks it
+    // and the actions stay away.
+    property bool selecting: false
+    property bool marked: false
+    // Ctrl+click and Shift+click mark the row even with the selection off.
+    property bool markable: false
     signal activated
+    // A click that marks: the modifiers say whether it extends from the last mark (Shift).
+    signal markRequested(int modifiers)
     signal playRequested
     signal enqueueRequested
     signal moreRequested(Item opener)
@@ -43,7 +51,7 @@ ItemDelegate {
     readonly property int durationWidth: columns.durationWidth
     readonly property int actionsWidth: columns.actionsWidth
     readonly property int coverSize: compact ? 36 : 40
-    readonly property bool actionsShown: rowHover.hovered || highlighted
+    readonly property bool actionsShown: (rowHover.hovered || highlighted) && !selecting
     readonly property real titleColumnWidth: columns.titleWidth
     readonly property real albumColumnWidth: columns.albumWidth
     readonly property real titleColumnX: columns.titleX
@@ -71,19 +79,49 @@ ItemDelegate {
     padding: 0
     focusPolicy: Qt.NoFocus
     hoverEnabled: true
-    Accessible.role: Accessible.ListItem
+    Accessible.role: selecting ? Accessible.CheckBox : Accessible.ListItem
+    Accessible.checkable: selecting
+    Accessible.checked: selecting && marked
     Accessible.name: accessibleName
     Accessible.description: description
     Accessible.focusable: true
     Accessible.focused: cursorFocused
     Accessible.onPressAction: {
-        if (root.available && root.playEnabled)
+        if (root.selecting)
+            root.markRequested(Qt.NoModifier);
+        else if (root.available && root.playEnabled)
             root.activated();
     }
 
     onDoubleClicked: {
-        if (root.available && root.playEnabled)
+        if (!root.selecting && root.available && root.playEnabled)
             root.activated();
+    }
+
+    // A click that marks: any click while selecting, Ctrl+click and Shift+click when markable. The grab is passive,
+    // so the row still becomes current; a double click marks and unmarks, and never plays while selecting.
+    TapHandler {
+        id: markTap
+        enabled: root.selecting || root.markable
+        acceptedButtons: Qt.LeftButton
+        onTapped: {
+            const modifiers = markTap.point.modifiers & (Qt.ControlModifier | Qt.ShiftModifier);
+            if (root.selecting || modifiers !== Qt.NoModifier)
+                root.markRequested(modifiers);
+        }
+    }
+
+    // The current row of a focused list holds the focus: while selecting, Space marks it instead of clicking it.
+    Keys.onPressed: event => {
+        if (root.selecting && event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier) {
+            if (!event.isAutoRepeat)
+                root.markRequested(Qt.NoModifier);
+            event.accepted = true;
+        }
+    }
+    Keys.onReleased: event => {
+        if (root.selecting && event.key === Qt.Key_Space)
+            event.accepted = true;
     }
 
     HoverHandler {
@@ -111,7 +149,7 @@ ItemDelegate {
             Text {
                 objectName: "track-row-number"
                 anchors.fill: parent
-                visible: !root.actionsShown && !(root.current && root.playing)
+                visible: !root.selecting && !root.actionsShown && !(root.current && root.playing)
                 text: root.number
                 font.family: root.contract.bodyFontFamily
                 font.pixelSize: root.contract.typeBody
@@ -123,9 +161,17 @@ ItemDelegate {
             ShellIcon {
                 objectName: "track-row-wave"
                 anchors.centerIn: parent
-                visible: !root.actionsShown && root.current && root.playing
+                visible: !root.selecting && !root.actionsShown && root.current && root.playing
                 iconName: "waveform"
                 color: root.contract.accentColor
+            }
+            TrackCheck {
+                objectName: "track-row-check"
+                anchors.centerIn: parent
+                visible: root.selecting
+                contract: root.contract
+                marked: root.marked
+                selected: root.selected
             }
             AuroraIconButton {
                 objectName: "track-row-play"

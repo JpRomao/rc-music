@@ -39,6 +39,8 @@ class LibraryListModel final : public QAbstractListModel {
     [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
     // The row that shows the record, or -1: a view finds its current record again after a reset.
     Q_INVOKABLE int rowOf(const QString& recordId) const;
+    // The records the filter shows, in the order shown: the selection keeps only these.
+    Q_INVOKABLE QStringList recordIds() const;
     // Accent- and case-insensitive comparison key, shared with tests.
     [[nodiscard]] static QString searchKey(const QString& text);
   signals:

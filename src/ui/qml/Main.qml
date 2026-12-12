@@ -1537,8 +1537,8 @@ ApplicationWindow {
         enabled: window.inlinePageClosingAllowed || (window.windowShortcutsEnabled && window.queueOpen && !preferencesPanel.visible)
         onActivated: {
             if (window.inlinePageClosingAllowed) {
-                // The Activity's selection ends before its page closes.
-                if (downloadsPanel.endSelection())
+                // The Activity's and the Library's selections end before their page closes.
+                if (downloadsPanel.endSelection() || libraryPanel.endSelection())
                     return;
                 preferencesPanel.close();
                 libraryPanel.close();

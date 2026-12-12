@@ -53,6 +53,10 @@ PageSurface {
     readonly property string feedbackText: statusFeedback ? library.statusText : notice
     readonly property bool feedbackProblem: statusFeedback ? library.statusProblem : noticeProblem
     readonly property Item activeView: showCovers ? grid : list
+    // The tracks marked for a batch action.
+    readonly property LibrarySelection selection: LibrarySelection {
+        model: root.library !== null ? root.library.model : null
+    }
     embedded: true
     padding: 0
     focus: true
@@ -60,7 +64,7 @@ PageSurface {
         if (removeFocusArmed && !actions.removing)
             Qt.callLater(root.settleFocusAfterRemove);
     }
-    blockingUiOpen: actions.open
+    blockingUiOpen: actions.open || selectionBar.open
     onSurfaceOpened: {
         if (ready && total > 0)
             filterField.input.forceActiveFocus(Qt.TabFocusReason);
@@ -69,6 +73,8 @@ PageSurface {
     }
     onClosed: {
         actions.dismiss();
+        selectionBar.close();
+        selection.end();
         removeFocusArmed = false;
         notice = "";
         seeQueueShown = false;
@@ -79,6 +85,36 @@ PageSurface {
     function selectItem(view, index) {
         view.currentIndex = index;
         view.forceActiveFocus(Qt.MouseFocusReason);
+    }
+    // A click that marks a track: Shift marks from the last one clicked.
+    function mark(view, index, recordId, modifiers) {
+        selectItem(view, index);
+        if (modifiers & Qt.ShiftModifier)
+            selection.extendTo(recordId);
+        else
+            selection.toggle(recordId);
+    }
+    // The list takes the focus, so the keyboard marks the current track at once.
+    function beginSelection() {
+        selection.begin();
+        const view = showCovers ? grid : list;
+        view.currentIndex = Math.max(0, view.currentIndex);
+        view.forceActiveFocus(Qt.TabFocusReason);
+    }
+    // False when there was no selection to end.
+    function endSelection(): bool {
+        if (!selection.active)
+            return false;
+        selectionBar.close();
+        selection.end();
+        if (visible)
+            activeView.forceActiveFocus(Qt.OtherFocusReason);
+        return true;
+    }
+    function toggleCurrent() {
+        const item = currentEntry();
+        if (item !== null)
+            selection.toggle(item.model.recordId);
     }
     // A missing file or a busy file chooser cannot play: nothing happens and no failure is shown for it.
     function playNow(recordId, available) {
@@ -112,6 +148,10 @@ PageSurface {
     }
     function playCurrent(event) {
         event.accepted = true;
+        if (selection.active) {
+            toggleCurrent();
+            return;
+        }
         const item = currentEntry();
         if (item !== null)
             playNow(item.model.recordId, item.model.available);
@@ -148,6 +188,12 @@ PageSurface {
             moveCurrent(view, view.currentIndex - screen);
         else if (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))
             openMenuForCurrent(event);
+        else if (selection.active && event.key === Qt.Key_Space && !event.isAutoRepeat)
+            toggleCurrent();
+        else if (selection.active && event.key === Qt.Key_Escape)
+            endSelection();
+        else if (selection.active && event.key === Qt.Key_A && event.modifiers === Qt.ControlModifier)
+            selection.markAll();
         else
             event.accepted = false;
     }
@@ -286,6 +332,17 @@ PageSurface {
                 font.family: root.contract.bodyFontFamily
                 font.pixelSize: root.contract.typeCaption
             }
+            AuroraButton {
+                id: selectButton
+                Layout.alignment: Qt.AlignVCenter
+                visible: !root.selection.active
+                contract: root.contract
+                controlId: "library-select"
+                kind: AuroraButton.Quiet
+                compact: true
+                text: libraryText.select
+                onClicked: root.beginSelection()
+            }
             AuroraSegmented {
                 id: viewChoice
                 Layout.alignment: Qt.AlignVCenter
@@ -300,6 +357,22 @@ PageSurface {
                     value: root.showCovers ? 1 : 0
                 }
             }
+        }
+        LibrarySelectionBar {
+            id: selectionBar
+            Layout.fillWidth: true
+            contract: root.contract
+            selection: root.selection
+            library: root.library
+            playlists: root.playlists
+            songEdit: root.songEdit
+            onNoticeRequested: (text, problem, offerQueue) => {
+                root.showStatus = false;
+                root.notice = text;
+                root.noticeProblem = problem;
+                root.seeQueueShown = offerQueue;
+            }
+            onFinished: root.activeView.forceActiveFocus(Qt.OtherFocusReason)
         }
         RowLayout {
             Layout.fillWidth: true
@@ -467,6 +540,10 @@ PageSurface {
                 locateEnabled: root.library !== null && root.library.canLocate
                 accessibleName: libraryText.rowName(model.title, model.artist, model.available)
                 description: libraryText.rowDescription(model.available)
+                selecting: root.selection.active
+                marked: root.selection.marked.includes(model.recordId)
+                markable: true
+                onMarkRequested: modifiers => root.mark(list, index, model.recordId, modifiers)
                 onClicked: root.selectItem(list, index)
                 playEnabled: root.openingEnabled
                 onActivated: root.playNow(model.recordId, model.available)
@@ -534,6 +611,10 @@ PageSurface {
                     accessibleName: libraryText.rowName(cell.model.title, cell.model.artist, cell.model.available)
                     Accessible.description: libraryText.cardDescription(playing, cell.model.available)
                     onSelected: root.selectItem(grid, cell.index)
+                    selecting: root.selection.active
+                    marked: root.selection.marked.includes(cell.model.recordId)
+                    markable: true
+                    onMarkRequested: modifiers => root.mark(grid, cell.index, cell.model.recordId, modifiers)
                     playEnabled: root.openingEnabled
                     onActivated: root.playNow(cell.model.recordId, cell.model.available)
                     onPlayRequested: root.playNow(cell.model.recordId, cell.model.available)

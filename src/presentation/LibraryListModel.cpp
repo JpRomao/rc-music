@@ -182,6 +182,13 @@ int LibraryListModel::rowOf(const QString& recordId) const {
     const auto found = std::ranges::find(visible_, recordId, [](const RowPtr& row) { return row->id; });
     return found == visible_.end() ? -1 : static_cast<int>(found - visible_.begin());
 }
+QStringList LibraryListModel::recordIds() const {
+    QStringList ids;
+    ids.reserve(static_cast<qsizetype>(visible_.size()));
+    for (const auto& row : visible_)
+        ids.push_back(row->id);
+    return ids;
+}
 int LibraryListModel::rowCount(const QModelIndex& parent) const { return parent.isValid() ? 0 : count(); }
 
 QVariant LibraryListModel::data(const QModelIndex& index, const int role) const {
