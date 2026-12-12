@@ -490,6 +490,7 @@ TestCase {
                 "canImportRecovered": false,
                 "canReleaseValidation": false,
                 "canRemove": false,
+                "canEditSong": false,
                 "reviewText": "",
                 "reviewBusy": false,
                 "validationText": "",
