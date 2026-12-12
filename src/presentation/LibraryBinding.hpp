@@ -123,6 +123,15 @@ class LibraryBinding final : public QObject {
     Q_INVOKABLE bool addToPlaylist(const QString& record_id, const QString& playlist_id);
     // Creates a playlist with that name holding the record's file; the library is unchanged.
     Q_INVOKABLE bool addToNewPlaylist(const QString& record_id, const QString& name);
+    // The batch versions of the selection: one call with the known records' files, in
+    // the order given; unknown IDs are left out and none known calls nothing.
+    Q_INVOKABLE bool enqueueMany(const QStringList& record_ids);
+    Q_INVOKABLE bool addManyToPlaylist(const QStringList& record_ids, const QString& playlist_id);
+    Q_INVOKABLE bool addManyToNewPlaylist(const QStringList& record_ids, const QString& name);
+    // Removes the catalog records in one save; files and everything else stay.
+    Q_INVOKABLE bool removeMany(const QStringList& record_ids);
+    // The known records' files, in the order given.
+    Q_INVOKABLE QStringList recordPaths(const QStringList& record_ids) const;
     [[nodiscard]] bool canLocate() const;
     [[nodiscard]] QStringList downloadJobs() const;
     [[nodiscard]] QString artworkBase() const;
@@ -143,6 +152,7 @@ class LibraryBinding final : public QObject {
     void playingRecordIdChanged();
 
   private:
+    [[nodiscard]] Paths knownPaths(const QStringList& record_ids) const;
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

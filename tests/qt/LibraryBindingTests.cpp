@@ -841,6 +841,76 @@ class LibraryBindingTests final : public QObject {
         QCOMPARE(h.binding.confirmedSnapshot().records.size(), std::size_t{1});
         QVERIFY(!h.binding.locate(QStringLiteral("999")));
     }
+    void manyRecordsGoToTheQueueInOneCall() {
+        Harness h;
+        h.store->setLoaded(twoRecords());
+        h.startAndWait();
+        QVERIFY(h.binding.enqueueMany({QStringLiteral("2"), QStringLiteral("1")}));
+        QCOMPARE(h.enqueued.size(), std::size_t{1});
+        QCOMPARE(h.enqueued.front(), (LibraryBinding::Paths{track(2), track(1)}));
+        QCOMPARE(h.binding.recordPaths({QStringLiteral("2"), QStringLiteral("999"), QStringLiteral("1")}),
+                 (QStringList{QString::fromStdU16String(track(2).u16string()),
+                              QString::fromStdU16String(track(1).u16string())}));
+        QCOMPARE(h.binding.count(), 2);
+    }
+    void manyRecordsGoToAPlaylistOrANewOne() {
+        Harness h;
+        std::vector<std::pair<QString, LibraryBinding::Paths>> appended;
+        std::vector<std::pair<QString, LibraryBinding::Paths>> created;
+        h.binding.setPlaylistAppender([&](const QString& playlist, LibraryBinding::Paths paths) {
+            appended.emplace_back(playlist, std::move(paths));
+            return true;
+        });
+        h.binding.setPlaylistCreator([&](const QString& name, LibraryBinding::Paths paths) {
+            created.emplace_back(name, std::move(paths));
+            return true;
+        });
+        h.store->setLoaded(twoRecords());
+        h.startAndWait();
+        QVERIFY(h.binding.addManyToPlaylist({QStringLiteral("1"), QStringLiteral("2")}, QStringLiteral("4")));
+        QCOMPARE(appended.size(), std::size_t{1});
+        QCOMPARE(appended.front().first, QStringLiteral("4"));
+        QCOMPARE(appended.front().second, (LibraryBinding::Paths{track(1), track(2)}));
+        QVERIFY(h.binding.addManyToNewPlaylist({QStringLiteral("1"), QStringLiteral("2")}, QStringLiteral("Juntas")));
+        QCOMPARE(created.size(), std::size_t{1});
+        QCOMPARE(created.front().first, QStringLiteral("Juntas"));
+        QCOMPARE(created.front().second, (LibraryBinding::Paths{track(1), track(2)}));
+        QVERIFY(!h.binding.addManyToPlaylist({QStringLiteral("1")}, QString{}));
+        QVERIFY(!h.binding.addManyToNewPlaylist({QStringLiteral("1")}, QStringLiteral("  ")));
+        QCOMPARE(appended.size(), std::size_t{1});
+        QCOMPARE(created.size(), std::size_t{1});
+    }
+    void manyRecordsLeaveInOneSave() {
+        Harness h;
+        h.store->setLoaded(twoRecords());
+        h.startAndWait();
+        const auto saves = h.store->saved().size();
+        QVERIFY(h.binding.removeMany({QStringLiteral("1"), QStringLiteral("2"), QStringLiteral("999")}));
+        QTRY_COMPARE(h.binding.count(), 0);
+        QCOMPARE(h.store->saved().size(), saves + 1);
+        QVERIFY(h.enqueued.empty());
+        QVERIFY(!h.binding.removeMany({QStringLiteral("1")}));
+    }
+    void unknownRecordsAreSkippedAndNothingIsCalledForNone() {
+        Harness h;
+        bool called = false;
+        h.binding.setPlaylistAppender([&](const QString&, LibraryBinding::Paths) { return called = true; });
+        h.binding.setPlaylistCreator([&](const QString&, LibraryBinding::Paths) { return called = true; });
+        h.store->setLoaded(twoRecords());
+        h.startAndWait();
+        const QStringList unknown{QStringLiteral("999"), QStringLiteral("not-a-number")};
+        QVERIFY(!h.binding.enqueueMany(unknown));
+        QVERIFY(!h.binding.enqueueMany({}));
+        QVERIFY(!h.binding.addManyToPlaylist(unknown, QStringLiteral("4")));
+        QVERIFY(!h.binding.addManyToNewPlaylist(unknown, QStringLiteral("Nova")));
+        QVERIFY(!h.binding.removeMany(unknown));
+        QVERIFY(h.enqueued.empty());
+        QVERIFY(!called);
+        QCOMPARE(h.binding.count(), 2);
+        // An unknown one among known ones is left out.
+        QVERIFY(h.binding.enqueueMany({QStringLiteral("999"), QStringLiteral("1")}));
+        QCOMPARE(h.enqueued.front(), LibraryBinding::Paths{track(1)});
+    }
     void addingToAPlaylistSendsTheRecordsFile() {
         Harness h;
         std::vector<std::pair<QString, LibraryBinding::Paths>> sent;

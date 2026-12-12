@@ -426,6 +426,50 @@ bool LibraryBinding::addToNewPlaylist(const QString& record_id, const QString& n
         return false;
     }
 }
+LibraryBinding::Paths LibraryBinding::knownPaths(const QStringList& record_ids) const {
+    Paths paths;
+    for (const auto& text : record_ids)
+        if (const auto id = recordId(text))
+            if (const auto* record = impl_->confirmed.find(*id))
+                paths.push_back(record->source_path);
+    return paths;
+}
+QStringList LibraryBinding::recordPaths(const QStringList& record_ids) const {
+    QStringList paths;
+    for (const auto& path : knownPaths(record_ids))
+        paths.push_back(QString::fromStdU16String(path.u16string()));
+    return paths;
+}
+bool LibraryBinding::enqueueMany(const QStringList& record_ids) {
+    auto paths = knownPaths(record_ids);
+    if (paths.empty() || !impl_->appender || impl_->stopping)
+        return false;
+    try {
+        return impl_->appender(std::move(paths));
+    } catch (...) {
+        return false;
+    }
+}
+bool LibraryBinding::addManyToPlaylist(const QStringList& record_ids, const QString& playlist_id) {
+    auto paths = knownPaths(record_ids);
+    if (paths.empty() || playlist_id.isEmpty() || !impl_->playlist_appender || impl_->stopping)
+        return false;
+    try {
+        return impl_->playlist_appender(playlist_id, std::move(paths));
+    } catch (...) {
+        return false;
+    }
+}
+bool LibraryBinding::addManyToNewPlaylist(const QStringList& record_ids, const QString& name) {
+    auto paths = knownPaths(record_ids);
+    if (paths.empty() || name.trimmed().isEmpty() || !impl_->playlist_creator || impl_->stopping)
+        return false;
+    try {
+        return impl_->playlist_creator(name, std::move(paths));
+    } catch (...) {
+        return false;
+    }
+}
 QString LibraryBinding::artworkBase() const { return impl_->artwork_index ? impl_->artwork_base : QString{}; }
 void LibraryBinding::setArtworkIndex(std::shared_ptr<LibraryArtworkIndex> index, QString source_base) {
     impl_->artwork_index = std::move(index);
@@ -604,6 +648,22 @@ bool LibraryBinding::remove(const QString& record_id) {
         return false;
     auto candidate = impl_->working ? *impl_->working : impl_->confirmed;
     if (!candidate.remove(*id))
+        return false;
+    impl_->working = std::move(candidate);
+    impl_->save_failed = false;
+    impl_->save();
+    emit changed();
+    return true;
+}
+bool LibraryBinding::removeMany(const QStringList& record_ids) {
+    if (!impl_->ready || impl_->stopping)
+        return false;
+    auto candidate = impl_->working ? *impl_->working : impl_->confirmed;
+    bool removed = false;
+    for (const auto& text : record_ids)
+        if (const auto id = recordId(text))
+            removed = candidate.remove(*id) || removed;
+    if (!removed)
         return false;
     impl_->working = std::move(candidate);
     impl_->save_failed = false;
