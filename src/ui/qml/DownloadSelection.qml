@@ -20,9 +20,9 @@ QtObject {
     property var removable: []
     property var songs: []
     property var markable: []
-    // The marked ids each action applies to.
-    readonly property var removableMarked: marked.filter(id => removable.includes(id))
-    readonly property var songMarked: marked.filter(id => songs.includes(id))
+    // The marked ids each action applies to, in the order of the list.
+    readonly property var removableMarked: removable.filter(id => marked.includes(id))
+    readonly property var songMarked: songs.filter(id => marked.includes(id))
 
     function begin() {
         refresh();

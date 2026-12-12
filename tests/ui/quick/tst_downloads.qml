@@ -1940,7 +1940,7 @@ TestCase {
         verify(selectionPart("edit").enabled);
         compare(selectionPart("edit").text, "Editar informações…");
         clickVisible(selectionPart("edit"));
-        compare(songEditor.editedMany, ["|live,done"]);
+        compare(songEditor.editedMany, ["|done,live"], "in the order of the list, not of the clicks");
     }
     function test_noNewPlaylistInActivity() {
         shell.songEdit = songEditor;

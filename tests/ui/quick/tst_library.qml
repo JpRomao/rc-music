@@ -460,6 +460,8 @@ TestCase {
         const list = findChild(panel, "library-list");
         tryCompare(list, "activeFocus", true);
         list.currentIndex = 0;
+        keyClick(Qt.Key_Space, Qt.ShiftModifier);
+        compare(selection.marked, [], "Shift+Space is not a mark");
         keyClick(Qt.Key_Space);
         compare(selection.marked, ["3"]);
         keyClick(Qt.Key_Down);
@@ -471,6 +473,7 @@ TestCase {
         keyClick(Qt.Key_Escape);
         verify(!selection.active);
         compare(selection.marked, []);
+        verify(panel.opened, "the first Esc only ends the selection");
         verify(findChild(panel, "library-select").visible);
     }
     function test_leavingThePageEndsTheSelection() {
@@ -735,6 +738,34 @@ TestCase {
         function editFile(path) {
             files = files.concat([path]);
         }
+        property var many: []
+        function editMany(paths, jobIds) {
+            many = many.concat([[paths, jobIds]]);
+        }
+    }
+    function test_editFromTheSelectionSendsTheMarkedInListOrder() {
+        songEditor.many = [];
+        shell.songEdit = songEditor;
+        const panel = openLibrary();
+        const selection = startSelection(panel);
+        const edit = findChild(panel, "library-selection-edit");
+        verify(!edit.enabled, "nothing is marked");
+        mouseClick(row(panel, "4"));
+        verify(!edit.enabled, "a FLAC cannot be edited");
+        mouseClick(row(panel, "5"));
+        mouseClick(row(panel, "3"));
+        verify(edit.enabled);
+        mouseClick(edit);
+        compare(songEditor.many, [[["C:/Music/Canção do Mar.mp3", "C:/Music/faixa sem nome.flac", "C:/Music/ao vivo.mp3"], []]]);
+    }
+    function test_ctrlClickOnARowButtonOnlyRunsIt() {
+        const panel = openLibrary();
+        const first = row(panel, "3");
+        showRowActions(first);
+        const enqueue = findChild(first, "track-row-enqueue");
+        mouseClick(enqueue, enqueue.width / 2, enqueue.height / 2, Qt.LeftButton, Qt.ControlModifier);
+        compare(catalog.enqueued, ["3"]);
+        verify(!panel.selection.active, "the button took the click");
     }
     function test_menuEditsTheInformationOfAnMp3() {
         const panel = openLibrary();

@@ -121,10 +121,10 @@ class DownloadPlaylistsTests final : public QObject {
         QVERIFY(h.downloads->add(h.id(1), {{.job_id = "job-1"}}));
         QVERIFY(h.downloads->add(h.id(1), {{.job_id = "job-1"}}));
         QCOMPARE(h.downloads->choices(), (std::vector<DownloadPlaylistChoice>{{QStringLiteral("job-1"), h.id(0)},
-                                                                               {QStringLiteral("job-1"), h.id(1)}}));
+                                                                              {QStringLiteral("job-1"), h.id(1)}}));
         h.downloads->moveChoice(QStringLiteral("job-1"), QStringLiteral("job-2"));
         QCOMPARE(h.downloads->choices(), (std::vector<DownloadPlaylistChoice>{{QStringLiteral("job-2"), h.id(0)},
-                                                                               {QStringLiteral("job-2"), h.id(1)}}));
+                                                                              {QStringLiteral("job-2"), h.id(1)}}));
         h.downloads->downloaded(QStringLiteral("job-2"), song);
         QTRY_COMPARE(h.saved(0), Files{song});
         QTRY_COMPARE(h.saved(1), Files{song});

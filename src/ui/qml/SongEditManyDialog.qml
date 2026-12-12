@@ -12,8 +12,10 @@ AuroraDialog {
     required property var songEdit
     // The fields the last save refused.
     property var refused: []
-    // What each field started with, to tell which ones were changed.
+    // What each field started with, and the fields the person changed since.
     property var initial: ({})
+    property var touched: ({})
+    property bool filling: false
     readonly property var fields: ({
             artist: artistField,
             album: albumField,
@@ -31,16 +33,21 @@ AuroraDialog {
             album: songEdit.manyAlbum,
             year: songEdit.manyYear
         };
+        touched = {};
+        filling = true;
         for (const name in fields) {
             fields[name].text = initial[name];
             fields[name].input.cursorPosition = 0;
         }
+        filling = false;
         open();
     }
     function save() {
         const changed = {};
+        // A field that showed the hint is sent once changed, even emptied: that clears it in every song. A shared value
+        // is sent only when it is really another one, not the same with spaces around it.
         for (const name in fields) {
-            if (fields[name].text !== initial[name])
+            if (touched[name] && (varies(name) || fields[name].text.trim() !== initial[name].trim()))
                 changed[name] = fields[name].text;
         }
         if (Object.keys(changed).length === 0) {
@@ -55,6 +62,21 @@ AuroraDialog {
         const first = [artistField, albumField, yearField].find(field => field.hasError);
         if (first)
             first.input.forceActiveFocus(Qt.TabFocusReason);
+    }
+    function varies(name: string): bool {
+        if (name === "artist")
+            return songEdit.artistVaries;
+        if (name === "album")
+            return songEdit.albumVaries;
+        return songEdit.yearVaries;
+    }
+    function edited(field: Item) {
+        if (filling)
+            return;
+        for (const name in fields) {
+            if (fields[name] === field)
+                touched[name] = true;
+        }
     }
     function errorOf(field, text) {
         return refused.indexOf(field) >= 0 ? text : "";
@@ -102,6 +124,7 @@ AuroraDialog {
             Layout.fillWidth: true
             contract: dialog.contract
             controlId: "song-edit-many-artist"
+            onTextChanged: dialog.edited(artistField)
             label: labels.artist
             placeholderText: dialog.songEdit !== null && dialog.songEdit.artistVaries ? labels.varies : ""
             errorText: dialog.errorOf("artist", labels.textTooLong)
@@ -117,6 +140,7 @@ AuroraDialog {
             Layout.fillWidth: true
             contract: dialog.contract
             controlId: "song-edit-many-album"
+            onTextChanged: dialog.edited(albumField)
             label: labels.album
             placeholderText: dialog.songEdit !== null && dialog.songEdit.albumVaries ? labels.varies : ""
             errorText: dialog.errorOf("album", labels.textTooLong)
@@ -133,6 +157,7 @@ AuroraDialog {
             Layout.fillWidth: true
             contract: dialog.contract
             controlId: "song-edit-many-year"
+            onTextChanged: dialog.edited(yearField)
             label: labels.year
             placeholderText: dialog.songEdit !== null && dialog.songEdit.yearVaries ? labels.varies : ""
             errorText: dialog.errorOf("year", labels.numberInvalid)

@@ -182,6 +182,19 @@ TestCase {
         compare(fake.calls, []);
         tryCompare(manyDialog(), "visible", false);
     }
+    function test_aVariedFieldCanBeCleared() {
+        openManyDialog();
+        manyField("album").text = "x";
+        manyField("album").text = "";
+        mouseClick(findChild(manyDialog().contentItem, "song-edit-many-save"));
+        compare(fake.calls, ['many:{"album":""}'], "emptied, it clears the album of every song");
+    }
+    function test_spacesAroundACommonValueChangeNothing() {
+        openManyDialog();
+        manyField("artist").text = " Lia ";
+        mouseClick(findChild(manyDialog().contentItem, "song-edit-many-save"));
+        compare(fake.calls, []);
+    }
     function test_manyShowsFieldErrors() {
         openManyDialog();
         fake.refuse = ["year"];

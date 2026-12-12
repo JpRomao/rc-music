@@ -65,6 +65,7 @@ Flow {
     }
 
     Text {
+        id: countText
         objectName: "library-selection-count"
         height: markAllButton.height
         rightPadding: 8
@@ -76,6 +77,11 @@ Flow {
         font.pixelSize: root.contract.typeBody
         Accessible.role: Accessible.StaticText
         Accessible.name: text
+        // Ctrl+A and Shift+click mark rows the screen reader is not on: it hears how many are marked.
+        onTextChanged: {
+            if (root.selection.active)
+                countText.Accessible.announce(text, Accessible.Polite);
+        }
     }
     AuroraButton {
         id: markAllButton
