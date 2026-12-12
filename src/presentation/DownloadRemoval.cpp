@@ -76,17 +76,61 @@ bool DownloadRemoval::start(const QStringList& job_ids, const bool delete_files,
         finish(false);
         return false;
     }
-    if (!delete_files) {
-        job_ids_ = std::move(ids);
-    } else {
-        auto chosen = plan(ids, current, kept);
+    job_ids_ = std::move(ids);
+    delete_files_ = delete_files;
+    current_ = current;
+    kept_ids_ = kept;
+    releasing_.clear();
+    for (const auto& job : service_.snapshot())
+        if (job.state == DownloadJobState::Interrupted && std::ranges::find(job_ids_, job.job_id) != job_ids_.end())
+            releasing_.push_back(job.job_id);
+    release_action_ = DownloadRecoveryReviewAction::DiscardPartials;
+    phase_ = Phase::Releasing;
+    release();
+    return true;
+}
+
+void DownloadRemoval::release() {
+    using Action = DownloadRecoveryReviewAction;
+    while (!releasing_.empty()) {
+        if (!release_.review || !release_.next_id || !release_.allowed || !release_.allowed()) {
+            releasing_.clear();
+            break;
+        }
+        auto command = DownloadRecoveryReviewCommand::InvalidRequest;
+        try {
+            const auto id = release_.next_id();
+            command = release_action_ == Action::DiscardPartials
+                          ? release_.review->startDiscardPartials(id, releasing_.front())
+                          : release_.review->startConfirmPlannedWithoutFiles(id, releasing_.front());
+            if (command == DownloadRecoveryReviewCommand::Accepted) {
+                release_operation_ = id;
+                return;
+            }
+        } catch (...) {
+            // A worker that throws is not asked again.
+            releasing_.clear();
+            if (release_.failed)
+                release_.failed();
+            break;
+        }
+        // Refused: this one leaves without its files being touched.
+        releasing_.pop_front();
+        release_action_ = Action::DiscardPartials;
+    }
+    proceed();
+}
+
+void DownloadRemoval::proceed() {
+    if (delete_files_) {
+        auto chosen = plan(job_ids_, current_, kept_ids_);
         kept_ = chosen.kept.size();
         job_ids_ = std::move(chosen.without_file);
         files_ = std::move(chosen.files);
     }
     if (files_.empty()) {
         step();
-        return true;
+        return;
     }
     try {
         worker_ = QtConcurrent::run([files = files_, move = move_to_trash_] {
@@ -101,15 +145,38 @@ bool DownloadRemoval::start(const QStringList& job_ids, const bool delete_files,
             return gone;
         });
         phase_ = Phase::Trashing;
-        return true;
     } catch (...) {
         finish(false);
-        return false;
     }
 }
 
 QStringList DownloadRemoval::poll() {
     QStringList trashed;
+    if (phase_ == Phase::Releasing) {
+        std::optional<DownloadRecoveryReviewResult> result;
+        try {
+            result = release_.review->poll(release_operation_);
+        } catch (...) {
+            releasing_.clear();
+            if (release_.failed)
+                release_.failed();
+            proceed();
+            return trashed;
+        }
+        if (!result)
+            return trashed;
+        // Unverified after a discard: the download may never have had files, so
+        // its planned record is closed instead. Any other answer moves on.
+        if (result->outcome == DownloadRecoveryReviewOutcome::Unverified &&
+            release_action_ == DownloadRecoveryReviewAction::DiscardPartials) {
+            release_action_ = DownloadRecoveryReviewAction::ConfirmPlannedWithoutFiles;
+        } else {
+            releasing_.pop_front();
+            release_action_ = DownloadRecoveryReviewAction::DiscardPartials;
+        }
+        release();
+        return trashed;
+    }
     if (phase_ == Phase::Trashing) {
         if (!worker_.isFinished())
             return trashed;

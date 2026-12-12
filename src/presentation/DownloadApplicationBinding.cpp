@@ -209,6 +209,18 @@ DownloadApplicationBinding::DownloadApplicationBinding(PlayerPresenter& presente
     if (QThread::currentThread() != thread() || presenter.thread() != thread() || !impl_->execution.shutdown ||
         !impl_->execution.stopped)
         throw std::invalid_argument{"download binding requires same-thread owner and complete drain callbacks"};
+    // An interrupted download closes its recovery on the same worker as the
+    // page's reviews, and only when one of those could start too.
+    impl_->removal.setRelease({.review = impl_->options.recovery_review,
+                               .next_id = [this] { return ++impl_->review_operation_id; },
+                               .allowed =
+                                   [this] {
+                                       const auto& value = *impl_;
+                                       return !value.closing && !value.review_unavailable && !value.recoveryBusy() &&
+                                              value.review_operation_id != std::numeric_limits<std::uint64_t>::max() &&
+                                              !value.download_service.hasActiveExecution();
+                                   },
+                               .failed = [this] { failReview(); }});
     connect(&impl_->timer, &QTimer::timeout, this, &DownloadApplicationBinding::poll);
     connect(&impl_->directory_check, &QFutureWatcher<bool>::finished, this, [this] {
         auto& value = *impl_;
@@ -806,7 +818,7 @@ bool DownloadApplicationBinding::reviewFiles(const QString& job_id) {
 bool DownloadApplicationBinding::startReviewAction(const QString& job_id, const DownloadRecoveryReviewAction action) {
     if (QThread::currentThread() != thread() || impl_->operating || !impl_->gate_attached || impl_->closing ||
         !impl_->options.recovery_review || impl_->review_unavailable || impl_->recoveryBusy() ||
-        impl_->review_operation_id == std::numeric_limits<std::uint64_t>::max() ||
+        impl_->removal.busy() || impl_->review_operation_id == std::numeric_limits<std::uint64_t>::max() ||
         impl_->download_service.hasActiveExecution() ||
         impl_->controller.state() != DownloadAdmissionControllerState::Ready)
         return false;

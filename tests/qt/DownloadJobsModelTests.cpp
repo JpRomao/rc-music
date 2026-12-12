@@ -609,7 +609,8 @@ class DownloadJobsModelTests final : public QObject {
         QVERIFY(value(model, DownloadJobsModel::CanReviewFilesRole).toBool());
         QVERIFY(!value(model, DownloadJobsModel::CanRetryImportRole).toBool());
         QVERIFY(!value(model, DownloadJobsModel::CanCancelRole).toBool());
-        QVERIFY(!value(model, DownloadJobsModel::CanRemoveRole).toBool());
+        // Whatever the review found, an interrupted download can leave the list.
+        QVERIFY(value(model, DownloadJobsModel::CanRemoveRole).toBool());
         QVERIFY(value(model, DownloadJobsModel::OutputPathRole).toString().isEmpty());
         QCOMPARE(execution.polls, 0);
         QCOMPARE(importer.calls, 0);

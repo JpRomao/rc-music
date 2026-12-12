@@ -19,7 +19,8 @@ bool active(const DownloadJobState state) {
 // Mirrors what the history lets go; the service still decides each removal.
 bool removable(const DownloadJobState state) {
     return state == DownloadJobState::Completed || state == DownloadJobState::Imported ||
-           state == DownloadJobState::Failed || state == DownloadJobState::Cancelled;
+           state == DownloadJobState::Failed || state == DownloadJobState::Cancelled ||
+           state == DownloadJobState::Interrupted;
 }
 
 // A cancelled or failed download leaves no song.

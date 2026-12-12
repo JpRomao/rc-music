@@ -170,8 +170,6 @@ ItemDelegate {
             return "";
         if (canCancel)
             return labels.removeAfterCancel;
-        if (jobState === "interrupted")
-            return labels.removeAfterRecovery;
         if (jobState === "import_failed")
             return labels.removeAfterQueue;
         return labels.removeAfterFinish;

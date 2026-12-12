@@ -3019,6 +3019,58 @@ class DownloadApplicationBindingTests final : public QObject {
         h.binding.dismissRemovalText();
         QVERIFY(h.binding.removalText().isEmpty());
     }
+    void anInterruptedDownloadLeavesTheListThroughTheRecoveryWorker() {
+        Harness h{{}, true};
+        QVERIFY(h.interrupted());
+        QVERIFY(h.binding.reviewFiles(QStringLiteral("old-2")));
+        h.review.complete(DownloadRecoveryReviewOutcome::CleanupCandidate);
+        h.binding.poll();
+        const auto earlier = h.review.requests.back().first;
+        const auto saves = h.io.saves.size();
+        QVERIFY(h.binding.canRemoveDownloads());
+        QVERIFY(h.binding.removeDownloads({QStringLiteral("old-1")}, false));
+        QCOMPARE(h.review.requests.size(), std::size_t{2});
+        QCOMPARE(h.review.requests.back().second, std::string{"old-1"});
+        QVERIFY(h.review.requests.back().first > earlier);
+        QCOMPARE(h.review.actions.back(), DownloadRecoveryReviewAction::DiscardPartials);
+        // The page's own review waits for the removal.
+        QVERIFY(!h.binding.reviewFiles(QStringLiteral("old-2")));
+        QCOMPARE(h.review.requests.size(), std::size_t{2});
+        h.binding.poll();
+        QCOMPARE(h.io.saves.size(), saves);
+        h.review.complete(DownloadRecoveryReviewOutcome::Discarded);
+        h.binding.poll();
+        QCOMPARE(h.io.saves.size(), saves + 1);
+        h.io.saved();
+        h.binding.poll();
+        QVERIFY(!h.binding.removalBusy());
+        QCOMPARE(h.binding.jobsModel()->rowCount(), 1);
+        QCOMPARE(h.reviewValue(DownloadJobsModel::JobIdRole).toString(), QStringLiteral("old-2"));
+        QCOMPARE(h.binding.removalText(), QStringLiteral("1 download removido da lista."));
+    }
+    void aRecoveryWorkerThatThrowsDuringARemovalIsShutDown() {
+        Harness h{{}, true};
+        QVERIFY(h.interrupted());
+        h.review.throw_start = true;
+        QVERIFY(h.binding.removeDownloads({QStringLiteral("old-1")}, false));
+        QCOMPARE(h.review.shutdowns, 1);
+        h.review.throw_start = false;
+        QVERIFY(!h.binding.reviewFiles(QStringLiteral("old-2")));
+        h.io.saved();
+        h.binding.poll();
+        QVERIFY(!h.binding.removalBusy());
+        QCOMPARE(h.binding.jobsModel()->rowCount(), 1);
+    }
+    void anInterruptedDownloadLeavesWithoutAWorkerAndTouchesNoFile() {
+        Harness h;
+        QVERIFY(h.interrupted());
+        QVERIFY(h.binding.removeDownloads({QStringLiteral("old-1"), QStringLiteral("old-2")}, false));
+        h.io.saved();
+        h.binding.poll();
+        QVERIFY(!h.binding.removalBusy());
+        QCOMPARE(h.binding.jobsModel()->rowCount(), 0);
+        QVERIFY(h.review.requests.empty());
+    }
     void announcesTheFilesThatWentToTheRecycleBinOnce() {
         Harness h{Harness::importedSession()};
         QVERIFY(h.settled());

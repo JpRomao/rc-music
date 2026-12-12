@@ -12,6 +12,7 @@
 #include <QThread>
 
 #include <atomic>
+#include <deque>
 #include <filesystem>
 #include <functional>
 #include <mutex>
@@ -80,6 +81,56 @@ class Io final : public DownloadCheckpointIo {
     std::optional<DownloadCheckpointIoResult> completion{};
 };
 
+// The recovery worker: it answers one action at a time, when the test says so.
+class Review final : public DownloadRecoveryReview {
+  public:
+    using Action = DownloadRecoveryReviewAction;
+    using Command = DownloadRecoveryReviewCommand;
+    using Outcome = DownloadRecoveryReviewOutcome;
+    Command startReview(std::uint64_t, std::string_view) override { return Command::InvalidRequest; }
+    bool supportsDiscardPartials() const override { return true; }
+    Command startDiscardPartials(const std::uint64_t id, const std::string_view job) override {
+        return begin(id, job, Action::DiscardPartials);
+    }
+    Command startConfirmPlannedWithoutFiles(const std::uint64_t id, const std::string_view job) override {
+        return begin(id, job, Action::ConfirmPlannedWithoutFiles);
+    }
+    std::optional<DownloadRecoveryReviewResult> poll(const std::uint64_t id) override {
+        if (throw_poll)
+            throw std::runtime_error{"private poll failure"};
+        if (!ready || !running || running->operation_id != id)
+            return std::nullopt;
+        ready = false;
+        auto result = *std::exchange(running, std::nullopt);
+        if (!outcomes.empty()) {
+            result.outcome = outcomes.front();
+            outcomes.pop_front();
+        }
+        return result;
+    }
+    void shutdown() override {}
+    bool stopped() const override { return true; }
+
+    std::vector<std::pair<std::string, Action>> calls{};
+    std::deque<Outcome> outcomes{};
+    std::optional<DownloadRecoveryReviewResult> running{};
+    Command command{Command::Accepted};
+    bool ready{false};
+    bool throw_start{false};
+    bool throw_poll{false};
+
+  private:
+    Command begin(const std::uint64_t id, const std::string_view job, const Action action) {
+        if (throw_start)
+            throw std::runtime_error{"private start failure"};
+        calls.emplace_back(std::string{job}, action);
+        if (command == Command::Accepted)
+            running = DownloadRecoveryReviewResult{
+                .operation_id = id, .job_id = std::string{job}, .outcome = Outcome::Discarded, .action = action};
+        return command;
+    }
+};
+
 DownloadRequest request(const char digit) {
     return {.request_id = std::string{"01234567-89ab-4cde-8fab-01234567890"} + digit,
             .items = {{.url = "https://synthetic.example/track.mp4", .title = "Synthetic"}}};
@@ -100,8 +151,15 @@ struct Harness final {
     std::function<void()> on_trash;
     DownloadRemoval removal;
 
+    Review review;
+    std::uint64_t operation{0};
+    bool release_allowed{true};
+    int worker_failures{0};
+
     // A full history cannot archive another request: the importer still names every released job.
-    explicit Harness(std::filesystem::path second = song("second.mp3"), const bool full = false)
+    // An interrupted harness adds two downloads the app stopped in the middle, in a request of their own.
+    explicit Harness(std::filesystem::path second = song("second.mp3"), const bool full = false,
+                     const bool interrupted = false)
         : controller(service, io, session(second)), removal(controller, service, [this](const QString& path) {
               worker = QThread::currentThreadId();
               if (on_trash)
@@ -127,6 +185,20 @@ struct Harness final {
                  .state = DownloadJobState::Failed,
                  .error = DownloadFailure::Network},
                 {.job_id = ids[3], .title = "Fourth", .state = DownloadJobState::Cancelled}}};
+        if (interrupted) {
+            history.receipts.push_back({.request_id = request('5').request_id,
+                                        .fingerprint = std::string(64, 'a'),
+                                        .job_ids = {"stop-1", "stop-2"},
+                                        .retained_request_bytes = 128});
+            history.jobs.push_back({.job_id = "stop-1",
+                                    .title = "Stopped",
+                                    .state = DownloadJobState::Interrupted,
+                                    .error = DownloadFailure::Unavailable});
+            history.jobs.push_back({.job_id = "stop-2",
+                                    .title = "Planned",
+                                    .state = DownloadJobState::Interrupted,
+                                    .error = DownloadFailure::Unavailable});
+        }
         for (std::size_t index = 0; full && index < download_checkpoint_max_archived_receipts; ++index)
             history.archived_receipts.push_back(
                 {.request_id = u"11111111-89ab-4cde-8fab-%1"_s.arg(index, 12, 10, QLatin1Char{'0'}).toStdString(),
@@ -142,6 +214,10 @@ struct Harness final {
             .operation = DownloadCheckpointOperation::Load,
             .load = {.checkpoint = std::move(history), .status = DownloadCheckpointLoadStatus::Loaded}};
         controller.tick(0);
+        removal.setRelease({.review = &review,
+                            .next_id = [this] { return ++operation; },
+                            .allowed = [this] { return release_allowed; },
+                            .failed = [this] { ++worker_failures; }});
     }
     static SessionLoadResult session(const std::filesystem::path& second) {
         return {.snapshot = {.download_import_receipts = {{.job_id = "old-1", .source_path = song("first.mp3")},
@@ -171,6 +247,110 @@ class DownloadRemovalTests final : public QObject {
     Q_OBJECT
 
   private slots:
+    void anInterruptedDownloadClosesItsRecoveryBeforeLeaving() {
+        Harness h{song("second.mp3"), false, true};
+        QCOMPARE(h.rows().size(), 6);
+        QVERIFY(h.removal.start({u"stop-1"_s, u"old-3"_s}, false, {}));
+        QVERIFY(h.removal.busy());
+        // Only the interrupted one goes to the worker, and the history waits for it.
+        QCOMPARE(h.review.calls.size(), std::size_t{1});
+        QCOMPARE(h.review.calls[0].first, std::string{"stop-1"});
+        QCOMPARE(h.review.calls[0].second, DownloadRecoveryReviewAction::DiscardPartials);
+        QVERIFY(h.step().isEmpty());
+        QVERIFY(h.io.saves.empty());
+        QCOMPARE(h.rows().size(), 6);
+        h.review.ready = true;
+        h.step();
+        QCOMPARE(h.review.calls.size(), std::size_t{1});
+        QCOMPARE(h.io.saves.size(), std::size_t{1});
+        h.io.saved();
+        h.step();
+        QVERIFY(!h.removal.busy());
+        QCOMPARE(h.rows(), (QStringList{u"old-1"_s, u"old-2"_s, u"old-4"_s, u"stop-2"_s}));
+        QCOMPARE(h.removal.text(), u"2 downloads removidos da lista."_s);
+        QVERIFY(!h.removal.problem());
+    }
+
+    void aDownloadThatNeverHadFilesHasItsRecordClosedInstead() {
+        Harness h{song("second.mp3"), false, true};
+        h.review.outcomes = {DownloadRecoveryReviewOutcome::Unverified, DownloadRecoveryReviewOutcome::Discarded};
+        QVERIFY(h.removal.start({u"stop-2"_s}, false, {}));
+        h.review.ready = true;
+        h.step();
+        QCOMPARE(h.review.calls.size(), std::size_t{2});
+        QCOMPARE(h.review.calls[1].first, std::string{"stop-2"});
+        QCOMPARE(h.review.calls[1].second, DownloadRecoveryReviewAction::ConfirmPlannedWithoutFiles);
+        QVERIFY(h.io.saves.empty());
+        h.review.ready = true;
+        h.step();
+        h.io.saved();
+        h.step();
+        QVERIFY(!h.rows().contains(u"stop-2"_s));
+        QCOMPARE(h.removal.text(), u"1 download removido da lista."_s);
+    }
+
+    void aDownloadWithoutAnyRecordLeavesOnlyTheList() {
+        Harness h{song("second.mp3"), false, true};
+        // Nothing to discard and nothing planned: no file is touched, and the row goes.
+        h.review.outcomes = {DownloadRecoveryReviewOutcome::Unverified, DownloadRecoveryReviewOutcome::Unverified};
+        QVERIFY(h.removal.start({u"stop-1"_s, u"stop-2"_s}, false, {}));
+        for (int round = 0; round < 2; ++round) {
+            h.review.ready = true;
+            h.step();
+        }
+        QCOMPARE(h.review.calls.size(), std::size_t{3});
+        QCOMPARE(h.review.calls[2].first, std::string{"stop-2"});
+        QCOMPARE(h.review.calls[2].second, DownloadRecoveryReviewAction::DiscardPartials);
+        h.review.ready = true;
+        h.step();
+        h.io.saved();
+        h.step();
+        QVERIFY(!h.rows().contains(u"stop-1"_s));
+        QVERIFY(!h.rows().contains(u"stop-2"_s));
+    }
+
+    void aRecoveryThatCannotBeClosedStillLetsTheRowGo() {
+        // Not allowed now, a busy worker, a worker that throws, and a conflict it found.
+        for (int which = 0; which < 4; ++which) {
+            Harness h{song("second.mp3"), false, true};
+            if (which == 0)
+                h.release_allowed = false;
+            else if (which == 1)
+                h.review.command = DownloadRecoveryReviewCommand::Busy;
+            else if (which == 2)
+                h.review.throw_start = true;
+            else
+                h.review.outcomes = {DownloadRecoveryReviewOutcome::Conflict};
+            QVERIFY(h.removal.start({u"stop-1"_s}, false, {}));
+            if (which == 3) {
+                h.review.ready = true;
+                h.step();
+            }
+            QCOMPARE(h.io.saves.size(), std::size_t{1});
+            h.io.saved();
+            h.step();
+            QVERIFY2(!h.rows().contains(u"stop-1"_s), qPrintable(QString::number(which)));
+            // A worker that throws may still hold the operation: the page is told.
+            QCOMPARE(h.worker_failures, which == 2 ? 1 : 0);
+            QCOMPARE(h.review.calls.size(), which == 0 || which == 2 ? std::size_t{0} : std::size_t{1});
+        }
+    }
+
+    void aWorkerThatFailsToAnswerStillLetsTheRowGo() {
+        Harness h{song("second.mp3"), false, true};
+        QVERIFY(h.removal.start({u"stop-1"_s, u"stop-2"_s}, false, {}));
+        h.review.throw_poll = true;
+        h.step();
+        // The other one is not handed to a worker that failed.
+        QCOMPARE(h.review.calls.size(), std::size_t{1});
+        QCOMPARE(h.worker_failures, 1);
+        QCOMPARE(h.io.saves.size(), std::size_t{1});
+        h.io.saved();
+        h.step();
+        QVERIFY(!h.rows().contains(u"stop-1"_s));
+        QVERIFY(!h.rows().contains(u"stop-2"_s));
+    }
+
     void takesDownloadsOffTheListAndLeavesTheirFiles() {
         Harness h;
         QCOMPARE(h.rows().size(), 4);

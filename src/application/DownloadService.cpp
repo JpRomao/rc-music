@@ -342,11 +342,11 @@ struct DownloadService::Impl {
         });
     }
 
-    // A settled item never changes again, so a removal staged earlier still
-    // applies after the remaining downloads have moved on.
+    // A settled or interrupted item never changes on its own, so a removal
+    // staged earlier still applies after the remaining downloads have moved on.
     static bool removable(const Job& job) {
-        return settled(job.view.state) && !job.awaiting_confirmation &&
-               job.recovered_import != DownloadImportState::Pending;
+        return (settled(job.view.state) || job.view.state == DownloadJobState::Interrupted) &&
+               !job.awaiting_confirmation && job.recovered_import != DownloadImportState::Pending;
     }
 
     static DownloadArchivedRequest archivedRequest(const Receipt& receipt) {

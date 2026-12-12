@@ -1340,9 +1340,30 @@ TEST_CASE("A removal is refused whole when any item still has work or recovery",
     REQUIRE(service.canRemove(ids[0]));
 
     RecoveryHarness recovered;
-    REQUIRE_FALSE(recovered.service.canRemove("old-1"));
     REQUIRE(recovered.service.settleRecoveredDiscard("old-1"));
     REQUIRE(recovered.service.canRemove("old-1"));
+}
+
+TEST_CASE("An interrupted download can leave the list without settling its recovery first", "[download][removal]") {
+    RecoveryHarness h({}, interruptedCheckpoint(true));
+    REQUIRE(h.service.canRemove("old-1"));
+    REQUIRE(h.service.canRemoveAll(std::vector<std::string>{"old-1"}));
+    const auto staged = h.service.stageRemoval(std::vector<std::string>{"old-1"});
+    REQUIRE(staged);
+    REQUIRE(staged->jobs.empty());
+    REQUIRE(staged->archived_receipts.size() == 1);
+    REQUIRE(h.service.confirmRemoval());
+    REQUIRE(h.service.snapshot().empty());
+    REQUIRE(h.service.recoveryReport().items.empty());
+    REQUIRE(h.service.capacity().jobs == 0);
+}
+
+TEST_CASE("An interrupted download keeps its row while its recovered import is still pending", "[download][removal]") {
+    RecoveryHarness h({}, interruptedCheckpoint(true));
+    h.importer.begin_state = DownloadImportState::Pending;
+    REQUIRE(h.service.beginRecoveredImport("old-1", finalPath()));
+    REQUIRE_FALSE(h.service.canRemove("old-1"));
+    REQUIRE_FALSE(h.service.stageRemoval(std::vector<std::string>{"old-1"}));
 }
 
 TEST_CASE("Removed items give up their import receipts like archived ones", "[download][removal]") {

@@ -351,7 +351,7 @@ O Red confirmou a ausência do contrato de arquivamento e dos controles do paine
 
 ### Remover itens da lista
 
-Cada download encerrado também pode sair sozinho do histórico, mesmo com outros em andamento. O recibo do pedido guarda em `removed_job_ids` os itens retirados enquanto sobrarem outros; quando o último sai, o pedido vira recibo arquivado. Os IDs originais continuam no recibo, e um reenvio do mesmo pedido recebe a mesma resposta. Ficam de fora itens na fila, em andamento, interrompidos, com falha ao entrar na fila ou com importação pendente.
+Cada download encerrado também pode sair sozinho do histórico, mesmo com outros em andamento. O recibo do pedido guarda em `removed_job_ids` os itens retirados enquanto sobrarem outros; quando o último sai, o pedido vira recibo arquivado. Os IDs originais continuam no recibo, e um reenvio do mesmo pedido recebe a mesma resposta. Ficam de fora itens na fila, em andamento, com falha ao entrar na fila ou com importação pendente, inclusive a importação recuperada de um item interrompido. Um item interrompido pode sair: antes de salvar, a remoção pede ao worker de recuperação `DiscardPartials` e, se a resposta for `Unverified`, `ConfirmPlannedWithoutFiles`, sob as mesmas condições da revisão do painel. Qualquer outra resposta, uma recusa ou um worker ausente deixam os arquivos como estão, e o item sai da lista mesmo assim.
 
 O item só sai da lista depois que o histórico sem ele é salvo. Se o salvamento falhar, a lista continua como estava e o próximo salvamento grava o estado atual. Enquanto o histórico é salvo, os outros downloads continuam; um pedido novo recebe `Busy`.
 

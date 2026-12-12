@@ -178,7 +178,7 @@ Até três downloads rodam ao mesmo tempo; os demais ficam aguardando e começam
 
 Na página **Atividade**, os filtros **Todos**, **Com erro**, **Concluídos**, **Aguardando** e **Baixando** mostram só os downloads daquele estado. Com o teclado, o grupo de filtros é uma parada do Tab, e as setas para a esquerda e a direita trocam de filtro. Downloads cancelados aparecem só em **Todos**. Ao lado dos filtros, **Arquivar encerrados** tira da lista os downloads encerrados depois de uma confirmação. Os MP3, as letras salvas e a fila continuam como estão.
 
-Para tirar da lista só alguns downloads, use **Selecionar**: cada cartão ganha uma caixa, e a barra mostra quantos estão marcados. **Selecionar tudo** marca os que o filtro mostra; **Remover…** pergunta antes de agir. Para um download só, use **Remover da lista…** no ⋯ do cartão ou a tecla **Delete**. Um download em andamento precisa ser cancelado antes.
+Para tirar da lista só alguns downloads, use **Selecionar**: cada cartão ganha uma caixa, e a barra mostra quantos estão marcados. **Selecionar tudo** marca os que o filtro mostra; **Remover…** pergunta antes de agir. Para um download só, use **Remover da lista…** no ⋯ do cartão ou a tecla **Delete**. Um download em andamento precisa ser cancelado antes. Um download interrompido (o app fechou no meio) também pode sair: antes, o RC Music apaga os arquivos temporários que ele mesmo criou para esse download e encerra o registro dele. Um MP3 pronto nunca é apagado e continua onde está. Se a limpeza não puder ser feita, o item sai da lista do mesmo jeito, sem mexer em arquivo nenhum.
 
 A pergunta tem a opção **Apagar também os arquivos MP3**, que começa desmarcada:
 

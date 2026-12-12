@@ -77,7 +77,6 @@ QtObject {
     readonly property string removeRestoreAdvice: qsTr("Se restaurar da Lixeira, adicione de novo ao RC Music.")
     // Why a download cannot leave the list yet.
     readonly property string removeAfterCancel: qsTr("Cancele antes de remover")
-    readonly property string removeAfterRecovery: qsTr("Encerre a recuperação antes de remover")
     readonly property string removeAfterQueue: qsTr("Adicione à fila antes de remover")
     readonly property string removeAfterFinish: qsTr("Espere terminar para remover")
     property NavigationText navigation: NavigationText {}
