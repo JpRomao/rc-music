@@ -23,6 +23,8 @@ const Path cover = "/music/Farol.flac";
 #endif
 const QString song_text = QString::fromStdString(song.generic_string());
 const QString job = QStringLiteral("job-1");
+const QString other_text = QStringLiteral("C:/Music/Sol - Lia.mp3");
+const Path other = "C:/Music/Sol - Lia.mp3";
 
 // The files of the test, held in memory.
 struct Files final : MetadataExtractor {
@@ -82,6 +84,14 @@ struct Harness final {
     QStringList save(const QStringList& values) {
         return binding->save(values[0], values[1], values[2], values[3], values[4]);
     }
+    // Two songs by the same artist on different albums, both from 1999.
+    void openBoth(const QStringList& jobs = {}) {
+        files->tags[other.generic_string()] = {.title = "Sol", .artist = "Lia", .album = "Verão", .year = 1999};
+        QSignalSpy many(binding.get(), &SongEditBinding::openedMany);
+        binding->editMany({song_text, other_text}, jobs);
+        QTRY_COMPARE(many.size(), 1);
+    }
+    QStringList many() const { return {binding->manyArtist(), binding->manyAlbum(), binding->manyYear()}; }
 };
 } // namespace
 
@@ -253,6 +263,87 @@ class SongEditBindingTests final : public QObject {
         h.binding->editDownload(job);
         QCOMPARE(h.opened->size(), 0);
         QVERIFY(!h.binding->problem().isEmpty());
+    }
+    void editManyShowsWhatIsCommonAndWhatVaries() {
+        Harness h;
+        h.openBoth();
+        QCOMPARE(h.binding->manyCount(), 2);
+        QCOMPARE(h.binding->manySkipped(), 0);
+        QCOMPARE(h.many(), (QStringList{"Lia", "", "1999"}));
+        QVERIFY(!h.binding->artistVaries());
+        QVERIFY(h.binding->albumVaries());
+        QVERIFY(!h.binding->yearVaries());
+    }
+    void saveManyChangesOnlyTheTouchedField() {
+        Harness h;
+        h.openBoth();
+        QCOMPARE(h.binding->saveMany({{"artist", "Lia e Banda"}}), QStringList{});
+        QTRY_COMPARE(h.files->written().size(), std::size_t{2});
+        const SongEdit expected{.artist = "Lia e Banda"};
+        QCOMPARE(h.files->written(), (Writes{{song, expected}, {other, expected}}));
+        QCOMPARE(h.files->tags[song.generic_string()].album, std::optional<std::string>{"Costa"});
+        QCOMPARE(h.files->tags[other.generic_string()].album, std::optional<std::string>{"Verão"});
+        // Saving again without opening again does nothing.
+        QCOMPARE(h.binding->saveMany({{"artist", "Outro"}}), QStringList{});
+        QTest::qWait(50);
+        QCOMPARE(h.files->written().size(), std::size_t{2});
+    }
+    void aFieldAlreadyEqualInASongLeavesThatSongAlone() {
+        Harness h;
+        h.openBoth();
+        QCOMPARE(h.binding->saveMany({{"album", "Costa"}}), QStringList{});
+        QTRY_COMPARE(h.files->written(), (Writes{{other, {.album = "Costa"}}}));
+    }
+    void anEmptiedFieldClearsItInAll() {
+        Harness h;
+        h.openBoth();
+        QCOMPARE(h.binding->saveMany({{"album", ""}, {"year", " "}}), QStringList{});
+        const SongEdit expected{.album = "", .year = 0};
+        QTRY_COMPARE(h.files->written(), (Writes{{song, expected}, {other, expected}}));
+    }
+    void aFileThatIsNotMp3IsLeftAsItWas() {
+        Harness h;
+        QSignalSpy many(h.binding.get(), &SongEditBinding::openedMany);
+        h.binding->editMany({song_text, QString::fromStdString(cover.generic_string())}, {});
+        QTRY_COMPARE(many.size(), 1);
+        QCOMPARE(h.binding->manyCount(), 1);
+        QCOMPARE(h.binding->manySkipped(), 1);
+        QCOMPARE(h.binding->saveMany({{"artist", "Ana"}}), QStringList{});
+        QTRY_COMPARE(h.files->written(), (Writes{{song, {.artist = "Ana"}}}));
+    }
+    void anUnreadableFileIsLeftAsItWas() {
+        Harness h;
+        QSignalSpy many(h.binding.get(), &SongEditBinding::openedMany);
+        h.binding->editMany({song_text, QStringLiteral("C:/Music/Sumiu.mp3")}, {});
+        QTRY_COMPARE(many.size(), 1);
+        QCOMPARE(h.binding->manyCount(), 1);
+        QCOMPARE(h.binding->manySkipped(), 1);
+    }
+    void aDownloadStillComingKeepsTheEditForItsFile() {
+        Harness h;
+        h.downloads = {{.job_id = job.toStdString(), .title = "Mar (clipe)", .artist = "Lia"},
+                       {.job_id = "job-2", .title = "Sol", .mp3 = other, .confirmed = true}};
+        h.files->tags[other.generic_string()] = {.title = "Sol", .artist = "Lia", .album = "Verão"};
+        QSignalSpy many(h.binding.get(), &SongEditBinding::openedMany);
+        h.binding->editMany({}, {job, QStringLiteral("job-2"), QStringLiteral("sumiu")});
+        QTRY_COMPARE(many.size(), 1);
+        QCOMPARE(h.binding->manyCount(), 2);
+        QCOMPARE(h.many(), (QStringList{"Lia", "", ""}));
+        QVERIFY(h.binding->albumVaries());
+        QCOMPARE(h.binding->saveMany({{"artist", "Ana"}}), QStringList{});
+        QCOMPARE(h.edits->downloadEdit(job), (SongEdit{.artist = "Ana"}));
+        QTRY_COMPARE(h.files->written(), (Writes{{other, {.artist = "Ana"}}}));
+    }
+    void anInvalidFieldIsRefusedForAll() {
+        Harness h;
+        h.openBoth();
+        QCOMPARE(h.binding->saveMany({{"artist", "Ana"}, {"year", "0"}}), QStringList{"year"});
+        QCOMPARE(h.binding->saveMany({{"album", QString(257, u'ç')}}), QStringList{"album"});
+        QTest::qWait(50);
+        QCOMPARE(h.files->written(), Writes{});
+        // The form is still open: corrected, it saves.
+        QCOMPARE(h.binding->saveMany({{"year", "2001"}}), QStringList{});
+        QTRY_COMPARE(h.files->written().size(), std::size_t{2});
     }
     void theQueueSaysWhichFileARowIs() {
         Harness h;

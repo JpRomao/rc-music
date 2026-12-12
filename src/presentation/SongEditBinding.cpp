@@ -81,11 +81,38 @@ SongEditBinding::SongEditBinding(SongEdits& edits, QObject* parent)
         report(tr("Não foi possível mudar as informações de “%1”. O arquivo pode estar protegido contra gravação.")
                    .arg(pathText(pathOf(path).stem())));
     });
+    connect(&reading_many_, &QFutureWatcher<std::vector<std::optional<MetadataTags>>>::finished, this, [this] {
+        if (!abandoned_many_)
+            return;
+        abandoned_many_.reset();
+        const auto read = reading_many_.result();
+        auto songs = std::exchange(many_, {});
+        std::vector<ManySong> opened;
+        int skipped = many_skipped_;
+        for (std::size_t index = 0; index < songs.size(); ++index) {
+            auto& song = songs[index];
+            if (!song.job_id.isEmpty()) {
+                opened.push_back(std::move(song));
+            } else if (index < read.size() && read[index]) {
+                const auto& tags = *read[index];
+                song.form = {textOf(tags.title), textOf(tags.artist), textOf(tags.album), textOf(tags.year),
+                             textOf(tags.track_number)};
+                opened.push_back(std::move(song));
+            } else {
+                ++skipped;
+            }
+        }
+        openMany(std::move(opened), skipped);
+    });
     // A download edited after its file arrived.
     connect(&edits_, &SongEdits::downloadsChanged, this, [this] { refreshDownloads(); });
 }
 
-SongEditBinding::~SongEditBinding() { abandonReading(); }
+SongEditBinding::~SongEditBinding() {
+    abandonReading();
+    if (abandoned_many_)
+        abandoned_many_->store(true);
+}
 
 void SongEditBinding::setDownloads(Downloads downloads) { downloads_ = std::move(downloads); }
 
@@ -199,6 +226,128 @@ QStringList SongEditBinding::save(const QString& title, const QString& artist, c
             if (!song.mp3.empty() && SongEdits::sameSong(song.mp3, path))
                 static_cast<void>(edits_.editDownload(QString::fromStdString(song.job_id), edit, true));
     }
+    return {};
+}
+
+void SongEditBinding::editMany(const QStringList& files, const QStringList& job_ids) {
+    if (abandoned_many_)
+        abandoned_many_->store(true);
+    abandoned_many_.reset();
+    std::vector<ManySong> songs;
+    int skipped = 0;
+    const auto add_file = [&](const Path& path) {
+        if (!isMp3(path)) {
+            ++skipped;
+            return;
+        }
+        if (std::ranges::none_of(songs, [&](const ManySong& song) { return SongEdits::sameSong(song.path, path); }))
+            songs.push_back({.path = path});
+    };
+    for (const auto& file : files)
+        add_file(pathOf(file));
+    const auto list = downloads();
+    for (const auto& job_id : job_ids) {
+        const auto song = std::ranges::find(list, job_id.toStdString(), &DownloadSong::job_id);
+        if (song == list.end())
+            continue;
+        if (song->confirmed) {
+            add_file(song->mp3);
+            continue;
+        }
+        MetadataTags tags{.title = song->title, .artist = song->artist};
+        edits_.downloadEdit(job_id).applyTo(tags);
+        songs.push_back({.job_id = job_id,
+                         .form = {textOf(tags.title), textOf(tags.artist), textOf(tags.album), textOf(tags.year),
+                                  textOf(tags.track_number)}});
+    }
+    std::vector<Path> paths;
+    for (const auto& song : songs)
+        paths.push_back(song.path);
+    many_ = std::move(songs);
+    many_skipped_ = skipped;
+    abandoned_many_ = std::make_shared<std::atomic_bool>(false);
+    reading_many_.setFuture(QtConcurrent::run([reader = reader_, abandoned = abandoned_many_, paths] {
+        std::vector<std::optional<MetadataTags>> read;
+        for (const auto& path : paths) {
+            if (path.empty() || abandoned->load()) {
+                read.emplace_back();
+                continue;
+            }
+            const auto result = reader->read(path, [abandoned] { return abandoned->load(); });
+            const auto* const track = std::get_if<TrackMetadata>(&result);
+            read.push_back(track ? std::optional{track->tags} : std::nullopt);
+        }
+        return read;
+    }));
+}
+
+void SongEditBinding::openMany(std::vector<ManySong> songs, const int skipped) {
+    many_ = std::move(songs);
+    many_skipped_ = skipped;
+    const auto common = [&](QString Form::* field, bool& varies) {
+        varies = false;
+        if (many_.empty())
+            return QString{};
+        const auto& first = many_.front().form.*field;
+        varies = std::ranges::any_of(many_, [&](const ManySong& song) { return song.form.*field != first; });
+        return varies ? QString{} : first;
+    };
+    many_form_ = {};
+    many_form_.artist = common(&Form::artist, artist_varies_);
+    many_form_.album = common(&Form::album, album_varies_);
+    many_form_.year = common(&Form::year, year_varies_);
+    emit openedMany();
+}
+
+QStringList SongEditBinding::saveMany(const QVariantMap& fields) {
+    if (abandoned_many_ || many_.empty())
+        return {};
+    const auto typed = [&](const char* name) {
+        const auto found = fields.constFind(QLatin1StringView{name});
+        return found == fields.cend() ? std::optional<QString>{} : std::optional{found->toString()};
+    };
+    const auto artist = typed("artist");
+    const auto album = typed("album");
+    const auto year = typed("year");
+    // Checked once against nothing, so a value is refused the same way for every song.
+    QStringList invalid;
+    SongEdit probe;
+    if (artist && !change(QString{}, *artist, probe.artist))
+        invalid.push_back(QStringLiteral("artist"));
+    if (album && !change(QString{}, *album, probe.album))
+        invalid.push_back(QStringLiteral("album"));
+    if (year && !change(QString{}, *year, probe.year))
+        invalid.push_back(QStringLiteral("year"));
+    if (!invalid.isEmpty())
+        return invalid;
+    const auto songs = std::exchange(many_, {});
+    bool failed = false;
+    const auto list = downloads();
+    for (const auto& song : songs) {
+        SongEdit edit;
+        if (artist)
+            static_cast<void>(change(song.form.artist, *artist, edit.artist));
+        if (album)
+            static_cast<void>(change(song.form.album, *album, edit.album));
+        if (year)
+            static_cast<void>(change(song.form.year, *year, edit.year));
+        if (edit.empty())
+            continue;
+        if (!song.job_id.isEmpty()) {
+            failed = !edits_.editDownload(song.job_id, edit) || failed;
+            continue;
+        }
+        if (!edits_.editSong(song.path, edit)) {
+            failed = true;
+            continue;
+        }
+        // The download it came from shows the same in the list.
+        for (const auto& download : list)
+            if (!download.mp3.empty() && SongEdits::sameSong(download.mp3, song.path))
+                static_cast<void>(edits_.editDownload(QString::fromStdString(download.job_id), edit, true));
+    }
+    if (failed)
+        report(tr("Algumas músicas não puderam ser guardadas. Tente de novo mais tarde."));
     return {};
 }
 
