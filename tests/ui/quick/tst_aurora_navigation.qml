@@ -741,7 +741,7 @@ TestCase {
                 button: "library",
                 page: "library-panel",
                 // The filter, the view choice and the list, which is one stop: the focus rests on its current row.
-                stops: ["library-filter", "library-view-0", "library-list"]
+                stops: ["library-filter", "library-select", "library-view-0", "library-list"]
             },
             {
                 tag: "library-empty",
