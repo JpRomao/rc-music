@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import MusicPlayer.M0
 
-// "Adicionar à playlist" for several tracks at once: the saved playlists and, where the tracks are already files,
+// The playlists several tracks can go to at once: the saved playlists and, where the tracks are already files,
 // a new one.
 AuroraMenu {
     id: root
@@ -12,7 +12,7 @@ AuroraMenu {
     property string controlId
     // Saved playlists, each with `id` and `name`.
     property var playlists: []
-    // Whether "Nova playlist…" is offered, and whether a playlist can be created now.
+    // Whether the new playlist item is offered, and whether a playlist can be created now.
     property bool newShown: true
     property bool playlistsEditable: false
 
