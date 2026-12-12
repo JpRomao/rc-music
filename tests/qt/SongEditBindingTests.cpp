@@ -319,6 +319,15 @@ class SongEditBindingTests final : public QObject {
         QCOMPARE(h.binding->manyCount(), 1);
         QCOMPARE(h.binding->manySkipped(), 1);
     }
+    void nothingLeftToEditTellsWhyAndOpensNothing() {
+        Harness h;
+        QSignalSpy many(h.binding.get(), &SongEditBinding::openedMany);
+        h.binding->editMany({QString::fromStdString(cover.generic_string()), QStringLiteral("C:/Music/Sumiu.mp3")}, {});
+        QTRY_COMPARE(h.binding->problem(),
+                     QStringLiteral("Nenhuma das músicas escolhidas pode ter as informações editadas. Só arquivos MP3 "
+                                    "encontrados no computador podem."));
+        QCOMPARE(many.size(), 0);
+    }
     void aDownloadStillComingKeepsTheEditForItsFile() {
         Harness h;
         h.downloads = {{.job_id = job.toStdString(), .title = "Mar (clipe)", .artist = "Lia"},

@@ -92,6 +92,8 @@ Abra **Detalhes da faixa** para ver nome, caminho, tamanho, data de modificaçã
 
 Para corrigir o nome, o artista, o álbum, o ano ou o número da faixa, escolha **Editar informações…** no menu ⋯ (ou no botão direito) de uma música da biblioteca, da fila, de uma playlist ou da **Atividade**, ou no cartão **Faixa** dos detalhes. Escreva e use **Salvar** ou `Enter`; `Esc` e **Cancelar** deixam tudo como estava. Um campo apagado fica sem informação. O nome do arquivo não muda.
 
+Para mudar várias músicas de uma vez, selecione-as na biblioteca e use **Editar informações…** na barra da seleção. O formulário **Editar N músicas** tem só **Artista**, **Álbum** e **Ano**: o nome e o arquivo de cada música não mudam. Um campo começa com o valor que todas têm em comum; quando elas diferem, ele começa vazio e mostra **Vários**. **Salvar** muda só os campos que você alterou, e um campo apagado fica sem informação em todas. Músicas que não são MP3 ou cujo arquivo sumiu ficam como estavam, e o formulário diz quantas são; se nenhuma puder ser editada, o formulário não abre e um aviso explica o motivo.
+
 - **Música já baixada ou no computador:** a mudança é gravada no próprio MP3 e aparece também em outros players. O RC Music grava e confere uma cópia antes de trocar o arquivo.
 - **Música baixando:** o download segue, e a mudança vale quando o MP3 fica pronto, mesmo que o RC Music seja fechado antes.
 - **Música tocando:** o nome novo aparece na hora, e o arquivo é gravado quando a música sai do player. Durante o **Ouvir junto**, as gravações esperam a sala acabar.

@@ -61,7 +61,7 @@ ApplicationWindow {
     readonly property var windowNotice: inlinePages ? auroraWindowNoticeLoader.item : legacyWindowNoticeLoader.item
     readonly property bool windowNoticeVisible: windowNotice !== null && windowNotice.visible
     // The dialog is made the first time it opens.
-    readonly property bool songEditOpen: songEditLoader.item !== null && songEditLoader.item.visible
+    readonly property bool songEditOpen: (songEditLoader.item !== null && songEditLoader.item.visible) || (songEditManyLoader.item !== null && songEditManyLoader.item.visible)
     // Closing the details gives the focus back only when nothing else holds the window.
     readonly property bool trackDetailsFocusRestoreAllowed: active && !presenter.exiting && !songEditOpen && !downloadsPanel.visible && !preferencesPanel.visible && !preferencePersistenceNotice.replacementConfirmationOpen && !windowNoticeVisible && !queuePanel.clearConfirmationOpen
     readonly property string currentPage: preferencesPanel.visible ? "preferences" : (libraryPanel.visible ? "library" : (searchPanel.visible ? "search" : (roomPanel.visible ? "room" : (playlistsPanel.visible ? "playlists" : (downloadsPanel.visible ? "downloads" : (queuePageActive ? "queue" : "home"))))))
@@ -1175,8 +1175,22 @@ ApplicationWindow {
             songEdit: window.songEdit
         }
     }
+    Loader {
+        id: songEditManyLoader
+        active: false
+        sourceComponent: SongEditManyDialog {
+            contract: window.uiContract
+            songEdit: window.songEdit
+        }
+    }
     Connections {
         target: window.songEdit
+        function onOpenedMany() {
+            if (window.presenter.exiting)
+                return;
+            songEditManyLoader.active = true;
+            songEditManyLoader.item.openForm();
+        }
         function onOpened() {
             if (window.presenter.exiting)
                 return;

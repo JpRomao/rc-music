@@ -28,7 +28,21 @@ TestCase {
         property var refuse: []
         // The files of the queue by the ID of their rows.
         property var queued: ({})
+        // What editMany() found in common.
+        property int manyCount: 3
+        property int manySkipped: 0
+        property string manyArtist: "Lia"
+        property string manyAlbum: ""
+        property string manyYear: "1999"
+        property bool artistVaries: false
+        property bool albumVaries: true
+        property bool yearVaries: false
         signal opened
+        signal openedMany
+        function saveMany(fields) {
+            calls = calls.concat(["many:" + JSON.stringify(fields)]);
+            return refuse;
+        }
         function canEdit(path) {
             return path.toLowerCase().endsWith(".mp3");
         }
@@ -74,6 +88,8 @@ TestCase {
         fake.queued = ({});
         fake.problem = "";
         fake.album = "";
+        fake.manyCount = 3;
+        fake.manySkipped = 0;
         shell = createTemporaryObject(shellComponent, null);
         verify(shell);
         shell.width = 720;
@@ -105,6 +121,107 @@ TestCase {
         tryCompare(dialog(), "opened", true);
     }
 
+    function manyDialog() {
+        return findChild(shell, "song-edit-many");
+    }
+    function manyField(name) {
+        const found = findChild(manyDialog().contentItem, "song-edit-many-" + name);
+        verify(found, name);
+        return found;
+    }
+    function openManyDialog() {
+        fake.openedMany();
+        verify(manyDialog(), "the dialog is made when it is needed");
+        tryCompare(manyDialog(), "opened", true);
+    }
+
+    function test_manyOpensWithCommonValuesAndVariesHint() {
+        verify(!manyDialog());
+        const before = shell.activeFocusItem;
+        openManyDialog();
+        compare(manyDialog().title, "Editar 3 músicas");
+        compare(findChild(manyDialog().contentItem, "song-edit-many-advice").text, "O nome e o arquivo de cada música não mudam.");
+        compare(["artist", "album", "year"].map(name => manyField(name).text), ["Lia", "", "1999"]);
+        compare(["artist", "album", "year"].map(name => manyField(name).Accessible.name), ["Artista", "Álbum", "Ano"]);
+        compare(manyField("album").placeholderText, "Vários", "the songs differ there");
+        compare(manyField("artist").placeholderText, "");
+        verify(!findChild(manyDialog().contentItem, "song-edit-many-skipped").visible);
+        verify(!findChild(manyDialog().contentItem, "song-edit-title"), "the name is not edited for all");
+        tryCompare(manyField("artist"), "activeFocus", true);
+        verify(!shell.windowShortcutsEnabled, "the keys belong to the form");
+        mouseClick(findChild(manyDialog().contentItem, "song-edit-many-cancel"));
+        tryCompare(manyDialog(), "visible", false);
+        compare(fake.calls, []);
+        tryCompare(shell, "activeFocusItem", before);
+        fake.manyCount = 1;
+        openManyDialog();
+        compare(manyDialog().title, "Editar 1 música");
+    }
+    function test_manySavesOnlyTouchedFields() {
+        openManyDialog();
+        manyField("album").text = "Costa";
+        // Typed and put back: untouched.
+        manyField("year").text = "2000";
+        manyField("year").text = "1999";
+        mouseClick(findChild(manyDialog().contentItem, "song-edit-many-save"));
+        compare(fake.calls, ['many:{"album":"Costa"}']);
+        tryCompare(manyDialog(), "visible", false);
+        // An emptied field clears it in all; Enter saves from any field.
+        fake.calls = [];
+        openManyDialog();
+        compare(manyField("album").text, "", "the next time starts from the songs again");
+        manyField("artist").text = "";
+        manyField("artist").forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        compare(fake.calls, ['many:{"artist":""}']);
+        tryCompare(manyDialog(), "visible", false);
+        // Nothing touched: nothing is saved.
+        fake.calls = [];
+        openManyDialog();
+        mouseClick(findChild(manyDialog().contentItem, "song-edit-many-save"));
+        compare(fake.calls, []);
+        tryCompare(manyDialog(), "visible", false);
+    }
+    function test_manyShowsFieldErrors() {
+        openManyDialog();
+        fake.refuse = ["year"];
+        manyField("year").text = "abc";
+        mouseClick(findChild(manyDialog().contentItem, "song-edit-many-save"));
+        compare(fake.calls, ['many:{"year":"abc"}']);
+        verify(manyDialog().visible, "a refused field keeps the form open");
+        const error = name => findChild(manyDialog().contentItem, "song-edit-many-" + name + "-error");
+        compare(["artist", "album", "year"].filter(name => error(name).visible), ["year"]);
+        compare(error("year").text, "Use um número de 1 a 9999.");
+        tryCompare(manyField("year"), "activeFocus", true);
+    }
+    function test_manyEscapeChangesNothing() {
+        openManyDialog();
+        manyField("artist").text = "Ana";
+        keyClick(Qt.Key_Escape);
+        tryCompare(manyDialog(), "visible", false);
+        compare(fake.calls, []);
+    }
+    function test_manyTellsAboutSkipped_data() {
+        return [
+            {
+                tag: "one",
+                skipped: 1,
+                text: "1 música não pode ser editada e fica como estava."
+            },
+            {
+                tag: "many",
+                skipped: 2,
+                text: "2 músicas não podem ser editadas e ficam como estavam."
+            }
+        ];
+    }
+    function test_manyTellsAboutSkipped(data) {
+        fake.manySkipped = data.skipped;
+        openManyDialog();
+        const skipped = findChild(manyDialog().contentItem, "song-edit-many-skipped");
+        verify(skipped.visible);
+        compare(skipped.text, data.text);
+    }
     function test_theFormStartsWithWhatTheSongHas() {
         verify(!dialog());
         verify(shell.windowShortcutsEnabled);

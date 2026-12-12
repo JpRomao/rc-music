@@ -187,6 +187,7 @@ function(rc_music_add_ui target support qml_output)
             TrackPlaylistMenu.qml
             PlaylistNameDialog.qml
             SongEditDialog.qml
+            SongEditManyDialog.qml
             SongEditMenuItem.qml
             SongEditText.qml
             PlaylistMosaic.qml

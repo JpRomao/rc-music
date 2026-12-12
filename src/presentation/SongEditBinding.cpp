@@ -284,6 +284,12 @@ void SongEditBinding::editMany(const QStringList& files, const QStringList& job_
 void SongEditBinding::openMany(std::vector<ManySong> songs, const int skipped) {
     many_ = std::move(songs);
     many_skipped_ = skipped;
+    // A form with no song to change would only be closed again.
+    if (many_.empty()) {
+        report(tr("Nenhuma das músicas escolhidas pode ter as informações editadas. Só arquivos MP3 encontrados no "
+                  "computador podem."));
+        return;
+    }
     const auto common = [&](QString Form::* field, bool& varies) {
         varies = false;
         if (many_.empty())
