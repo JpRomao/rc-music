@@ -153,6 +153,14 @@
             </translation>
         </message>
         <message numerus="yes">
+            <source>%n música foi para a playlist “%1”.</source>
+            <comment>Downloads marcados numa playlist</comment>
+            <translation>
+                <numerusform>%n música foi para a playlist “%1”.</numerusform>
+                <numerusform>%n músicas foram para a playlist “%1”.</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
             <source>Remover %n download da lista?</source>
             <comment>Pergunta antes de remover downloads</comment>
             <translation>

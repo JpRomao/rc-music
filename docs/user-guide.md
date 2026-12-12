@@ -183,6 +183,8 @@ Na página **Atividade**, os filtros **Todos**, **Com erro**, **Concluídos**, *
 
 Para tirar da lista só alguns downloads, use **Selecionar**: cada cartão ganha uma caixa, e a barra mostra quantos estão marcados. **Selecionar tudo** marca os que o filtro mostra; **Remover…** pergunta antes de agir. Para um download só, use **Remover da lista…** no ⋯ do cartão ou a tecla **Delete**. Um download em andamento precisa ser cancelado antes. Um download interrompido (o app fechou no meio) também pode sair: antes, o RC Music apaga os arquivos temporários que ele mesmo criou para esse download e encerra o registro dele. Um MP3 pronto nunca é apagado e continua onde está. Se a limpeza não puder ser feita, o item sai da lista do mesmo jeito, sem mexer em arquivo nenhum.
 
+A seleção também age nas músicas dos downloads: um download que deixa música (pronto, na fila ou baixando) pode ser marcado mesmo que ainda não possa sair da lista. Com músicas marcadas, **Editar informações…** abre o formulário de várias músicas (artista, álbum e ano), e **Adicionar à playlist** põe todas numa playlist que já existe; uma música que ainda está chegando entra na playlist quando o download termina. A linha logo abaixo da barra confirma quantas músicas foram para a playlist. **Remover…** age só nos marcados que podem sair da lista e diz quantos são.
+
 A pergunta tem a opção **Apagar também os arquivos MP3**, que começa desmarcada:
 
 - **Desmarcada:** o download sai da lista, e a música continua no computador, na fila, na biblioteca e nas playlists.

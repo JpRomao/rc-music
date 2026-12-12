@@ -55,6 +55,8 @@ ItemDelegate {
     // The list is choosing the downloads to remove: the whole card is a check mark and its actions wait.
     property bool selecting: false
     property bool marked: false
+    // Whether the selection can mark it: it can leave the list, or it keeps a song to act on.
+    property bool canMark: canRemove
     // Only the current card puts its buttons in the Tab order.
     property bool actionsInTab: false
     // Where Tab goes after the ⋯.
@@ -156,7 +158,7 @@ ItemDelegate {
     readonly property bool selected: contract.highContrast && cursorFocused
     readonly property color primaryInk: selected ? contract.accentTextColor : contract.textPrimaryColor
     // The card works as a checkbox.
-    readonly property bool markable: selecting && canRemove
+    readonly property bool markable: selecting && canMark
     readonly property color checkInk: {
         if (selected)
             return contract.accentTextColor;
@@ -166,7 +168,7 @@ ItemDelegate {
     }
     // Why the download cannot leave the list yet, during the selection.
     readonly property string removalBlock: {
-        if (!selecting || canRemove)
+        if (!selecting || canRemove || canMark)
             return "";
         if (canCancel)
             return labels.removeAfterCancel;
@@ -312,7 +314,7 @@ ItemDelegate {
             Rectangle {
                 objectName: "download-check"
                 anchors.fill: parent
-                visible: root.canRemove
+                visible: root.canMark
                 radius: 6
                 color: root.marked ? root.checkInk : "transparent"
                 border.width: 2

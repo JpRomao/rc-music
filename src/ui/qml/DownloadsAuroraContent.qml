@@ -22,7 +22,7 @@ ColumnLayout {
         Lyrics
     }
 
-    readonly property bool blockingUiOpen: attentionMenu.visible || cardMenu.visible || removalConfirmation.visible || informationDialog.visible || archiveConfirmation.visible || discardConfirmation.visible || importConfirmation.visible || exitConfirmation.visible
+    readonly property bool blockingUiOpen: attentionMenu.visible || cardMenu.visible || selectionPlaylistMenu.visible || removalConfirmation.visible || informationDialog.visible || archiveConfirmation.visible || discardConfirmation.visible || importConfirmation.visible || exitConfirmation.visible
     readonly property var jobsList: jobsListView
     required property var panel
 
@@ -245,7 +245,7 @@ ColumnLayout {
     // The stop right before the list; the bindings read what decides it, so they follow it.
     function lastTopControl() {
         const chosen = filters.visible && filters.currentIndex >= 0 ? filterStop() : null;
-        const stops = [openFolderButton, attentionNotice.primaryButton, attentionNotice.moreShown ? attentionMore() : null, chosen, selectButton, archiveButton, markAllButton, removeMarkedButton, cancelSelectionButton].filter(item => root.usable(item));
+        const stops = [openFolderButton, attentionNotice.primaryButton, attentionNotice.moreShown ? attentionMore() : null, chosen, selectButton, archiveButton, markAllButton, editMarkedButton, playlistMarkedButton, removeMarkedButton, cancelSelectionButton].filter(item => root.usable(item));
         return stops.length > 0 ? stops[stops.length - 1] : root.panel.focusRelayBefore;
     }
     function reclaimFocus() {
@@ -298,6 +298,7 @@ ColumnLayout {
     function beginSelection() {
         if (root.panel.removalAvailable)
             root.panel.downloads.dismissRemovalText();
+        selectionFeedback.text = "";
         root.selection.begin();
         root.moveCursor(Math.max(0, jobsListView.currentIndex));
         (jobsListView.currentItem || jobsListView).forceActiveFocus(Qt.TabFocusReason);
@@ -305,7 +306,9 @@ ColumnLayout {
     function endSelection(): bool {
         if (!root.selection.active)
             return false;
-        const held = [markAllButton, removeMarkedButton, cancelSelectionButton].some(button => button.activeFocus);
+        const held = [markAllButton, editMarkedButton, playlistMarkedButton, removeMarkedButton, cancelSelectionButton].some(button => button.activeFocus);
+        selectionPlaylistMenu.close();
+        selectionFeedback.text = "";
         root.selection.end();
         if (held)
             Qt.callLater(root.focusAfterSelection);
@@ -320,7 +323,7 @@ ColumnLayout {
             root.focusList();
     }
     function toggleMark(card) {
-        if (root.selection.active && card && card.canRemove && root.panel.rowIdentityCurrent(card))
+        if (root.selection.active && card && card.canMark && root.panel.rowIdentityCurrent(card))
             root.selection.toggle(card.jobId);
     }
     // The keys of the removal in the list; false leaves the key to the rest of the page.
@@ -329,7 +332,7 @@ ColumnLayout {
         const plain = event.modifiers === Qt.NoModifier || event.modifiers === Qt.KeypadModifier;
         if (event.key === Qt.Key_Delete && plain) {
             if (root.selection.active)
-                root.panel.requestRemoval(root.selection.marked, card);
+                root.panel.requestRemoval(root.selection.removableMarked, card);
             else if (card && card.canRemove && root.panel.rowActionAllowed(card))
                 root.panel.requestRemoval([card.jobId], card);
             return true;
@@ -411,17 +414,37 @@ ColumnLayout {
     // Not a child of the layout: it draws nothing.
     readonly property DownloadSelection selection: DownloadSelection {
         model: root.panel.filteredJobsModel
+        songsMarkable: root.songActionsAvailable
         // Nothing left to choose.
-        onRemovableChanged: {
-            if (removable.length === 0)
+        onMarkableChanged: {
+            if (markable.length === 0)
                 root.endSelection();
         }
+    }
+    // What the selection can do with the songs of the marked downloads.
+    readonly property bool songEditAvailable: root.panel.songEdit !== null && root.panel.downloads !== null && typeof root.panel.downloads.songJobs === "function"
+    readonly property bool playlistAddAvailable: root.panel.playlists !== null && root.panel.downloads !== null && typeof root.panel.downloads.addToPlaylist === "function" && typeof root.panel.downloads.songJobs === "function"
+    readonly property bool songActionsAvailable: songEditAvailable || playlistAddAvailable
+    function editMarked() {
+        root.panel.songEdit.editMany([], root.panel.downloads.songJobs(root.selection.songMarked));
+    }
+    function addMarkedToPlaylist(playlistId, name) {
+        const jobs = root.panel.downloads.songJobs(root.selection.songMarked);
+        const added = jobs.length > 0 && root.panel.downloads.addToPlaylist(jobs, playlistId) === true;
+        selectionFeedback.problem = !added;
+        selectionFeedback.text = added ? labels.addedToPlaylist(jobs.length, name) : labels.addToPlaylistFailed;
     }
     NavigationText {
         id: navigationLabels
     }
     DownloadText {
         id: labels
+    }
+    LibraryText {
+        id: libraryLabels
+    }
+    SongEditText {
+        id: songEditText
     }
     // A popup of another page that ends its closing gives the focus back to where it was before it
     // opened, even on a page hidden by now; the open page takes it back.
@@ -624,7 +647,7 @@ ColumnLayout {
             kind: AuroraButton.Quiet
             compact: true
             text: labels.select
-            visible: root.panel.removalAvailable && root.selection.removable.length > 0
+            visible: (root.panel.removalAvailable && root.selection.removable.length > 0) || (root.selection.songsMarkable && root.selection.songs.length > 0)
 
             onClicked: root.beginSelection()
         }
@@ -686,6 +709,38 @@ ColumnLayout {
             onClicked: root.selection.markAll()
         }
         AuroraButton {
+            id: editMarkedButton
+
+            contract: root.panel.contract
+            controlId: "downloads-selection-edit"
+            kind: AuroraButton.Quiet
+            compact: true
+            iconName: "pencil"
+            visible: root.songEditAvailable
+            enabled: visible && root.selection.songMarked.length > 0
+            text: songEditText.action
+
+            onClicked: root.editMarked()
+        }
+        AuroraButton {
+            id: playlistMarkedButton
+
+            contract: root.panel.contract
+            controlId: "downloads-selection-playlist"
+            kind: AuroraButton.Quiet
+            compact: true
+            iconName: "plus"
+            visible: root.playlistAddAvailable
+            enabled: visible && root.selection.songMarked.length > 0
+            text: libraryLabels.addToPlaylistAction
+
+            onClicked: {
+                selectionPlaylistMenu.parent = playlistMarkedButton;
+                selectionPlaylistMenu.y = playlistMarkedButton.height;
+                selectionPlaylistMenu.open();
+            }
+        }
+        AuroraButton {
             id: removeMarkedButton
 
             contract: root.panel.contract
@@ -693,10 +748,11 @@ ColumnLayout {
             kind: AuroraButton.Tonal
             compact: true
             iconName: "trash"
-            enabled: root.selection.marked.length > 0 && root.panel.removalReady
+            visible: root.panel.removalAvailable
+            enabled: root.selection.removableMarked.length > 0 && root.panel.removalReady
             text: labels.removeMarked
 
-            onClicked: root.panel.requestRemoval(root.selection.marked, removeMarkedButton)
+            onClicked: root.panel.requestRemoval(root.selection.removableMarked, removeMarkedButton)
             onActiveFocusChanged: {
                 if (!activeFocus && !enabled)
                     Qt.callLater(root.keepFocusInPage);
@@ -712,6 +768,34 @@ ColumnLayout {
             text: labels.cancel
 
             onClicked: root.endSelection()
+        }
+
+        TrackPlaylistMenu {
+            id: selectionPlaylistMenu
+            objectName: "downloads-selection-playlists"
+            contract: root.panel.contract
+            controlId: "downloads-selection"
+            newShown: false
+            playlists: root.panel.playlists !== null && root.panel.playlists.ready ? root.panel.playlists.playlists : []
+            onPlaylistChosen: (id, name) => root.addMarkedToPlaylist(id, name)
+        }
+    }
+    // What the last action on the songs of the selection did.
+    AuroraFeedback {
+        id: selectionFeedback
+
+        property bool problem: false
+
+        Layout.leftMargin: root.ringBleed
+        Layout.rightMargin: root.ringBleed
+        objectName: "downloads-selection-feedback"
+        contract: root.panel.contract
+        tone: problem ? AuroraFeedback.Error : AuroraFeedback.Success
+        maximumWidth: root.width - 2 * root.ringBleed
+        visible: root.selection.active && text.length > 0
+        onTextChanged: {
+            if (root.panel.opened && text.length > 0)
+                selectionFeedback.Accessible.announce(text, Accessible.Polite);
         }
     }
 
@@ -772,6 +856,7 @@ ColumnLayout {
             actionsInTab: ListView.isCurrentItem
             tabExit: root.panel.focusRelayAfter
             selecting: root.selection.active
+            canMark: root.selection.markable.includes(card.jobId)
             marked: root.selection.marked.includes(card.jobId)
 
             onClicked: {

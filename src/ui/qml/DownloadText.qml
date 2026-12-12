@@ -99,6 +99,10 @@ QtObject {
         }
         return "";
     }
+    readonly property string addToPlaylistFailed: qsTr("Não foi possível adicionar à playlist agora. Confira a página Playlists e tente novamente.")
+    function addedToPlaylist(count, name) {
+        return qsTr("%n música foi para a playlist “%1”.", "Downloads marcados numa playlist", count).arg(name);
+    }
     function selectedCount(count) {
         return count === 0 ? qsTr("Nenhum selecionado") : qsTr("%n selecionado", "Downloads marcados para remover", count);
     }

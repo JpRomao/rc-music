@@ -1821,14 +1821,141 @@ TestCase {
     QtObject {
         id: songEditor
         property var edited: []
+        property var editedMany: []
         property string problem: ""
         signal opened
+        signal openedMany
         function queuedFile(_id) {
             return "";
+        }
+        function editMany(files, jobIds) {
+            editedMany = editedMany.concat([files.join() + "|" + jobIds.join()]);
         }
         function editDownload(jobId) {
             edited = edited.concat([jobId]);
         }
+    }
+    QtObject {
+        id: playlistsFake
+        property bool ready: true
+        property bool interactionAllowed: true
+        property bool busy: false
+        property bool hasPendingChange: false
+        property bool canRetrySave: false
+        property bool canAddFiles: true
+        property bool canReplaceFile: true
+        property string statusText: ""
+        property string selectedPlaylistId: ""
+        property var entries: []
+        function selectPlaylist(id) {
+            return true;
+        }
+        function retryLoad() {
+            return true;
+        }
+        property var playlists: [
+            {
+                "id": "p1",
+                "name": "Estrada"
+            },
+            {
+                "id": "p2",
+                "name": "Chuva"
+            }
+        ]
+    }
+    // Done (removable, with a song), live (a song on its way) and gone (removable, no song).
+    function addMixedJobs() {
+        addRemovableJobs();
+        jobs.setProperty(0, "canEditSong", true);
+        jobs.setProperty(1, "canEditSong", true);
+    }
+    function test_selectionMarksDownloadsWithASong() {
+        addMixedJobs();
+        openDownloads();
+        beginSelection();
+        verify(!selectionPart("edit").visible, "no edit without the binding");
+        clickVisible(rowAt(1));
+        compare(selectionPart("count").text, "Nenhum selecionado", "without song actions only removals mark");
+        clickVisible(selectionPart("cancel"));
+        shell.songEdit = songEditor;
+        beginSelection();
+        const live = rowAt(1);
+        const box = findChild(live, "download-check");
+        verify(box.visible, "a song on its way can be marked");
+        verify(!findChild(live, "download-remove-blocked").visible);
+        compare(live.Accessible.role, Accessible.CheckBox);
+        clickVisible(rowAt(1));
+        compare(selectionPart("count").text, "1 selecionado");
+        verify(selectionPart("edit").enabled);
+        verify(!selectionPart("remove").enabled, "it cannot leave the list yet");
+        clickVisible(selectionPart("all"));
+        compare(selectionPart("count").text, "3 selecionados");
+    }
+    function test_mixedSelectionActsOnWhatApplies() {
+        shell.songEdit = songEditor;
+        shell.playlists = playlistsFake;
+        addMixedJobs();
+        openDownloads();
+        beginSelection();
+        clickVisible(selectionPart("all"));
+        // The playlist takes only the downloads with a song.
+        clickVisible(selectionPart("playlist"));
+        const menu = findChild(shell, "downloads-selection-playlists");
+        tryCompare(menu, "opened", true);
+        mouseClick(findChild(menu, "downloads-selection-playlist-choice-p2"));
+        compare(downloads.playlistAdds, ["done,live>p2"]);
+        tryCompare(findChild(shell, "downloads-selection-feedback"), "text", "2 músicas foram para a playlist “Chuva”.");
+        verify(findChild(shell, "downloads-selection").visible, "the selection stays for the next action");
+        // The removal takes only what can leave the list.
+        const dialog = openRemovalDialog();
+        compare(dialogTitle(dialog).text, "Remover 2 downloads da lista?");
+        clickVisible(findChild(shell, "downloads-remove-confirm"));
+        compare(downloads.removals, ["done,gone:false"]);
+    }
+    function test_aFailedPlaylistAddSaysSo() {
+        shell.songEdit = songEditor;
+        shell.playlists = playlistsFake;
+        downloads.playlistAccepted = false;
+        addMixedJobs();
+        openDownloads();
+        beginSelection();
+        clickVisible(rowAt(0));
+        clickVisible(selectionPart("playlist"));
+        const menu = findChild(shell, "downloads-selection-playlists");
+        tryCompare(menu, "opened", true);
+        mouseClick(findChild(menu, "downloads-selection-playlist-choice-p1"));
+        tryCompare(findChild(shell, "downloads-selection-feedback"), "text", "Não foi possível adicionar à playlist agora. Confira a página Playlists e tente novamente.");
+    }
+    function test_editManyFromActivity() {
+        songEditor.editedMany = [];
+        shell.songEdit = songEditor;
+        addMixedJobs();
+        openDownloads();
+        beginSelection();
+        clickVisible(rowAt(2));
+        verify(!selectionPart("edit").enabled, "gone left no song");
+        clickVisible(rowAt(1));
+        clickVisible(rowAt(0));
+        verify(selectionPart("edit").enabled);
+        compare(selectionPart("edit").text, "Editar informações…");
+        clickVisible(selectionPart("edit"));
+        compare(songEditor.editedMany, ["|live,done"]);
+    }
+    function test_noNewPlaylistInActivity() {
+        shell.songEdit = songEditor;
+        shell.playlists = playlistsFake;
+        addMixedJobs();
+        openDownloads();
+        beginSelection();
+        clickVisible(rowAt(0));
+        clickVisible(selectionPart("playlist"));
+        const menu = findChild(shell, "downloads-selection-playlists");
+        tryCompare(menu, "opened", true);
+        verify(!findChild(menu, "downloads-selection-playlist-new").visible);
+        verify(findChild(menu, "downloads-selection-playlist-choice-p1").visible);
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false);
     }
     function test_cardMenuEditsTheInformationOfTheSong() {
         songEditor.edited = [];
@@ -4201,6 +4328,21 @@ TestCase {
 
             function removableFiles(jobIds) {
                 return removalFiles;
+            }
+            // The downloads that keep a song: the rows that can edit one.
+            function songJobs(jobIds) {
+                const songs = [];
+                for (let index = 0; index < jobs.count; ++index) {
+                    if (jobs.get(index).canEditSong && jobIds.includes(jobs.get(index).jobId))
+                        songs.push(jobs.get(index).jobId);
+                }
+                return jobIds.filter(id => songs.includes(id));
+            }
+            property var playlistAdds: []
+            property bool playlistAccepted: true
+            function addToPlaylist(jobIds, playlistId) {
+                playlistAdds = playlistAdds.concat([jobIds.join() + ">" + playlistId]);
+                return playlistAccepted;
             }
             property var removalKept: []
             function removeDownloads(jobIds, deleteFiles, kept) {

@@ -712,6 +712,7 @@ ApplicationWindow {
         contract: window.uiContract
         downloads: window.downloads
         songEdit: window.songEdit
+        playlists: window.playlists
         library: window.library
         fallbackFocusItem: downloadsButton
         focusRestoreAllowed: window.active && (!window.inlinePages || window.currentPage === "home") && (!window.presenter.exiting || window.downloadFinalSaveDecisionRequired)
