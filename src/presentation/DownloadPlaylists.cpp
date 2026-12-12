@@ -85,18 +85,38 @@ void DownloadPlaylists::save() const {
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
         qWarning("The playlist chosen for a download could not be saved");
 }
-void DownloadPlaylists::choose(const QString& job_id, const QString& playlist_id) {
-    DownloadPlaylistChoice choice{job_id, playlist_id};
+bool DownloadPlaylists::remember(DownloadPlaylistChoice choice) {
     if (!validChoice(choice))
-        return;
-    std::erase_if(choices_, [&](const auto& known) { return known.job_id == job_id; });
+        return false;
+    std::erase_if(choices_, [&](const auto& known) { return known.job_id == choice.job_id; });
     if (choices_.size() == std::size_t(maximum_choices)) {
         files_.remove(choices_.front().job_id);
         choices_.erase(choices_.begin());
     }
     choices_.push_back(std::move(choice));
+    return true;
+}
+void DownloadPlaylists::choose(const QString& job_id, const QString& playlist_id) {
+    if (!remember({job_id, playlist_id}))
+        return;
     save();
     apply();
+}
+bool DownloadPlaylists::add(const QString& playlist_id, const std::vector<DownloadSong>& songs) {
+    bool chosen = false;
+    for (const auto& song : songs) {
+        const auto job_id = QString::fromStdString(song.job_id);
+        if (!remember({job_id, playlist_id}))
+            continue;
+        if (song.confirmed && !song.mp3.empty())
+            files_.insert(job_id, song.mp3);
+        chosen = true;
+    }
+    if (!chosen)
+        return false;
+    save();
+    apply();
+    return true;
 }
 void DownloadPlaylists::moveChoice(const QString& old_job_id, const QString& new_job_id) {
     const auto found = std::ranges::find(choices_, old_job_id, &DownloadPlaylistChoice::job_id);

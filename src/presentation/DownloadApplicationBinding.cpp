@@ -87,6 +87,7 @@ bool validReviewOutcome(const DownloadRecoveryReviewOutcome outcome, const Downl
 }
 } // namespace
 struct DownloadApplicationBinding::Impl {
+    DownloadApplicationBinding::PlaylistAdder playlist_adder{};
     enum class ValidationPhase { Pending, Held, PreparingImport, ImportPending, Releasing };
     struct ValidationOperation final {
         std::uint64_t id;
@@ -1329,6 +1330,32 @@ bool DownloadApplicationBinding::retryDownload(const QString& job_id) {
     });
 }
 std::vector<DownloadSong> DownloadApplicationBinding::songs() const { return impl_->download_service.songs(); }
+void DownloadApplicationBinding::setPlaylistAdder(PlaylistAdder adder) { impl_->playlist_adder = std::move(adder); }
+static std::vector<DownloadSong> songsOf(const std::vector<DownloadSong>& songs, const QStringList& job_ids) {
+    std::vector<DownloadSong> chosen;
+    for (const auto& job_id : job_ids) {
+        const auto song = std::ranges::find(songs, job_id.toStdString(), &DownloadSong::job_id);
+        if (song != songs.end() && std::ranges::find(chosen, song->job_id, &DownloadSong::job_id) == chosen.end())
+            chosen.push_back(*song);
+    }
+    return chosen;
+}
+QStringList DownloadApplicationBinding::songJobs(const QStringList& job_ids) const {
+    QStringList jobs;
+    for (const auto& song : songsOf(songs(), job_ids))
+        jobs.push_back(QString::fromStdString(song.job_id));
+    return jobs;
+}
+bool DownloadApplicationBinding::addToPlaylist(const QStringList& job_ids, const QString& playlist_id) {
+    auto chosen = songsOf(songs(), job_ids);
+    if (chosen.empty() || playlist_id.isEmpty() || !impl_->playlist_adder)
+        return false;
+    try {
+        return impl_->playlist_adder(playlist_id, std::move(chosen));
+    } catch (...) {
+        return false;
+    }
+}
 void DownloadApplicationBinding::setSongTitles(QHash<QString, QString> titles) {
     impl_->model.setSongTitles(std::move(titles));
 }

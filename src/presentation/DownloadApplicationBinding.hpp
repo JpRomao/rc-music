@@ -140,6 +140,14 @@ class DownloadApplicationBinding final : public QObject {
     // Trusted composition only: the songs of the list, and the names people gave
     // them, by job ID.
     [[nodiscard]] std::vector<DownloadSong> songs() const;
+    // Trusted composition: puts downloads in a saved playlist (DownloadPlaylists::add).
+    using PlaylistAdder = std::function<bool(const QString& playlist_id, std::vector<DownloadSong> songs)>;
+    void setPlaylistAdder(PlaylistAdder adder);
+    // The selection's "Adicionar à playlist": only the downloads that have a song go, in the order
+    // given; false when none has one or nothing is wired.
+    Q_INVOKABLE bool addToPlaylist(const QStringList& job_ids, const QString& playlist_id);
+    // The given downloads that have a song (the ones edits and playlists apply to), in order.
+    Q_INVOKABLE QStringList songJobs(const QStringList& job_ids) const;
     void setSongTitles(QHash<QString, QString> titles);
     Q_INVOKABLE bool retryStartup();
     Q_INVOKABLE bool renewNamespace();

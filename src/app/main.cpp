@@ -777,6 +777,12 @@ int main(int argc, char* argv[]) {
                                  [&song_edit_binding] { song_edit_binding.refreshDownloads(); });
                 show_edited_download_names();
             }
+            // "Adicionar à playlist" in the Activity selection: ready files now, the others when they arrive.
+            if (player_downloads)
+                player_downloads->binding()->setPlaylistAdder(
+                    [&](const QString& playlist_id, std::vector<music_player::m0::DownloadSong> songs) {
+                        return download_playlists && download_playlists->add(playlist_id, songs);
+                    });
             // A music file deleted with its download leaves everything that points to it.
             if (player_downloads)
                 QObject::connect(player_downloads->binding(),

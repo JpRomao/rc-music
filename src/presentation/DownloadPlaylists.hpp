@@ -1,5 +1,7 @@
 #pragma once
 
+#include "m0/application/DownloadService.hpp"
+
 #include <QHash>
 #include <QObject>
 #include <QString>
@@ -25,6 +27,9 @@ class DownloadPlaylists final : public QObject {
     static constexpr qsizetype maximum_file_size = 64 * 1024;
     DownloadPlaylists(PlaylistsBinding& playlists, QString config_directory, QObject* parent = nullptr);
     void choose(const QString& job_id, const QString& playlist_id);
+    // Several downloads at once ("Adicionar à playlist" in the Activity selection): the files
+    // already in the player join now, the others when they arrive. False when nothing was chosen.
+    bool add(const QString& playlist_id, const std::vector<DownloadSong>& songs);
     // "Tentar novamente" makes a new job for the same music.
     void moveChoice(const QString& old_job_id, const QString& new_job_id);
     // A finished download reached the queue. Jobs without a choice are ignored.
@@ -37,6 +42,8 @@ class DownloadPlaylists final : public QObject {
     std::vector<DownloadPlaylistChoice> choices_;
     QHash<QString, std::filesystem::path> files_;
     bool writable_{true}, applying_{false};
+    // Replaces the job's earlier choice; the oldest leaves when the list is full.
+    bool remember(DownloadPlaylistChoice choice);
     void load();
     void save() const;
     void apply();

@@ -3061,6 +3061,27 @@ class DownloadApplicationBindingTests final : public QObject {
         QVERIFY(!h.binding.removalBusy());
         QCOMPARE(h.binding.jobsModel()->rowCount(), 1);
     }
+    void onlyDownloadsWithASongGoToAPlaylist() {
+        Harness h{Harness::importedSession()};
+        const QStringList both{QStringLiteral("old-1"), QStringLiteral("old-2")};
+        QVERIFY(h.settled());
+        // Not wired yet: nothing to hand the songs to.
+        QVERIFY(!h.binding.addToPlaylist(both, QStringLiteral("7")));
+        std::vector<std::pair<QString, std::vector<DownloadSong>>> added;
+        h.binding.setPlaylistAdder([&](const QString& playlist, std::vector<DownloadSong> songs) {
+            added.emplace_back(playlist, std::move(songs));
+            return true;
+        });
+        QCOMPARE(h.binding.songJobs(both), QStringList{QStringLiteral("old-1")});
+        QVERIFY(h.binding.addToPlaylist(both, QStringLiteral("7")));
+        QCOMPARE(added.size(), std::size_t{1});
+        QCOMPARE(added.front().first, QStringLiteral("7"));
+        QCOMPARE(added.front().second.size(), std::size_t{1});
+        QCOMPARE(added.front().second.front().job_id, std::string{"old-1"});
+        QVERIFY(!h.binding.addToPlaylist({QStringLiteral("old-2"), QStringLiteral("sumiu")}, QStringLiteral("7")));
+        QVERIFY(!h.binding.addToPlaylist(both, QString{}));
+        QCOMPARE(added.size(), std::size_t{1});
+    }
     void anInterruptedDownloadLeavesWithoutAWorkerAndTouchesNoFile() {
         Harness h;
         QVERIFY(h.interrupted());

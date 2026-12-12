@@ -94,6 +94,26 @@ class DownloadPlaylistsTests final : public QObject {
         QCOMPARE(h.saved(0), Files{});
         QCOMPARE(h.playlists.selectedPlaylistId(), QString{});
     }
+    void readyFilesJoinAtOnceAndTheRestWhenTheyArrive() {
+        Harness h;
+        QVERIFY(h.loadPlaylists());
+        QVERIFY(h.downloads->add(h.id(1), {{.job_id = "job-1", .mp3 = song, .confirmed = true},
+                                           {.job_id = "job-2", .mp3 = other, .confirmed = false},
+                                           {.job_id = "job-3"}}));
+        QTRY_COMPARE(h.saved(1), Files{song});
+        QTest::qWait(50);
+        QCOMPARE(h.saved(1), Files{song});
+        // The file not confirmed yet and the one still downloading join when they arrive.
+        h.downloads->downloaded(QStringLiteral("job-3"), other);
+        QTRY_COMPARE(h.saved(1), (Files{song, other}));
+        QTRY_COMPARE(h.downloads->choices().size(), std::size_t{1});
+        QCOMPARE(h.downloads->choices().front().job_id, QStringLiteral("job-2"));
+        // The choices survive a restart.
+        h.open();
+        QCOMPARE(h.downloads->choices().size(), std::size_t{1});
+        QVERIFY(!h.downloads->add(h.id(1), {}));
+        QVERIFY(!h.downloads->add(QString{}, {{.job_id = "job-4"}}));
+    }
     void aDownloadWithoutAChoiceChangesNothing() {
         Harness h;
         QVERIFY(h.loadPlaylists());
